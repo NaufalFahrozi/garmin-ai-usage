@@ -45,7 +45,7 @@ if (url) {
   mkdirSync(localDir, { recursive: true });
   writeFileSync(join(localDir, 'Config.mc'),
     '// DIBUAT OTOMATIS oleh watch/build.mjs dari watch/.env. Jangan commit.\n' +
-    'import Toybox.Lang;\n\n(:background)\nmodule Config {\n' +
+    'import Toybox.Lang;\n\n(:background :glance)\nmodule Config {\n' +
     `    const SNAPSHOT_URL = ${mcString(url)};\n` +
     `    const READ_TOKEN = ${mcString(token)};\n` +
     '}\n');

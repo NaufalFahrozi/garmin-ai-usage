@@ -86,3 +86,12 @@ Ringkasnya:
 - **Teks:** bahasa Inggris, sependek mungkin: `Waiting...`, `No data`, `Offline`, `Timeout`, `No HTTPS`, `Bad data`, `Auth failed`, `Server error`.
 
 Catatan: semua diuji di simulator, belum di jam asli. Kecerahan AMOLED asli dan keterbacaan di bawah matahari perlu dicek langsung.
+
+## Tambahan 14 Des 2026: refresh hampir realtime
+
+Permintaan Nopal: data terasa hampir realtime dan diperbarui saat app dibuka atau tombol ditekan.
+
+- App dibuka: data lama langsung tampil, lalu app minta data baru di foreground. Selama menunggu, muncul spinner kecil abu-abu (busur 270 derajat yang berputar) di posisi footer, tanpa teks. START = ambil lagi. Screenshot (server lokal sengaja dibuat lambat 3 detik): `screenshots/app-loading.png`.
+- Glance: minta data sendiri saat tampil, maksimal sekali per 60 detik, tanpa indikator, supaya strip tetap bersih.
+- State kosong tetap pakai teks "Updating..." karena belum ada angka untuk ditampilkan.
+

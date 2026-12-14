@@ -8,6 +8,10 @@ import Toybox.WatchUi;
 //! Entry point. Dipakai di tiga konteks: app penuh, glance, dan background service.
 (:background :glance)
 class AiUsageApp extends Application.AppBase {
+    // true di proses glance/app. Di proses background tetap false: WatchUi nggak boleh disentuh di
+    // sana ("Permission for module 'Toybox.WatchUi' required"), padahal onStorageChanged juga
+    // terpanggil di background kalau glance/app menulis Storage saat background jalan.
+    private var _hasUi as Boolean = false;
 
     function initialize() {
         AppBase.initialize();
@@ -29,23 +33,29 @@ class AiUsageApp extends Application.AppBase {
     //! Bisa jalan di konteks glance, jadi glance check tetap aktif.
     (:typecheck(disableBackgroundCheck))
     function onBackgroundData(data as Application.PersistableType) as Void {
-        WatchUi.requestUpdate();
+        if (_hasUi) {
+            WatchUi.requestUpdate();
+        }
     }
 
-    //! Dipanggil saat background menulis Storage ketika app/glance sedang tampil.
+    //! Dipanggil saat proses lain (background, glance, app) menulis Storage.
     (:typecheck(disableBackgroundCheck))
     function onStorageChanged() as Void {
-        WatchUi.requestUpdate();
+        if (_hasUi) {
+            WatchUi.requestUpdate();
+        }
     }
 
     (:typecheck(disableBackgroundCheck))
     function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
+        _hasUi = true;
         Store.ensureTemporalEvent();
         return [new AiUsageGlanceView()];
     }
 
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
+        _hasUi = true;
         Store.ensureTemporalEvent();
         var view = new AiUsageView();
         return [view, new AiUsageDelegate(view)];

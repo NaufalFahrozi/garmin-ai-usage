@@ -7,13 +7,21 @@
 //   node push.mjs --dry-run            # tulis out/snapshot.json, nggak kirim apa-apa
 //   node push.mjs                      # kirim ke PUSH_URL (butuh PUSH_SECRET)
 //   node push.mjs --dry-run --no-refresh   # cuma baca cache, nggak minta T3 refresh
+//   node push.mjs --force              # kirim walau isinya sama dengan kiriman terakhir
+//   node push.mjs --log out/pusher.log # log ke file (dirotasi di 1 MB), dipakai Task Scheduler
+//
+// Dirancang dipanggil tiap 1 menit. Biar ringan:
+// - T3 sendiri sudah memperbarui cache limit tiap 1-2 menit; pusher cuma minta refresh kalau cache
+//   lebih tua dari MAX_CACHE_AGE_SEC (default 180) DAN refresh terakhir >= 180 dtk lalu.
+// - Snapshot cuma dikirim kalau angkanya berubah, atau sebagai heartbeat tiap HEARTBEAT_SEC
+//   (default 600) supaya umur data di jam tetap akurat. Hitungan kuota: docs/kuota-layanan.md.
 //
 // Token T3 (orchestration:read, TTL 5 menit) cuma hidup di memori proses ini,
 // nggak pernah di-print atau ditulis ke disk, dan selalu di-revoke di akhir.
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,15 +31,23 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 loadDotEnv(join(HERE, '.env'));
 
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const args = new Set(argv);
 const DRY_RUN = args.has('--dry-run');
 const NO_REFRESH = args.has('--no-refresh');
 const VERBOSE = args.has('--verbose');
+const FORCE = args.has('--force');
+const LOG_FILE = argv.includes('--log') ? resolve(HERE, argv[argv.indexOf('--log') + 1] || 'out/pusher.log') : '';
+const LOG_MAX_BYTES = 1024 * 1024;
 
 const T3_HOME = process.env.T3CODE_HOME || join(homedir(), '.t3');
 const T3_CLI = process.env.T3_CLI || join(T3_HOME, 'bin', 't3.cmd');
-const MAX_CACHE_AGE_MS = Number(process.env.MAX_CACHE_AGE_SEC || 300) * 1000;
+const MAX_CACHE_AGE_MS = Number(process.env.MAX_CACHE_AGE_SEC || 180) * 1000;
+// Jeda minimum antar refresh T3 (termasuk yang gagal), supaya provider nggak dipanggil tiap menit.
+const REFRESH_COOLDOWN_MS = Number(process.env.REFRESH_COOLDOWN_SEC || 180) * 1000;
+const HEARTBEAT_MS = Number(process.env.HEARTBEAT_SEC || 600) * 1000;
 const OUT_FILE = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
+const STATE_FILE = join(HERE, 'out', 'state.json');
 const PUSH_URL = process.env.PUSH_URL || '';
 const PUSH_SECRET = process.env.PUSH_SECRET || '';
 
@@ -59,8 +75,13 @@ async function main() {
   const incomplete = checked.some((ms) => ms === 0);
   const age = Date.now() - Math.min(...checked);
 
-  if (!NO_REFRESH && (incomplete || !(age <= MAX_CACHE_AGE_MS))) {
+  const state = readState();
+  const sinceRefresh = Date.now() - (state.refreshAt || 0);
+
+  if (!NO_REFRESH && (incomplete || !(age <= MAX_CACHE_AGE_MS)) && sinceRefresh >= REFRESH_COOLDOWN_MS) {
     log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit...`);
+    state.refreshAt = Date.now();
+    writeState(state);
     try {
       const fresh = await refreshViaT3();
       for (const p of PROVIDERS) {
@@ -81,8 +102,8 @@ async function main() {
     throw new Error('nggak ada data limit sama sekali (cache T3 kosong/rusak), batal kirim');
   }
   const body = JSON.stringify(snap);
-  log(`snapshot ${Buffer.byteLength(body)} byte`);
-  if (VERBOSE) log(body);
+  (DRY_RUN ? log : debug)(`snapshot ${Buffer.byteLength(body)} byte`);
+  debug(body);
 
   if (DRY_RUN) {
     mkdirSync(dirname(OUT_FILE), { recursive: true });
@@ -100,6 +121,13 @@ async function main() {
   if (!/^https:\/\//i.test(PUSH_URL) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(PUSH_URL)) {
     throw new Error('PUSH_URL harus https:// (http cuma untuk localhost)');
   }
+  // Kirim cuma kalau angka berubah (abaikan waktu cek t/k), atau heartbeat sudah jatuh tempo.
+  const key = contentKey(snap);
+  const sinceSent = Date.now() - (state.sentAt || 0);
+  if (!FORCE && key === state.sentKey && sinceSent < HEARTBEAT_MS) {
+    debug(`angka sama, kiriman terakhir ${fmtAge(sinceSent)} lalu: lewati`);
+    return;
+  }
   const res = await fetch(PUSH_URL, {
     method: 'PUT',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${PUSH_SECRET}` },
@@ -107,7 +135,35 @@ async function main() {
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`endpoint balas HTTP ${res.status}`);
-  log(`terkirim (HTTP ${res.status})`);
+  log(`terkirim (HTTP ${res.status})${key === state.sentKey ? ', heartbeat' : ''}`);
+  state.sentKey = key;
+  state.sentAt = Date.now();
+  writeState(state);
+}
+
+// ---------- state antar-run (out/state.json, gitignored; isinya cuma waktu + ringkasan angka) ----------
+
+function readState() {
+  try {
+    return JSON.parse(readFileSync(STATE_FILE, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeState(state) {
+  try {
+    mkdirSync(dirname(STATE_FILE), { recursive: true });
+    writeFileSync(`${STATE_FILE}.tmp`, JSON.stringify(state));
+    renameSync(`${STATE_FILE}.tmp`, STATE_FILE);
+  } catch (err) {
+    log(`gagal tulis state: ${redact(err?.message ?? String(err))}`);
+  }
+}
+
+//! Isi snapshot tanpa waktu cek (t, k): dipakai untuk mendeteksi angka yang berubah.
+export function contentKey(snap) {
+  return JSON.stringify(snap, (k, v) => (k === 't' || k === 'k' ? undefined : v));
 }
 
 // ---------- baca data ----------
@@ -273,7 +329,21 @@ function win(ul, id) {
 function checkedAtMs(ul) { return ul?.checkedAt ? Date.parse(ul.checkedAt) || 0 : 0; }
 function sec(ms) { return Math.floor(ms / 1000); }
 function fmtAge(ms) { return Number.isFinite(ms) ? `${Math.round(ms / 1000)} dtk` : 'tak diketahui'; }
-function log(msg) { console.log(`[${new Date().toISOString()}] ${msg}`); }
+function log(msg) {
+  const line = `[${new Date().toISOString()}] ${msg}`;
+  if (!LOG_FILE) {
+    console.log(line);
+    return;
+  }
+  try {
+    mkdirSync(dirname(LOG_FILE), { recursive: true });
+    if (existsSync(LOG_FILE) && statSync(LOG_FILE).size > LOG_MAX_BYTES) renameSync(LOG_FILE, `${LOG_FILE}.1`);
+    appendFileSync(LOG_FILE, line + '\n');
+  } catch {
+    console.log(line);
+  }
+}
+function debug(msg) { if (VERBOSE) log(msg); }
 function redact(s) {
   let out = String(s);
   for (const secret of SECRETS) out = out.split(secret).join('[REDACTED]');

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Server lokal kecil untuk simulator Connect IQ: menyajikan out/snapshot.json hasil --dry-run.
 //   node dev-server.mjs            -> http://127.0.0.1:8787/api/usage
+//   DELAY_MS=4000 node dev-server.mjs   -> balas telat, untuk melihat indikator loading di simulator
 // Cuma bind ke loopback. Query token (kalau ada) diabaikan; ini bukan endpoint produksi.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -10,8 +11,9 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FILE = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const PORT = Number(process.env.PORT || 8787);
+const DELAY_MS = Number(process.env.DELAY_MS || 0);
 
-createServer((req, res) => {
+createServer((req, res) => setTimeout(() => {
   const path = (req.url || '').split('?')[0];
   if (req.method !== 'GET' || !['/api/usage', '/snapshot.json'].includes(path)) {
     res.writeHead(404).end();
@@ -24,4 +26,4 @@ createServer((req, res) => {
   } catch {
     res.writeHead(503, { 'content-type': 'application/json' }).end('{"error":"snapshot belum ada"}');
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`dev-server: http://127.0.0.1:${PORT}/api/usage`));
+}, DELAY_MS)).listen(PORT, '127.0.0.1', () => console.log(`dev-server: http://127.0.0.1:${PORT}/api/usage`));

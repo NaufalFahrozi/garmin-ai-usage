@@ -9,8 +9,12 @@ import Toybox.WatchUi;
 //!   >= 70% (genting) -> ikon reset + kapan window penentu reset, mis. "1h" / "3d"
 //!   data lama        -> bar diredupkan + umur data abu-abu, mis. "46m"
 //! Keputusan desain (2 ronde review): docs/desain.md.
+//! Saat tampil, glance minta data baru sendiri (paling sering tiap Fetch.GLANCE_MIN_SEC); fr165
+//! menjaga glance tetap hidup ("liveUpdates": true di simulator.json SDK), jadi hasilnya langsung
+//! tergambar. Di luar itu glance cukup membaca Storage hasil background/app.
 (:glance)
 class AiUsageGlanceView extends WatchUi.GlanceView {
+    private var _loading as Boolean = false;
     private var _logoClaude as WatchUi.BitmapResource;
     private var _logoGemini as WatchUi.BitmapResource;
 
@@ -18,6 +22,19 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
         GlanceView.initialize();
         _logoClaude = WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource;
         _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource;
+    }
+
+    function onShow() as Void {
+        if (!_loading && Fetch.secondsSince("at") >= Fetch.GLANCE_MIN_SEC) {
+            _loading = true;
+            Fetch.request(method(:onReceive));
+        }
+    }
+
+    function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
+        _loading = false;
+        Fetch.persist(responseCode, data);
+        WatchUi.requestUpdate();
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

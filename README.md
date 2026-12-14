@@ -14,16 +14,16 @@ A Connect IQ glance for the **Garmin Forerunner 165** that shows how much of my 
 T3 Code (laptop) ──> pusher/ ──HTTPS PUT──> endpoint/ (Vercel + Upstash Redis) <──HTTPS GET── watch via phone
 ```
 
-1. **`pusher/`** (Node 22+, no dependencies) reads T3 Code's cached limits (`~/.t3/caches/*.json`). If they are older than 5 minutes it asks the local T3 server to refresh them, using a 5-minute read-only token that it revokes right away and never logs. It shrinks everything into a ~160-byte snapshot and `PUT`s it to the endpoint every 5 minutes (Windows Task Scheduler).
+1. **`pusher/`** (Node 22+, no dependencies) reads T3 Code's cached limits (`~/.t3/caches/*.json`). If they are older than 3 minutes it asks the local T3 server to refresh them (at most once every 3 minutes), using a 5-minute read-only token that it revokes right away and never logs. It shrinks everything into a ~160-byte snapshot. Windows Task Scheduler runs it every minute; it only `PUT`s to the endpoint when the numbers change, plus a heartbeat every 10 minutes.
 2. **`endpoint/`** (Vercel Function) keeps only the latest snapshot. Writing needs `PUSH_SECRET`; reading needs a separate `READ_TOKEN`. API contract: [endpoint/README.md](endpoint/README.md).
-3. **`watch/`** (Monkey C) runs a background job every 5 minutes (the Connect IQ minimum) that fetches the snapshot through the phone, stores it, and draws the glance.
+3. **`watch/`** (Monkey C) runs a background job every 5 minutes (the Connect IQ minimum) that fetches the snapshot through the phone and stores it. On top of that the glance fetches when it is shown (at most once a minute), and the app fetches as soon as it opens and whenever you press START, keeping the old numbers on screen with a small spinner while it loads. Usage math for the free tiers: `docs/kuota-layanan.md`.
 
 Why the detour: the watch can only reach the internet through the phone and only over HTTPS, and glance/background code gets 64 KB of memory, so the payload has to be tiny. T3 has no official HTTP/MCP usage endpoint yet. Details: [docs/riset-t3-usage.md](docs/riset-t3-usage.md) (Indonesian).
 
 ## Setup (no secrets in this repo)
 
 1. **Endpoint:** deploy `endpoint/` to Vercel and set `PUSH_SECRET`, `READ_TOKEN` and the Upstash Redis variables in the Vercel project (see its README).
-2. **Pusher:** copy `pusher/.env.example` to `pusher/.env` (gitignored), fill in `PUSH_URL` and `PUSH_SECRET`, test with `node pusher/push.mjs --dry-run --verbose`, then `node pusher/push.mjs`. To run it every 5 minutes: `powershell -File pusher/scheduler/register-task.ps1`.
+2. **Pusher:** copy `pusher/.env.example` to `pusher/.env` (gitignored), fill in `PUSH_URL` and `PUSH_SECRET`, test with `node pusher/push.mjs --dry-run --verbose`, then `node pusher/push.mjs`. To run it every minute: `powershell -File pusher/scheduler/register-task.ps1`.
 3. **Watch:** sideloaded apps get no settings page in Garmin Connect, so the endpoint URL and read token are compiled in from a gitignored file. Copy `watch/.env.example` to `watch/.env`, fill in `SNAPSHOT_URL`, `READ_TOKEN` and `CIQ_DEV_KEY` (your Connect IQ developer key, kept outside the repo), then run `node watch/build.mjs`. It generates `watch/source-local/Config.mc` (gitignored) and builds `watch/bin/AiUsage.prg`. Copy the `.prg` to `GARMIN/APPS` on the watch over USB. Don't share that `.prg`: the token is inside it.
 4. **Try it in the simulator** without any endpoint: `node pusher/sample-snapshot.mjs`, `node pusher/dev-server.mjs`, then `node watch/build.mjs --run` with an empty `SNAPSHOT_URL` (the default config points at the local dev server). The simulator enforces HTTPS for fr165, so turn off *Settings > Use Device HTTPS Requirements* while testing locally.
 

@@ -1,5 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
 //! Tampilan penuh, layar bulat 390x390 (fr165). Visual-first, teks seminimal mungkin (Inggris).
@@ -9,9 +11,13 @@ import Toybox.WatchUi;
 //!              + mingguan (kecil), dan ikon reset + waktu kalau ada window >= 70%.
 //!   Halaman 2 (DOWN): kuota Claude/GPT lewat Antigravity + jumlah kredit reset Claude.
 //! Warna = tingkat pemakaian; data lama diredupkan + umur abu-abu (sekali saja).
-//! START = ambil data baru, UP/DOWN = ganti halaman. Keputusan desain: docs/desain.md.
+//! Dibuka -> langsung ambil data baru di foreground (data lama tetap tampil + spinner kecil di bawah).
+//! START = ambil data baru lagi, UP/DOWN = ganti halaman. Keputusan desain: docs/desain.md.
 class AiUsageView extends WatchUi.View {
     private var _loading as Boolean = false;
+    private var _loadStart as Number = 0;
+    private var _spin as Number = 0;
+    private var _timer as Timer.Timer?;
     private var _page as Number = 0;
     private var _logoClaude as WatchUi.BitmapResource;
     private var _logoGemini as WatchUi.BitmapResource;
@@ -22,22 +28,56 @@ class AiUsageView extends WatchUi.View {
         _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGeminiBig) as WatchUi.BitmapResource;
     }
 
+    //! Tiap app dibuka: ambil data baru, kecuali baru saja sukses (mis. glance barusan mengambil).
     function onShow() as Void {
-        refresh();
+        if (_loading) {
+            startSpin();
+        } else if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
+            refresh();
+        }
     }
 
+    function onHide() as Void {
+        stopSpin();
+    }
+
+    //! Request foreground. Kalau callback nggak pernah datang (mestinya selalu datang, minimal
+    //! dengan kode timeout), setelah 40 dtk tombol START boleh mencoba lagi.
     function refresh() as Void {
-        if (_loading) {
+        if (_loading && System.getTimer() - _loadStart < 40000) {
             return;
         }
         _loading = true;
+        _loadStart = System.getTimer();
+        startSpin();
         WatchUi.requestUpdate();
         Fetch.request(method(:onReceive));
     }
 
     function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
         _loading = false;
+        stopSpin();
         Fetch.persist(responseCode, data);
+        WatchUi.requestUpdate();
+    }
+
+    //! Spinner cuma berputar selama request (biasanya 1-3 dtk), lalu timer dimatikan.
+    private function startSpin() as Void {
+        if (_timer == null) {
+            _timer = new Timer.Timer();
+            (_timer as Timer.Timer).start(method(:onSpin), 100, true);
+        }
+    }
+
+    private function stopSpin() as Void {
+        if (_timer != null) {
+            (_timer as Timer.Timer).stop();
+            _timer = null;
+        }
+    }
+
+    function onSpin() as Void {
+        _spin = (_spin + 1) % 12;
         WatchUi.requestUpdate();
     }
 
@@ -218,7 +258,8 @@ class AiUsageView extends WatchUi.View {
         var text = "";
         var color = Store.COLOR_TEXT2;
         if (_loading) {
-            text = "Updating...";
+            spinner(dc, 195, 330);
+            return;
         } else if (err != null) {
             text = Store.errorText(err) + (Store.isStale(snap) ? " · " + Store.durationText(age) : "");
             color = Graphics.COLOR_WHITE;
@@ -229,6 +270,19 @@ class AiUsageView extends WatchUi.View {
             dc.setColor(color, Graphics.COLOR_TRANSPARENT);
             dc.drawText(195, 330, Graphics.FONT_XTINY, text, center);
         }
+    }
+
+    //! Busur 270 derajat yang berputar: tanda sedang mengambil data, tanpa teks.
+    private function spinner(dc as Graphics.Dc, x as Number, y as Number) as Void {
+        var start = 90 - _spin * 30;
+        if (start < 0) {
+            start += 360;
+        }
+        var end = start - 270;
+        dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(3);
+        dc.drawArc(x, y, 8, Graphics.ARC_CLOCKWISE, start, end < 0 ? end + 360 : end);
+        dc.setPenWidth(1);
     }
 
     private function pageDots(dc as Graphics.Dc) as Void {
