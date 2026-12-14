@@ -12,9 +12,9 @@ Endpoint serverless kecil (TypeScript, Node.js runtime di Vercel Fluid Compute) 
 
 ### Base URL
 
-- **Production:** *belum dideploy* (menunggu `vercel login` di akun Vercel). Setelah deploy, bentuk URL-nya:
+- **Production (live):**
   ```
-  https://<project-domain>.vercel.app/api/usage
+  https://garmin-ai-usage.vercel.app/api/usage
   ```
 - **Lokal (dev):** `http://localhost:3000/api/usage` (via `npm run dev` / `vercel dev`).
 
@@ -83,7 +83,7 @@ Contoh (184 byte):
 **Contoh pemanggilan dari Garmin Connect IQ (Monkey C):**
 ```monkeyc
 Communications.makeWebRequest(
-    "https://<project-domain>.vercel.app/api/usage",
+    "https://garmin-ai-usage.vercel.app/api/usage",
     { "t" => readToken },
     {
         :method => Communications.HTTP_REQUEST_METHOD_GET,
@@ -103,23 +103,25 @@ Syarat Connect IQ yang sudah dipenuhi endpoint ini:
 
 ## Pilihan Storage & Verifikasi Limit Gratis
 
-Kebutuhan beban kerja untuk push tiap 5 menit + baca berkala dari jam:
-- **Write:** maks `12 × 24 × 30 = 8.640` write/bulan (realistis 12 jam laptop nyala/hari ≈ `4.320` write/bulan).
-- **Read:** ~2.000–8.640 read/bulan.
+Kebutuhan beban kerja untuk push rutin + baca berkala dari jam:
+- **Write (tiap 5 menit):** maks `12 × 24 × 30 = 8.640` write/bulan.
+- **Write (tiap 1–2 menit):** maks `43.200` write/bulan (1 menit, 24/7) atau `21.600` write/bulan (2 menit, 24/7); realistis 12 jam/hari = `10.800–21.600` write/bulan.
+- **Read (jam tiap 5 menit):** maks `8.640` read/bulan.
+- **Total worst-case (push 1 menit 24/7 + read 5 menit 24/7):** `~51.840` commands/bulan (~0,02 cmd/detik).
 - **Data:** 1 key, <300 byte.
 
 Perbandingan opsi storage di Vercel (diverifikasi langsung ke dokumentasi resmi):
 
-| Opsi Storage | Kuota Gratis (Hobby / Free Tier) | Cocok untuk push tiap 5 menit? |
+| Opsi Storage | Kuota Gratis (Hobby / Free Tier) | Cocok untuk push tiap 1–5 menit? |
 |---|---|---|
-| **Upstash Redis (Vercel Marketplace)** *(dipilih)* | **500.000 commands/bulan**, 256 MB data, 10 GB bandwidth/bulan ($0 permanen) | **Ya** — beban penuh 24/7 (~17.280 cmd/bulan) hanya ~3,5% dari free tier; atomic overwrite 1 key via HTTP/REST (`@upstash/redis`), langsung konsisten tanpa cache basi. |
-| Vercel Blob | **2.000 Advanced Operations (`put()`) / bulan**, 10.000 Simple Operations/bulan, 10 GB transfer/bulan | **Tidak** — setiap `put()` dihitung 1 Advanced Operation. Push tiap 5 menit langsung menabrak hard-cap Hobby dalam 7–14 hari dan terblokir hingga reset 30 hari. |
-| Vercel Global Config *(dulu Edge Config)* | **100 writes / bulan**, 100.000 reads/bulan, 1 MB store | **Tidak** — dirancang untuk config jarang berubah (feature flags). 100 writes habis dalam ~8 jam jika push tiap 5 menit. |
+| **Upstash Redis (Vercel Marketplace)** *(dipilih)* | **500.000 commands/bulan** (tanpa cap harian), **10.000 cmd/detik**, 256 MB data, 10 GB bandwidth/bulan ($0 permanen, tanpa kartu kredit) | **Ya** — bahkan di frekuensi 1 menit 24/7 (~51.840 cmd/bulan) baru ~10,4% dari kuota bulanan dan jauh di bawah batas 10.000 cmd/detik; atomic overwrite 1 key via HTTP/REST (`@upstash/redis`), langsung konsisten tanpa cache basi. |
+| Vercel Blob | **2.000 Advanced Operations (`put()`) / bulan**, 10.000 Simple Operations/bulan, 10 GB transfer/bulan | **Tidak** — setiap `put()` dihitung 1 Advanced Operation. Push rutin menabrak hard-cap Hobby dalam hitungan hari dan terblokir hingga reset 30 hari. |
+| Vercel Global Config *(dulu Edge Config)* | **100 writes / bulan**, 100.000 reads/bulan, 1 MB store | **Tidak** — dirancang untuk config jarang berubah (feature flags). 100 writes habis dalam beberapa jam. |
 | Vercel Runtime Cache | Ephemeral per-region cache | **Tidak** — bukan penyimpanan persisten; bisa ter-evict kapan saja. |
 
-> Catatan: `@vercel/kv` (first-party Vercel KV lama) sudah sunset dan digantikan oleh **Upstash Redis** lewat Vercel Marketplace (`@upstash/redis`). Kode di `lib/store.ts` mendukung env var `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` sekaligus fallback `KV_REST_API_URL` + `KV_REST_API_TOKEN`.
+> Catatan: `@vercel/kv` (first-party Vercel KV lama) sudah sunset dan digantikan oleh **Upstash Redis** lewat Vercel Marketplace (`@upstash/redis`). Kode di `lib/store.ts` mendukung env var `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` sekaligus fallback `KV_REST_API_URL` + `KV_REST_API_TOKEN` (yang di-inject oleh `vercel install upstash/upstash-kv`).
 
-Untuk compute-nya sendiri, Vercel Hobby plan menyediakan **1.000.000 Function Invocations/bulan**, **4 CPU-jam Active CPU**, **360 GB-jam Provisioned Memory**, dan **100 GB Fast Data Transfer** — beban kita (<20.000 invocations/bulan) sangat aman di bawah 2%.
+Untuk compute-nya sendiri, Vercel Hobby plan menyediakan **1.000.000 Function Invocations/bulan**, **4 CPU-jam Active CPU**, **360 GB-jam Provisioned Memory**, dan **100 GB Fast Data Transfer** — bahkan di frekuensi push 1 menit 24/7 (~51.840 invocations/bulan), beban kita masih ~5,2% dari kuota gratis.
 
 ### Sumber Dokumentasi Resmi
 - Vercel Functions (Node.js runtime & Web Standard API): https://vercel.com/docs/functions/runtimes/node-js
@@ -127,7 +129,7 @@ Untuk compute-nya sendiri, Vercel Hobby plan menyediakan **1.000.000 Function In
 - Vercel Storage overview (Blob, Global Config, Runtime Cache, Marketplace): https://vercel.com/docs/storage
 - Vercel Blob usage & pricing (Hobby 2.000 Advanced Operations/bulan): https://vercel.com/docs/vercel-blob/usage-and-pricing
 - Vercel Global Config limits & pricing (Hobby 100 writes/bulan): https://vercel.com/docs/global-config/global-config-limits
-- Upstash Redis pricing (Free tier 500K commands/bulan, 256 MB): https://upstash.com/pricing/redis
+- Upstash Redis pricing & billing limits (Free tier 500K commands/bulan, 10.000 cmd/detik, tanpa batas harian, 256 MB): https://upstash.com/docs/redis/overall/billing dan https://upstash.com/pricing/redis
 - Garmin Connect IQ `Toybox.Communications` (`makeWebRequest` & `HTTP_RESPONSE_CONTENT_TYPE_JSON`): https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html
 
 ---
@@ -176,4 +178,4 @@ npx vercel env add READ_TOKEN production
 npx vercel deploy --prod --yes
 ```
 
-Setelah deploy, salin nilai `PUSH_SECRET` dari `endpoint/.env.local` ke `pusher/.env` (bersama `PUSH_URL=https://<domain>/api/usage`), dan masukkan URL + `READ_TOKEN` ke pengaturan app jam Garmin.
+Setelah deploy, salin nilai `PUSH_SECRET` dari `endpoint/.env.local` ke `pusher/.env` (bersama `PUSH_URL=https://garmin-ai-usage.vercel.app/api/usage`), dan masukkan URL + `READ_TOKEN` ke `watch/.env`.
