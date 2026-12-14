@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// Build app Connect IQ untuk fr165.
+//
+// App yang di-sideload nggak punya halaman setelan di Garmin Connect, jadi URL endpoint dan
+// READ_TOKEN harus ikut dikompilasi. Supaya nggak masuk repo publik, nilainya dibaca dari
+// watch/.env (di-gitignore) dan ditulis ke watch/source-local/Config.mc (di-gitignore) lalu dipakai
+// lewat watch/local.jungle (di-gitignore). Konstanta (bukan Properties) dipakai karena nilai
+// Properties dari instalasi lama bisa tetap tersimpan setelah app di-update. Tanpa watch/.env, build memakai default aman
+// (server lokal simulator, tanpa token).
+//
+//   node watch/build.mjs            # build watch/bin/AiUsage.prg
+//   node watch/build.mjs --run      # build lalu jalankan di simulator (simulator harus sudah terbuka)
+//
+// Env (atau isi watch/.env):
+//   SNAPSHOT_URL   https://<endpoint>/api/usage
+//   READ_TOKEN     token baca endpoint
+//   CIQ_DEV_KEY    path developer key .der (WAJIB, simpan di luar repo)
+//   CIQ_SDK        folder SDK (default: SDK aktif dari %APPDATA%\Garmin\ConnectIQ\current-sdk.cfg)
+//   CIQ_DEVICE     default fr165
+
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+loadDotEnv(join(HERE, '.env'));
+
+const device = process.env.CIQ_DEVICE || 'fr165';
+const sdk = process.env.CIQ_SDK || readCurrentSdk();
+const key = process.env.CIQ_DEV_KEY;
+if (!sdk || !existsSync(sdk)) fail('SDK Connect IQ nggak ketemu; set CIQ_SDK.');
+if (!key || !existsSync(key)) fail('Developer key nggak ketemu; set CIQ_DEV_KEY ke file .der (di luar repo).');
+
+const url = process.env.SNAPSHOT_URL || '';
+const token = process.env.READ_TOKEN || '';
+const localDir = join(HERE, 'source-local');
+const localJungle = join(HERE, 'local.jungle');
+const jungles = [join(HERE, 'monkey.jungle')];
+
+if (url) {
+  if (!/^https:\/\//i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url)) {
+    fail('SNAPSHOT_URL harus https:// (jam asli menolak http, kode -1001).');
+  }
+  mkdirSync(localDir, { recursive: true });
+  writeFileSync(join(localDir, 'Config.mc'),
+    '// DIBUAT OTOMATIS oleh watch/build.mjs dari watch/.env. Jangan commit.\n' +
+    'import Toybox.Lang;\n\n(:background)\nmodule Config {\n' +
+    `    const SNAPSHOT_URL = ${mcString(url)};\n` +
+    `    const READ_TOKEN = ${mcString(token)};\n` +
+    '}\n');
+  writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local\n');
+  jungles.push(localJungle);
+  console.log(`config lokal: URL ${maskUrl(url)}, token ${token ? 'ada' : 'kosong'}`);
+} else {
+  rmSync(localDir, { recursive: true, force: true });
+  rmSync(localJungle, { force: true });
+  console.log('config default: server lokal simulator, tanpa token');
+}
+
+const out = join(HERE, 'bin', 'AiUsage.prg');
+mkdirSync(dirname(out), { recursive: true });
+execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
+  '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2'], { stdio: 'inherit' });
+
+if (process.argv.includes('--run')) {
+  spawn('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), out, device], { stdio: 'ignore', detached: true }).unref();
+  console.log(`dijalankan di simulator (${device})`);
+}
+
+function readCurrentSdk() {
+  try {
+    return readFileSync(join(process.env.APPDATA || '', 'Garmin', 'ConnectIQ', 'current-sdk.cfg'), 'utf8').trim().replace(/[\\/]$/, '');
+  } catch {
+    return '';
+  }
+}
+function mcString(s) {
+  if (/[\\"\r\n]/.test(s)) fail('URL/token nggak boleh berisi backslash, tanda kutip, atau baris baru.');
+  return `"${s}"`;
+}
+function maskUrl(u) {
+  try { const x = new URL(u); return `${x.protocol}//${x.host}${x.pathname}`; } catch { return '[url]'; }
+}
+function fail(msg) {
+  console.error(msg);
+  process.exit(1);
+}
+function loadDotEnv(file) {
+  if (!existsSync(file)) return;
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+}

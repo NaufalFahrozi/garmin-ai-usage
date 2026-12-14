@@ -1,0 +1,3 @@
+project.manifest = manifest.xml
+# Default: Config aman (localhost, tanpa token). build.mjs menambah local.jungle kalau watch/.env ada.
+base.sourcePath = source;source-default
