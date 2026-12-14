@@ -18,7 +18,7 @@ import Toybox.WatchUi;
 //!           ("Laptop off" / "T3 closed" / umur).
 //! Dibuka -> langsung ambil data baru (data lama tetap tampil). START = ambil lagi (sudah dites di jam
 //! asli), UP/DOWN = ganti halaman, tahan UP (menu) = setelan notifikasi.
-class AiUsageView extends WatchUi.View {
+class T3GaugeView extends WatchUi.View {
     private var _loading as Boolean = false;
     private var _loadStart as Number = 0;
     private var _spin as Number = 0;
@@ -501,10 +501,10 @@ class AiUsageView extends WatchUi.View {
     }
 }
 
-class AiUsageDelegate extends WatchUi.BehaviorDelegate {
-    private var _view as AiUsageView;
+class T3GaugeDelegate extends WatchUi.BehaviorDelegate {
+    private var _view as T3GaugeView;
 
-    function initialize(view as AiUsageView) {
+    function initialize(view as T3GaugeView) {
         BehaviorDelegate.initialize();
         _view = view;
     }

@@ -1,13 +1,13 @@
 <div align="center">
 
-# garmin-ai-usage
+# T3 Gauge
 
 **Your AI limits, one glance away.**
 
-Claude &amp; Gemini (Antigravity) usage limits on a **Garmin Forerunner 165**, synced from [T3 Code](https://github.com/pingdotgg/t3code).
+A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that shows your Claude &amp; Gemini (Antigravity) usage limits, synced from [T3 Code](https://github.com/pingdotgg/t3code).
 
-[![CI](https://img.shields.io/github/actions/workflow/status/NaufalFahrozi/garmin-ai-usage/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NaufalFahrozi/garmin-ai-usage/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/NaufalFahrozi/garmin-ai-usage?style=flat-square&label=Release)](https://github.com/NaufalFahrozi/garmin-ai-usage/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/NaufalFahrozi/t3-gauge/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NaufalFahrozi/t3-gauge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/NaufalFahrozi/t3-gauge?style=flat-square&label=Release)](https://github.com/NaufalFahrozi/t3-gauge/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 ![Forerunner 165](https://img.shields.io/badge/Device-Forerunner_165-30363D?style=flat-square)
 ![Connect IQ SDK 9.2](https://img.shields.io/badge/Connect_IQ-9.2-007CC3?style=flat-square&logo=garmin&logoColor=white)
@@ -106,7 +106,7 @@ Connect IQ glances and background services have no direct internet access (phone
    ```
 
 4. **Install on watch.**
-   Close Garmin Express, plug the watch in over USB, and copy `watch/bin/AiUsage.prg` to `GARMIN/Apps`—or run the Windows MTP installer:
+   Close Garmin Express, plug the watch in over USB, and copy `watch/bin/T3Gauge.prg` to `GARMIN/Apps`—or run the Windows MTP installer:
 
    ```bash
    node watch/install.mjs
@@ -135,7 +135,7 @@ Each provider sits under its own snapshot key (`c`, `g`) with `{ k, s: [pct, res
 
 1. Add an entry to `PROVIDERS` in `pusher/push.mjs` with the snapshot key, T3 provider instance ID, and window IDs from `~/.t3/caches/<instance>.json`.
 2. Read the provider with `Store.provider(snap, "<key>")`, extract windows via `Store.window(prov, "s" | "w")`, and feed percentages/windows into the existing gauge, bar, and countdown helpers.
-3. Wire it into glance rows (`AiUsageGlanceView.mc`), page routing (`AiUsageView.mc`), and background alerts (`Fetch.mc`).
+3. Wire it into glance rows (`T3GaugeGlanceView.mc`), page routing (`T3GaugeView.mc`), and background alerts (`Fetch.mc`).
 
 </details>
 

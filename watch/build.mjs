@@ -8,7 +8,7 @@
 // Properties dari instalasi lama bisa tetap tersimpan setelah app di-update. Tanpa watch/.env, build memakai default aman
 // (server lokal simulator, tanpa token).
 //
-//   node watch/build.mjs            # build watch/bin/AiUsage.prg
+//   node watch/build.mjs            # build watch/bin/T3Gauge.prg
 //   node watch/build.mjs --run      # build lalu jalankan di simulator (simulator harus sudah terbuka)
 //
 // Env (atau isi watch/.env):
@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log('Pakai: node watch/build.mjs [--run]');
-  console.log('  --run   Setelah build, luncurkan AiUsage.prg ke Connect IQ simulator');
+  console.log('  --run   Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
   console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
   process.exit(0);
 }
@@ -67,7 +67,7 @@ if (url || token || process.env.NOTIFY === '0') {
   console.log('config default: server lokal simulator, tanpa token');
 }
 
-const out = join(HERE, 'bin', 'AiUsage.prg');
+const out = join(HERE, 'bin', 'T3Gauge.prg');
 mkdirSync(dirname(out), { recursive: true });
 execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
   '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2'], { stdio: 'inherit' });

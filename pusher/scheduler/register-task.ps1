@@ -12,7 +12,7 @@
 param(
     [switch]$DryRun,
     [int]$IntervalMinutes = 1,
-    [string]$TaskName = 'garmin-ai-usage-pusher'
+    [string]$TaskName = 't3-gauge-pusher'
 )
 
 $ErrorActionPreference = 'Stop'

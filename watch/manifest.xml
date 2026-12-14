@@ -2,7 +2,7 @@
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
     <!-- id di bawah dibuat acak untuk proyek ini; ganti sebelum publish ke Connect IQ Store kalau perlu -->
     <iq:application
-        entry="AiUsageApp"
+        entry="T3GaugeApp"
         id="5c1d2e8a7b394f0e9a6d3c2b1f4e8d07"
         launcherIcon="@Drawables.LauncherIcon"
         name="@Strings.AppName"

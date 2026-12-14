@@ -92,7 +92,7 @@ Ada **dua mekanisme resmi** pada API Level 5.2 (`fr165`), dan kombinasi keduanya
 - Dari laporan komunitas di jam modern (2023–2026):
   - Error **`-402` (`NETWORK_RESPONSE_TOO_LARGE`)** muncul ketika serialized response melewati batas transport BLE/GCM (laporan komunitas berkisar **~8 KB hingga ~32–44 KB** tergantung model jam, versi firmware, dan Android vs iOS) `[Komunitas: Garmin Forums #414966]` (`https://forums.garmin.com/developer/connect-iq/f/discussion/414966/understanding--402-response-limit-for-makewebrequest`).
   - Error **`-403` (`NETWORK_RESPONSE_OUT_OF_MEMORY`)** terjadi ketika heap proses pemanggil (misal proses background yang cuma **64 KB** di `fr165`) kehabisan RAM saat men-deserialize JSON menjadi object Monkey C (`Dictionary`/`Array`). Di forum, respons JSON **~5–7 KB** saja sudah pernah memicu `-403` di proses background ketika heap sudah terpakai kode lain `[Komunitas: Garmin Forums #329810 & #411443]` (`https://forums.garmin.com/developer/connect-iq/f/discussion/329810/makewebrequest-and-error--403`, `https://forums.garmin.com/developer/connect-iq/f/discussion/411443/makewebrequest-suddenly-returns--403`).
-- **Rekomendasi aman untuk `garmin-ai-usage`:** Buat JSON dari `endpoint/` sesingkat mungkin (targetkan **< 1–2 KB**, datar/ringkas tanpa field tak terpakai) seperti contoh `ai-sphere` (~600 byte) `[Komunitas: lostium/ai-sphere]` (`https://github.com/lostium/ai-sphere/blob/main/README.md`).
+- **Rekomendasi aman untuk `t3-gauge`:** Buat JSON dari `endpoint/` sesingkat mungkin (targetkan **< 1–2 KB**, datar/ringkas tanpa field tak terpakai) seperti contoh `ai-sphere` (~600 byte) `[Komunitas: lostium/ai-sphere]` (`https://github.com/lostium/ai-sphere/blob/main/README.md`).
 
 ### 3.3 Content-Type JSON & Bentuk Respons
 - Gunakan `:responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON` pada `options`. Dokumentasi resmi mensyaratkan header HTTP `Content-Type` dari server harus **`application/json`**; jika tidak cocok, memicu `-1002` (`UNSUPPORTED_CONTENT_TYPE_IN_RESPONSE`) atau `-400` `[Resmi: Toybox.Communications]`, `[Komunitas: Garmin Forums #7900]` (`https://forums.garmin.com/developer/connect-iq/f/discussion/7900/makewebrequest-json-error--400-invalid_http_body_in_network_response`).
@@ -179,7 +179,7 @@ Menurut dokumentasi resmi Garmin (`Core Topics > Glances`), ada dua mode lifecyc
 ### 4.4 Pola Developer untuk Mengupdate Glance dari Data Background
 Ada 2 pola utama di ekosistem Connect IQ:
 
-- **Pola A — Background Polling + Storage Cache + Live Nudge (Direkomendasikan untuk `garmin-ai-usage`)**  
+- **Pola A — Background Polling + Storage Cache + Live Nudge (Direkomendasikan untuk `t3-gauge`)**  
   Dipakai oleh `garmin-finance` dan dianjurkan di `Glances.html` ("keep GlanceView quick to load and move work to a Background service"):
   1. `AppBase` (beranotasi `(:background :glance)` jika perlu diakses keduanya) mendaftarkan `Background.registerForTemporalEvent(new Time.Duration(5 * 60))` (atau 10–15 menit untuk hemat baterai) jika belum terdaftar (`Background.getTemporalEventRegisteredTime() == null`).
   2. `ServiceDelegate` (`(:background)`) memanggil `Communications.makeWebRequest(...)` saat `onTemporalEvent()`.

@@ -1,4 +1,4 @@
-# Garmin AI Usage — Vercel Endpoint
+# T3 Gauge — Vercel Endpoint
 
 Endpoint serverless kecil (TypeScript, Node.js runtime di Vercel Fluid Compute) sebagai jembatan antara script pusher di laptop (`pusher/`) dan app jam Garmin Connect IQ (`watch/`).
 
@@ -14,7 +14,7 @@ Endpoint serverless kecil (TypeScript, Node.js runtime di Vercel Fluid Compute) 
 
 - **Production (live):**
   ```
-  https://garmin-ai-usage.vercel.app/api/usage
+  https://t3-gauge.vercel.app/api/usage
   ```
 - **Lokal (dev):** `http://localhost:3000/api/usage` (via `npm run dev` / `vercel dev`).
 
@@ -83,7 +83,7 @@ Contoh (184 byte):
 **Contoh pemanggilan dari Garmin Connect IQ (Monkey C):**
 ```monkeyc
 Communications.makeWebRequest(
-    "https://garmin-ai-usage.vercel.app/api/usage",
+    "https://t3-gauge.vercel.app/api/usage",
     { "t" => readToken },
     {
         :method => Communications.HTTP_REQUEST_METHOD_GET,
@@ -163,8 +163,8 @@ Setelah `npx vercel login` di akun Vercel:
 ```bash
 cd endpoint
 
-# 1. Buat & link project baru bernama "garmin-ai-usage"
-npx vercel link --yes --project garmin-ai-usage
+# 1. Buat & link project baru bernama "t3-gauge"
+npx vercel link --yes --project t3-gauge
 
 # 2. Provision Upstash Redis gratis lewat Vercel Marketplace (otomatis inject env vars)
 npx vercel install upstash
@@ -178,4 +178,4 @@ npx vercel env add READ_TOKEN production
 npx vercel deploy --prod --yes
 ```
 
-Setelah deploy, salin nilai `PUSH_SECRET` dari `endpoint/.env.local` ke `pusher/.env` (bersama `PUSH_URL=https://garmin-ai-usage.vercel.app/api/usage`), dan masukkan URL + `READ_TOKEN` ke `watch/.env`.
+Setelah deploy, salin nilai `PUSH_SECRET` dari `endpoint/.env.local` ke `pusher/.env` (bersama `PUSH_URL=https://t3-gauge.vercel.app/api/usage`), dan masukkan URL + `READ_TOKEN` ke `watch/.env`.

@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Changed
+- Renamed the project to **T3 Gauge**: repo `t3-gauge`, app name on the watch, endpoint `t3-gauge.vercel.app`, Redis key `t3-gauge:latest`, source files `T3Gauge*.mc` and build output `T3Gauge.prg`. The app UUID is unchanged, so on-watch settings carry over, and `watch/install.mjs` also removes the old `AiUsage.prg` so the app is never installed twice.
+
 ## [0.2.0] - 2026-12-15
 
 Major UI overhaul (3-page layout, on-watch Settings, redesigned alerts), Windows MTP installer, and refreshed docs/CI.
@@ -49,6 +52,6 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
-[Unreleased]: https://github.com/NaufalFahrozi/garmin-ai-usage/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/NaufalFahrozi/garmin-ai-usage/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/NaufalFahrozi/garmin-ai-usage/releases/tag/v0.1.0
+[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/NaufalFahrozi/t3-gauge/releases/tag/v0.1.0

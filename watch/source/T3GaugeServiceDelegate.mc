@@ -10,7 +10,7 @@ import Toybox.System;
 //! Sumber: SDK docs Core_Topics/Persisting_Data & Connect_IQ_FAQ/How_Do_I_Create_a_Connect_IQ_Background_Service
 //! (https://developer.garmin.com/connect-iq/core-topics/persisting-data/).
 (:background)
-class AiUsageServiceDelegate extends System.ServiceDelegate {
+class T3GaugeServiceDelegate extends System.ServiceDelegate {
 
     function initialize() {
         ServiceDelegate.initialize();

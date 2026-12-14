@@ -7,7 +7,7 @@ import Toybox.WatchUi;
 
 //! Entry point. Dipakai di tiga konteks: app penuh, glance, dan background service.
 (:background :glance)
-class AiUsageApp extends Application.AppBase {
+class T3GaugeApp extends Application.AppBase {
     // true di proses glance/app. Di proses background tetap false: WatchUi nggak boleh disentuh di
     // sana ("Permission for module 'Toybox.WatchUi' required"), padahal onStorageChanged juga
     // terpanggil di background kalau glance/app menulis Storage saat background jalan.
@@ -26,7 +26,7 @@ class AiUsageApp extends Application.AppBase {
     //! Background service: ambil snapshot tiap 5 menit. Cuma dipanggil di konteks background.
     (:typecheck(disableGlanceCheck))
     function getServiceDelegate() as [System.ServiceDelegate] {
-        return [new AiUsageServiceDelegate()];
+        return [new T3GaugeServiceDelegate()];
     }
 
     //! Background menulis Storage langsung lalu exit(null); di sini cukup gambar ulang.
@@ -50,14 +50,14 @@ class AiUsageApp extends Application.AppBase {
     function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
         _hasUi = true;
         Store.ensureTemporalEvent();
-        return [new AiUsageGlanceView()];
+        return [new T3GaugeGlanceView()];
     }
 
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         _hasUi = true;
         Store.ensureTemporalEvent();
-        var view = new AiUsageView();
-        return [view, new AiUsageDelegate(view)];
+        var view = new T3GaugeView();
+        return [view, new T3GaugeDelegate(view)];
     }
 }

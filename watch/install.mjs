@@ -1,16 +1,18 @@
 #!/usr/bin/env node
-// Sideload watch/bin/AiUsage.prg ke jam lewat MTP (Windows). Jam seperti fr165 tampil sebagai
+// Sideload watch/bin/T3Gauge.prg ke jam lewat MTP (Windows). Jam seperti fr165 tampil sebagai
 // perangkat portabel, bukan drive, jadi nggak bisa disalin pakai path biasa.
 //
 //   node watch/install.mjs                    # salin prg yang sudah ada
 //   node watch/install.mjs --build            # build dulu (watch/build.mjs), lalu salin
 //   node watch/install.mjs --device "<nama>"  # awalan nama perangkat di This PC (default: Forerunner)
-//   node watch/install.mjs --prg <path>       # salin AiUsage.prg dari lokasi lain
+//   node watch/install.mjs --prg <path>       # salin T3Gauge.prg dari lokasi lain
 //
 // Timpa file lama: CopyHere ke perangkat MTP nggak bisa diandalkan mengikuti flag "yes to all"
-// (bisa muncul dialog), dan InvokeVerb('delete') selalu minta konfirmasi. Jadi AiUsage.prg lama
+// (bisa muncul dialog), dan InvokeVerb('delete') selalu minta konfirmasi. Jadi T3Gauge.prg lama
 // dihapus dulu lewat IFileOperation (API shell dengan flag tanpa UI), baru yang baru disalin.
-// Hanya file bernama AiUsage.prg di GARMIN/Apps yang pernah dihapus.
+// Hanya file bernama T3Gauge.prg di GARMIN/Apps yang pernah dihapus, plus AiUsage.prg: nama file
+// app ini sebelum berganti nama jadi T3 Gauge. UUID-nya sama, jadi kalau dua-duanya ada di jam,
+// app yang sama terpasang dobel.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -20,10 +22,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const APP_FILE = 'AiUsage.prg';
+const APP_FILE = 'T3Gauge.prg';
+const LEGACY_FILE = 'AiUsage.prg';
 
 const PS = String.raw`
-param([string]$Prg, [string]$Device, [string]$TargetFile)
+param([string]$Prg, [string]$Device, [string]$TargetFile, [string]$LegacyFile)
 $ErrorActionPreference = 'Stop'
 
 function Fail([int]$code, [string]$msg) {
@@ -43,9 +46,10 @@ function AppsFolder {
   $dir.GetFolder
 }
 # Nama tampilan bisa tanpa ekstensi (setelan Explorer), jadi cek juga nama file aslinya.
-function AppItems {
-  @((AppsFolder).Items()) | Where-Object { (-not $_.IsFolder) -and ($_.Name -eq $TargetFile -or $_.ExtendedProperty('System.FileName') -eq $TargetFile) }
+function AppItems([string[]]$Names = @($TargetFile)) {
+  @((AppsFolder).Items()) | Where-Object { (-not $_.IsFolder) -and (($Names -contains $_.Name) -or ($Names -contains $_.ExtendedProperty('System.FileName'))) }
 }
+$replace = @($TargetFile, $LegacyFile) | Where-Object { $_ }
 
 $pc = (New-Object -ComObject Shell.Application).NameSpace(17)
 $found = @(@($pc.Items()) | Where-Object { $_.Name.StartsWith($Device, [StringComparison]::OrdinalIgnoreCase) })
@@ -57,7 +61,7 @@ if ($found.Count -gt 1) {
 }
 $watch = $found[0]
 
-$old = @(AppItems)
+$old = @(AppItems $replace)
 if ($old.Count -gt 0) {
   Add-Type -TypeDefinition @'
 using System;
@@ -102,11 +106,11 @@ public static class ShellDelete {
 '@
   foreach ($item in $old) { [ShellDelete]::Delete($item) }
   $deadline = (Get-Date).AddSeconds(15)
-  while (@(AppItems).Count -gt 0) {
-    if ((Get-Date) -gt $deadline) { Fail 4 "$TargetFile lama di jam nggak bisa dihapus; hapus manual di Explorer lalu coba lagi." }
+  while (@(AppItems $replace).Count -gt 0) {
+    if ((Get-Date) -gt $deadline) { Fail 4 "$($replace -join ' / ') lama di jam nggak bisa dihapus; hapus manual di Explorer lalu coba lagi." }
     Start-Sleep -Milliseconds 500
   }
-  Write-Output "$TargetFile lama dihapus dari jam."
+  Write-Output "$(($old | ForEach-Object { $_.Name }) -join ', ') lama dihapus dari jam."
 }
 
 # CopyHere asinkron dan ikut mati kalau proses ini keluar, jadi tunggu sampai ukurannya cocok.
@@ -150,9 +154,9 @@ try {
 
 if (args.help) {
   console.log('Pakai: node watch/install.mjs [--build] [--device "<nama>"] [--prg <path>]');
-  console.log('  --build           Build watch/bin/AiUsage.prg dulu (watch/build.mjs) lalu salin ke jam');
+  console.log('  --build           Build watch/bin/T3Gauge.prg dulu (watch/build.mjs) lalu salin ke jam');
   console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
-  console.log('  --prg <path>      Salin AiUsage.prg dari lokasi lain');
+  console.log('  --prg <path>      Salin T3Gauge.prg dari lokasi lain');
   process.exit(0);
 }
 
@@ -176,13 +180,13 @@ if (!existsSync(prg) || !statSync(prg).size) {
   fail(`${prg} belum ada (atau kosong). Build dulu: node watch/build.mjs, atau pakai --build.`);
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'aiusage-install-'));
+const tmp = mkdtempSync(join(tmpdir(), 't3gauge-install-'));
 let status = 0;
 try {
   const script = join(tmp, 'install.ps1');
   writeFileSync(script, '\uFEFF' + PS, 'utf8');
   execFileSync('powershell.exe', ['-STA', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
-    '-Prg', prg, '-Device', args.device || 'Forerunner', '-TargetFile', APP_FILE], { stdio: 'inherit', timeout: 180_000 });
+    '-Prg', prg, '-Device', args.device || 'Forerunner', '-TargetFile', APP_FILE, '-LegacyFile', LEGACY_FILE], { stdio: 'inherit', timeout: 180_000 });
   console.log('Cabut USB supaya jam memasang app-nya.');
   console.log('Jangan bagikan .prg ini: token terkompilasi di dalamnya.');
 } catch (e) {

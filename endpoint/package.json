@@ -1,5 +1,5 @@
 {
-  "name": "garmin-ai-usage-endpoint",
+  "name": "t3-gauge-endpoint",
   "version": "1.0.0",
   "private": true,
   "type": "module",

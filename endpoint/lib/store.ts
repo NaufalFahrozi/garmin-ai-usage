@@ -11,7 +11,7 @@ export interface UsageStore {
   set(record: StoredSnapshot): Promise<void>;
 }
 
-const DEFAULT_STORAGE_KEY = 'garmin-ai-usage:latest';
+const DEFAULT_STORAGE_KEY = 't3-gauge:latest';
 
 function isValidStoredSnapshot(value: unknown): value is StoredSnapshot {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {

@@ -209,7 +209,7 @@ async function refreshViaT3() {
   let issued;
   try {
     issued = JSON.parse(await t3(['auth', 'session', 'issue', '--scope', 'orchestration:read',
-      '--ttl', '5m', '--label', 'garmin-ai-usage-pusher', '--json']));
+      '--ttl', '5m', '--label', 't3-gauge-pusher', '--json']));
   } catch {
     // Pesan asli bisa memuat potongan output CLI (berisi token), jadi diganti pesan generik.
     throw new Error('t3 auth session issue gagal atau outputnya bukan JSON');

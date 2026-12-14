@@ -15,7 +15,7 @@ import Toybox.WatchUi;
 //! menjaga glance tetap hidup ("liveUpdates": true di simulator.json SDK), jadi hasilnya langsung
 //! tergambar. Di luar itu glance cukup membaca Storage hasil background/app.
 (:glance)
-class AiUsageGlanceView extends WatchUi.GlanceView {
+class T3GaugeGlanceView extends WatchUi.GlanceView {
     private var _loading as Boolean = false;
     private var _loadStart as Number = 0;
     // Teks error pakai vector font 22 px (kalau ada) supaya "Server error" muat di sisi kanan yang melengkung.
