@@ -15,6 +15,7 @@
 //   SNAPSHOT_URL   https://<endpoint>/api/usage
 //   READ_TOKEN     token baca endpoint
 //   CIQ_DEV_KEY    path developer key .der (WAJIB, simpan di luar repo)
+//   NOTIFY         0 = matikan notifikasi 5h >= 90% / reset (default nyala)
 //   CIQ_SDK        folder SDK (default: SDK aktif dari %APPDATA%\Garmin\ConnectIQ\current-sdk.cfg)
 //   CIQ_DEVICE     default fr165
 
@@ -48,6 +49,7 @@ if (url) {
     'import Toybox.Lang;\n\n(:background :glance)\nmodule Config {\n' +
     `    const SNAPSHOT_URL = ${mcString(url)};\n` +
     `    const READ_TOKEN = ${mcString(token)};\n` +
+    `    const NOTIFY = ${process.env.NOTIFY === '0' ? 'false' : 'true'};\n` +
     '}\n');
   writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local\n');
   jungles.push(localJungle);

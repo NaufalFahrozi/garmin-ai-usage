@@ -15,6 +15,8 @@ import Toybox.WatchUi;
 (:glance)
 class AiUsageGlanceView extends WatchUi.GlanceView {
     private var _loading as Boolean = false;
+    // Teks error pakai vector font 22 px (kalau ada) supaya "Server error" muat di sisi kanan yang melengkung.
+    private var _smallFont as Graphics.FontType = Graphics.FONT_XTINY;
     private var _logoClaude as WatchUi.BitmapResource;
     private var _logoGemini as WatchUi.BitmapResource;
 
@@ -22,6 +24,12 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
         GlanceView.initialize();
         _logoClaude = WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource;
         _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource;
+        if (Graphics has :getVectorFont) {
+            var vf = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 22});
+            if (vf != null) {
+                _smallFont = vf;
+            }
+        }
     }
 
     function onShow() as Void {
@@ -50,16 +58,27 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
         var y2 = (h * 70) / 100;
 
         if (snap == null) {
-            var just = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
-            dc.drawText(0, y1, Graphics.FONT_GLANCE, "AI Usage", just);
+            // Belum ada data: logo + bar kosong (bentuk sama dengan normal), plus kata singkat kalau error.
+            emptyRow(dc, y1, _logoClaude);
+            emptyRow(dc, y2, _logoGemini);
             var err = Store.lastError();
-            dc.setColor(err == null ? Store.COLOR_LABEL : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(0, y2, Graphics.FONT_GLANCE, err == null ? "Waiting..." : Store.errorText(err), just);
+            if (err != null) {
+                dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(_logoClaude.getWidth() + 6 + 62 + 8, h / 2, _smallFont, Store.errorText(err),
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            }
             return;
         }
 
         drawRow(dc, y1, _logoClaude, snap, Store.provider(snap, "c"));
         drawRow(dc, y2, _logoGemini, snap, Store.provider(snap, "g"));
+    }
+
+    private function emptyRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource) as Void {
+        dc.drawBitmap(0, y - logo.getHeight() / 2, logo);
+        var barX = logo.getWidth() + 6;
+        bar(dc, barX, y - 6, 62, 8, -1, false);
+        bar(dc, barX, y + 7, 62, 6, -1, false);
     }
 
     private function drawRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource, snap as Dictionary, prov as Dictionary?) as Void {
@@ -77,13 +96,15 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
         var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
         var full = Store.fullest(prov);
         if (stale) {
+            // Ikon jam + umur, supaya beda dari waktu reset.
+            Store.drawClockIcon(dc, x + 6, y, Store.COLOR_TEXT2);
             dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, y, Graphics.FONT_XTINY, Store.durationText(Store.providerAgeSec(snap, prov)), vc);
+            dc.drawText(x + 20, y, Graphics.FONT_XTINY, Store.durationText(Store.providerAgeSec(snap, prov)), vc);
         } else if (Store.pct(full) >= 70) {
             var color = Store.levelColor(Store.pct(full), false);
             resetIcon(dc, x + 7, y, color);
             dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + 18, y, Graphics.FONT_XTINY, Store.resetShort(full), vc);
+            dc.drawText(x + 21, y, Graphics.FONT_XTINY, Store.resetShort(full), vc);
         } else {
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, y, Graphics.FONT_XTINY, Store.pctText(s), vc);

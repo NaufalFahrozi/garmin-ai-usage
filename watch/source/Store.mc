@@ -68,20 +68,26 @@ module Store {
         return isStale(snap);
     }
 
-    //! Label singkat untuk kode error terakhir (kode Communications atau HTTP dari endpoint).
-    //! Teks UI di jam: bahasa Inggris, sependek mungkin (keputusan Nopal, lihat docs/desain.md).
-    function errorText(code as Number) as String {
-        if (code == -104 || code == -2 || code == -1004 || code == -1) {
-            return "Offline";           // HP/Garmin Connect nggak tersambung
+    //! Jenis error untuk ikon (tanpa teks): 0 = koneksi (HP/Garmin Connect/timeout),
+    //! 1 = akses/setup (token salah, bukan https, URL kosong), 2 = server/data (404, 5xx, payload aneh).
+    //! Kode: https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html
+    function errorKind(code as Number) as Number {
+        if (code == 401 || code == 403 || code == -1001 || code == -9001) {
+            return 1;
         }
+        if (code == 404 || code >= 500 || code == -400 || code == -1002 || code == -9002 || code > 0) {
+            return 2;
+        }
+        return 0;
+    }
+
+    //! Kata singkat pendamping ikon error.
+    function errorText(code as Number) as String {
         if (code == -300 || code == -3) {
             return "Timeout";
         }
         if (code == -1001) {
             return "No HTTPS";
-        }
-        if (code == -400 || code == -1002 || code == -9002) {
-            return "Bad data";
         }
         if (code == 401 || code == 403) {
             return "Auth failed";
@@ -89,13 +95,48 @@ module Store {
         if (code == 404) {
             return "No data";           // endpoint belum pernah menerima snapshot dari pusher
         }
-        if (code >= 500) {
-            return "Server error";
-        }
         if (code == -9001) {
             return "No URL";
         }
-        return "Error " + code.format("%d");
+        if (code >= 500) {
+            return "Server error";
+        }
+        if (code == -400 || code == -1002 || code == -9002) {
+            return "Bad data";
+        }
+        return errorKind(code) == 0 ? "Offline" : "Error " + code.format("%d");
+    }
+
+    //! Ikon jam kecil (~14 px) penanda umur data, supaya "45m" nggak terbaca sebagai waktu reset.
+    function drawClockIcon(dc as Graphics.Dc, x as Number, y as Number, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawCircle(x, y, 6);
+        dc.drawLine(x, y, x, y - 4);
+        dc.drawLine(x, y, x + 3, y);
+        dc.setPenWidth(1);
+    }
+
+    //! Ikon error ~20 px, digambar dengan primitif (tanpa bitmap): HP dicoret, gembok, segitiga "!".
+    function drawErrorIcon(dc as Graphics.Dc, x as Number, y as Number, code as Number, color as Number) as Void {
+        var kind = errorKind(code);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        if (kind == 0) {
+            dc.drawRoundedRectangle(x - 6, y - 10, 12, 20, 3);
+            dc.drawLine(x - 10, y + 9, x + 10, y - 9);
+        } else if (kind == 1) {
+            dc.drawArc(x, y - 3, 5, Graphics.ARC_COUNTER_CLOCKWISE, 0, 180);
+            dc.drawLine(x - 5, y - 3, x - 5, y);
+            dc.drawLine(x + 5, y - 3, x + 5, y);
+            dc.fillRoundedRectangle(x - 8, y, 16, 11, 2);
+        } else {
+            dc.fillPolygon([[x, y - 10], [x + 11, y + 9], [x - 11, y + 9]]);
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x - 1, y - 3, 3, 7);
+            dc.fillRectangle(x - 1, y + 5, 3, 2);
+        }
+        dc.setPenWidth(1);
     }
 
     //! Umur data, mis. "now", "12m ago", "2h ago".
@@ -131,6 +172,7 @@ module Store {
     const COLOR_CRIT_DIM = 0xA02222;
     const COLOR_TEXT2 = 0xAAAAAA;  // teks kedua, umur data
     const COLOR_LABEL = 0x888888;  // label redup
+    const COLOR_DIVIDER = 0x555555; // garis pemisah tipis antar angka
     const COLOR_TRACK = 0x383838;  // jalur gauge/bar kosong (masih kelihatan di luar ruangan)
 
     //! Warna sesuai tingkat pemakaian; data lama = warna yang sama tapi diredupkan

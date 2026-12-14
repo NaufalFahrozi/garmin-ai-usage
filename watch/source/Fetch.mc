@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Lang;
+import Toybox.Notifications;
 import Toybox.Time;
 
 //! Request snapshot ke endpoint dan simpan hasilnya. Dipakai background service (tiap 5 menit),
@@ -65,5 +66,68 @@ module Fetch {
         } catch (e) {
             // Storage penuh/gagal: biarkan data lama.
         }
+    }
+
+    //! Notifikasi opsional (Config.NOTIFY), dipanggil cuma dari background setelah snapshot baru tersimpan:
+    //! sekali saat sesi 5 jam >= 90%, dan sekali lagi saat sesi itu sudah reset. Nggak ada request
+    //! tambahan (numpang job 5 menit yang sudah ada). Notifications.showNotification: API 5.1.0, fr165
+    //! didukung, butuh permission "Notifications"; sample resmi SDK "Notifications" memanggilnya dari
+    //! background. https://developer.garmin.com/connect-iq/api-docs/Toybox/Notifications.html
+    (:background)
+    function checkAlerts(data as Dictionary) as Void {
+        if (!Config.NOTIFY || !(Toybox has :Notifications)) {
+            return;
+        }
+        try {
+            var st = Application.Storage.getValue("al");
+            var state = (st instanceof Dictionary) ? st : ({} as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
+            var changed = alertFor(state as Dictionary, data, "c", "Claude");
+            changed = alertFor(state as Dictionary, data, "g", "Gemini") || changed;
+            if (changed) {
+                Application.Storage.setValue("al", state as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
+            }
+        } catch (e) {
+            // Notifikasi cuma bonus; jangan sampai menggagalkan background.
+        }
+    }
+
+    //! state[key] = waktu reset window yang sudah diberi peringatan (-1 kalau waktu reset nggak diketahui).
+    (:background)
+    function alertFor(state as Dictionary, data as Dictionary, key as String, name as String) as Boolean {
+        var prov = data.get(key);
+        if (!(prov instanceof Dictionary)) {
+            return false;
+        }
+        var s = prov.get("s");
+        if (!(s instanceof Array) || s.size() < 2 || !(s[0] instanceof Number) || !(s[1] instanceof Number)) {
+            return false;
+        }
+        var p = s[0] as Number;
+        var reset = s[1] as Number;
+        var now = Time.now().value();
+        var mark = (reset > 0) ? reset : -1;
+        var prev = state.get(key);
+        if (p >= 90 && reset > now - 60 && prev != mark) {
+            Notifications.showNotification(name + " 5h at " + p.format("%d") + "%",
+                reset > now ? "Resets in " + shortDuration(reset - now) : "", {:dismissPrevious => true});
+            state.put(key, mark);
+            return true;
+        }
+        if (prev instanceof Number && ((prev > 0 && prev <= now) || p < 50)) {
+            Notifications.showNotification(name + " 5h reset", "Session limit is back", {:dismissPrevious => true});
+            state.remove(key);
+            return true;
+        }
+        return false;
+    }
+
+    (:background)
+    function shortDuration(sec as Number) as String {
+        if (sec < 3600) {
+            return (sec / 60).format("%d") + "m";
+        }
+        var h = sec / 3600;
+        var m = (sec % 3600) / 60;
+        return h.format("%d") + "h" + (m > 0 ? m.format("%d") + "m" : "");
     }
 }

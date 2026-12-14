@@ -69,29 +69,87 @@ Warna tingkat: hijau 0x33DD77 (< 70%), amber 0xFFAA00 (70-89%), merah 0xFF3030 (
 | Pesan error putih supaya menonjol | ya | | Ya |
 | Bar glance beda tebal (5h lebih tebal) | ya | ya | Ya: 8 px / 6 px |
 
-## Desain final
+### Masukan Nopal sebelum ronde 3
 
-| | Normal | Genting (>= 70%) | Data lama | Kosong / error |
+- Angka di bawah cincin kegedean, mepet ke cincin, dan nggak jelas mana 5h mana week. Angka tetap ada, tapi jauh lebih kecil.
+- Cincin dipertahankan. Refinement kecil boleh kalau kedua reviewer sepakat.
+- Minimalis bukan berarti membuang info. Semua info tetap ada; yang dipoles proporsi dan hierarki.
+- Dari sisi pengguna:
+  - Pertanyaan utama saat melirik: "masih aman, dan kapan reset?" Jadi waktu reset harus kelihatan.
+  - Arti cincin harus jelas sejak pertama pakai.
+  - Angka mingguan penting saat tinggi, nggak penting saat rendah.
+  - Kalau layak, notifikasi saat mepet.
+  - Glance harus terbaca dalam 1 detik.
+- Font custom boleh diuji. Kalau peningkatannya nggak jelas, pakai font bawaan.
+
+### Varian ronde 3 (`screenshots/varian/ronde3/`)
+
+| Varian | Isi |
+|---|---|
+| A | Angka kecil di bawah cincin `42% \| 63%` (vector font Roboto Condensed 22 px; font bawaan terkecil XTINY = 30 px). 5h terang, week redup. |
+| B | Hanya angka 5 jam |
+| C | Tanpa angka (pembanding) |
+| D | = A dengan bitmap font custom Barlow Condensed (OFL, subset digit). Memori app +0,3 KB (16,9 → 17,2 dari 763 KB); glance nggak berubah |
+
+Juga di ronde ini:
+- Titik putih di bawah logo Claude (jumlah kredit reset) dihapus dari halaman 1 dan dipindah ke halaman 2, karena artinya nggak jelas.
+- Halaman 2 dibuat tanpa label kalimat.
+- Error diberi ikon.
+
+### Review ronde 3 (Gemini 4 Neon high + Claude Sonnet 5.5 high)
+
+| Topik | Neon | Sonnet | Keputusan |
+|---|---|---|---|
+| Layout angka | A | A | **A**. B membuang angka mingguan, C membuang angka |
+| Font | D, "peningkatan jelas": stroke Roboto tipis di AMOLED, terutama angka merah | A, "peningkatan nggak jelas" | **Font sistem.** Pendapat reviewer terbelah, jadi dipakai aturan Nopal: font bawaan kalau peningkatannya nggak jelas. Keluhan Neon soal stroke tipis dijawab dengan **Roboto Condensed Bold** untuk angka 5h. Barlow nggak ikut di-build; generatornya tetap di `watch/tools/make-font.py` |
+| Ukuran | 25-26 px | 26 px (5h) / 22 px (week), rata baseline | 26 Bold / 22 Regular, rata baseline |
+| Jarak & posisi | Angka lebih dekat ke cincin, gauge naik ke 164 | Jarak sudah cukup; gauge 168 kalau baris reset permanen | Pusat gauge 166, baris angka 270 (±16 px dari cincin), baris reset 298, footer 336 |
+| Cincin | biarkan | biarkan | **Tidak diubah** |
+| Waktu reset | Saat data lama, waktu reset jangan disembunyikan | Hilang kalau < 70%, dan cuma satu yang tampil kalau 5h dan week sama-sama tinggi | **Baris reset selalu tampil:** `↻ 2h14m \| 3d` (5h \| week), abu-abu < 70%, warna level >= 70%. Tetap tampil saat data lama (waktunya absolut) |
+| Umur data | "45m" bisa dikira waktu reset; tampilkan juga di hal 2 | Sama, plus selalu sertakan umur saat error | Footer: ikon jam + `45m ago`, juga di halaman 2. Error: ikon + kata + `· 45m ago` |
+| Error 404 saat data masih tampil | `No data` terasa kontradiktif | Ganti `No update` | `No update` kalau data lama masih tampil; `No data` hanya di layar kosong |
+| Halaman 2 | Tanpa label artinya samar, GPT nggak terwakili; badge mepet | Sama; tambah `Claude · GPT` | Label `Claude · GPT` di atas cincin, badge digeser ke dalam |
+| Kredit reset | `↻ 1` terbaca seperti timer | Sama; ganti `1 reset` | Logo Claude kecil + `1 reset` |
+| State kosong + error | Tampilkan hint START juga saat error (untuk retry) | | Ya |
+| Glance | Ikon reset mepet ke teks; teks error panjang bisa kepotong | Ikon jam di depan umur supaya beda dari waktu reset | Teks reset digeser 3 px; teks error pakai vector font 22 px; ikon jam + umur |
+
+Tambahan dari masukan pengguna (bukan dari reviewer):
+- **Legenda cincin:** label mini abu-abu 16 px `5h` dan `7d` di depan angka. Urutannya sama dengan cincin (luar dulu), jadi arti cincin langsung terbaca tanpa layar bantuan.
+- **Hierarki dinamis:**
+  - Angka 5h selalu tegas: Bold, putih, atau warna level kalau >= 70%.
+  - Angka mingguan redup kalau < 50%, abu-abu kalau 50-69%, dan berwarna level kalau >= 70%.
+- **Notifikasi (opsi, default nyala, `NOTIFY=0` di `watch/.env` untuk mematikan):**
+  - `Notifications.showNotification` dari background: API 5.1.0, fr165 termasuk perangkat yang didukung, dan sample resmi SDK "Notifications" juga memanggilnya dari temporal event.
+  - Muncul sekali saat sesi 5 jam >= 90% (`Claude 5h at 93%`, `Resets in 1h19m`), lalu sekali lagi saat sesi itu sudah reset.
+  - Nggak ada request tambahan: ikut job background 5 menit yang sudah ada. Status "sudah diberi tahu" disimpan per waktu reset, jadi nggak berulang.
+  - Getar langsung (`Attention`) nggak dipakai karena modul itu nggak tersedia di background.
+  - Dites di simulator: `screenshots/notifikasi.png`.
+
+## Desain final (ronde 3)
+
+| | Normal | Genting | Data lama | Error / kosong |
 |---|---|---|---|---|
 | Glance | `screenshots/glance.png` | `screenshots/glance-kritis.png` | `screenshots/glance-data-lama.png` | `screenshots/glance-kosong.png` |
-| App | `screenshots/app.png` | `screenshots/app-kritis.png`, halaman 2: `screenshots/app-halaman2.png` | `screenshots/app-data-lama.png` | `screenshots/app-error.png` |
+| App | `screenshots/app.png` | `screenshots/app-kritis.png` | `screenshots/app-data-lama.png` | `screenshots/app-error.png`, `screenshots/app-kosong.png` |
 
-Varian yang dibandingkan di ronde 2 disimpan di `screenshots/varian/` sebagai arsip.
+Lainnya: halaman 2 `screenshots/app-halaman2.png`, loading `screenshots/app-loading.png`, notifikasi `screenshots/notifikasi.png`.
 
 Ringkasnya:
-- **Glance:** logo 28 px + bar sesi (8 px) dan mingguan (6 px). Kanan: persen sesi; kalau ada window >= 70% diganti ikon reset + "1h"/"3d" berwarna level; data lama = bar redup + umur abu-abu "46m".
-- **App halaman 1:** dua gauge konsentris (luar = 5h, dalam = week), logo 48 px di tengah, titik kredit reset di bawah logo Claude, persen sesi besar + mingguan kecil, ikon reset + waktu kalau genting. Footer hanya muncul kalau ada error atau semua data lama.
-- **App halaman 2 (DOWN):** kuota Claude/GPT via Antigravity + jumlah kredit reset Claude.
-- **Warna:** hijau 0x33DD77 / amber 0xFFAA00 / merah 0xFF4040, versi redup untuk data lama, track 0x383838, teks kedua 0xAAAAAA.
-- **Teks:** bahasa Inggris, sependek mungkin: `Waiting...`, `No data`, `Offline`, `Timeout`, `No HTTPS`, `Bad data`, `Auth failed`, `Server error`.
+- **Glance:** logo 28 px + bar sesi (8 px) dan mingguan (6 px). Slot kanan berisi salah satu:
+  - persen sesi;
+  - ikon reset + `1h`/`3d` berwarna, kalau ada window >= 70%;
+  - ikon jam + umur, kalau datanya lama.
+  Saat kosong: bar kosong + kata error singkat.
+- **App halaman 1:** dua gauge konsentris (cincin tidak diubah). Di bawah tiap gauge ada `5h 42% | 7d 63%` lalu `↻ 2h14m | 3d`. Footer hanya muncul untuk spinner, error, atau data lama.
+- **App halaman 2:** `Claude · GPT`, cincin kuota model pihak ketiga di Antigravity (logo Gemini + badge Claude), angka dengan format yang sama, lalu logo Claude + `1 reset`. Kuota ini nggak punya waktu reset dari T3.
+- **Font:** vector font sistem Roboto Condensed (Bold 26 / Regular 22 / Regular 16 untuk label). Perangkat tanpa vector font memakai FONT_XTINY.
+- **Teks:** bahasa Inggris, pendek: `5h`, `7d`, `45m ago`, `No update`, `No data`, `Offline`, `Timeout`, `No HTTPS`, `Bad data`, `Auth failed`, `Server error`, `Claude · GPT`, `1 reset`.
 
-Catatan: semua diuji di simulator, belum di jam asli. Kecerahan AMOLED asli dan keterbacaan di bawah matahari perlu dicek langsung.
+Catatan:
+- Semua diuji di simulator, belum di jam asli. Kecerahan AMOLED asli dan keterbacaan di bawah matahari perlu dicek langsung.
+- Ikon error "koneksi" (HP dicoret) dan "akses" (gembok) belum bisa dimunculkan di simulator. Yang sudah tampil cuma tipe server/data.
 
-## Tambahan 14 Des 2026: refresh hampir realtime
+## Refresh hampir realtime
 
-Permintaan Nopal: data terasa hampir realtime dan diperbarui saat app dibuka atau tombol ditekan.
-
-- App dibuka: data lama langsung tampil, lalu app minta data baru di foreground. Selama menunggu, muncul spinner kecil abu-abu (busur 270 derajat yang berputar) di posisi footer, tanpa teks. START = ambil lagi. Screenshot (server lokal sengaja dibuat lambat 3 detik): `screenshots/app-loading.png`.
-- Glance: minta data sendiri saat tampil, maksimal sekali per 60 detik, tanpa indikator, supaya strip tetap bersih.
-- State kosong tetap pakai teks "Updating..." karena belum ada angka untuk ditampilkan.
-
+- App dibuka: data lama langsung tampil, lalu app minta data baru. Selama menunggu, muncul spinner kecil abu-abu di footer, tanpa teks. START = ambil lagi. Screenshot (server lokal sengaja dibuat lambat): `screenshots/app-loading.png`.
+- Glance: minta data sendiri saat tampil, maksimal sekali per 60 detik, tanpa indikator.

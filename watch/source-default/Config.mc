@@ -8,4 +8,6 @@ import Toybox.Lang;
 module Config {
     const SNAPSHOT_URL = "http://127.0.0.1:8787/api/usage";
     const READ_TOKEN = "";
+    // Notifikasi saat sesi 5 jam >= 90% dan saat reset (watch/.env NOTIFY=0 untuk mematikan).
+    const NOTIFY = true;
 }
