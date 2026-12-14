@@ -37,7 +37,10 @@ const DRY_RUN = args.has('--dry-run');
 const NO_REFRESH = args.has('--no-refresh');
 const VERBOSE = args.has('--verbose');
 const FORCE = args.has('--force');
-const LOG_FILE = argv.includes('--log') ? resolve(HERE, argv[argv.indexOf('--log') + 1] || 'out/pusher.log') : '';
+const LOG_ARG = argv.includes('--log') ? argv[argv.indexOf('--log') + 1] : undefined;
+const LOG_FILE = argv.includes('--log')
+  ? resolve(HERE, LOG_ARG && !LOG_ARG.startsWith('--') ? LOG_ARG : 'out/pusher.log')
+  : '';
 const LOG_MAX_BYTES = 1024 * 1024;
 
 const T3_HOME = process.env.T3CODE_HOME || join(homedir(), '.t3');
@@ -85,7 +88,10 @@ async function main() {
     try {
       const fresh = await refreshViaT3();
       for (const p of PROVIDERS) {
-        if (fresh[p.instanceId] && checkedAtMs(fresh[p.instanceId]) >= checkedAtMs(limits[p.instanceId])) {
+        const f = fresh[p.instanceId];
+        // Hasil refresh yang gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
+        const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
+        if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) {
           limits[p.instanceId] = fresh[p.instanceId];
         }
       }
@@ -107,7 +113,7 @@ async function main() {
 
   if (DRY_RUN) {
     mkdirSync(dirname(OUT_FILE), { recursive: true });
-    const tmp = `${OUT_FILE}.tmp`;
+    const tmp = `${OUT_FILE}.${process.pid}.tmp`;
     writeFileSync(tmp, body);
     renameSync(tmp, OUT_FILE);
     log(`dry-run: ditulis ke ${OUT_FILE}`);
@@ -154,8 +160,10 @@ function readState() {
 function writeState(state) {
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
-    writeFileSync(`${STATE_FILE}.tmp`, JSON.stringify(state));
-    renameSync(`${STATE_FILE}.tmp`, STATE_FILE);
+    // Nama tmp per proses: run manual bisa bersamaan dengan run Task Scheduler.
+    const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(state));
+    renameSync(tmp, STATE_FILE);
   } catch (err) {
     log(`gagal tulis state: ${redact(err?.message ?? String(err))}`);
   }
@@ -205,7 +213,8 @@ async function refreshViaT3() {
   try {
     const rpc = await openRpc(`${origin.replace(/^http/, 'ws')}/ws?orchestrationProtocol=2`, token);
     try {
-      await rpc.call('server.refreshProviders', { limitsOnly: true }, 60000);
+      // Total terburuk ~125 dtk (CLI 20+20, connect 10, refresh 45, config 30): di bawah batas task 3 menit.
+      await rpc.call('server.refreshProviders', { limitsOnly: true }, 45000);
       const config = await rpc.call('server.getConfig', {}, 30000);
       const result = {};
       for (const prov of config.providers ?? []) result[prov.instanceId] = prov.usageLimits ?? null;
@@ -225,7 +234,7 @@ async function refreshViaT3() {
 async function t3(cliArgs) {
   // Output CLI bisa berisi token, jadi jangan pernah di-log.
   const { stdout } = await execFileP('cmd.exe', ['/d', '/s', '/c', T3_CLI, ...cliArgs], {
-    windowsHide: true, timeout: 60000, maxBuffer: 1 << 20,
+    windowsHide: true, timeout: 20000, maxBuffer: 1 << 20,
   });
   return stdout;
 }
@@ -247,7 +256,10 @@ function openRpc(url, token, connectTimeoutMs = 10000) {
         if (!line) continue;
         let msg;
         try { msg = JSON.parse(line); } catch { continue; }
-        if (msg._tag === 'Ping') { ws.send(JSON.stringify({ _tag: 'Pong' }) + '\n'); continue; }
+        if (msg._tag === 'Ping') {
+          try { ws.send(JSON.stringify({ _tag: 'Pong' }) + '\n'); } catch { /* socket sedang menutup */ }
+          continue;
+        }
         if (msg._tag !== 'Exit' || !pending.has(msg.requestId)) continue;
         const { res, rej, timer } = pending.get(msg.requestId);
         pending.delete(msg.requestId);
@@ -337,7 +349,11 @@ function log(msg) {
   }
   try {
     mkdirSync(dirname(LOG_FILE), { recursive: true });
-    if (existsSync(LOG_FILE) && statSync(LOG_FILE).size > LOG_MAX_BYTES) renameSync(LOG_FILE, `${LOG_FILE}.1`);
+    try {
+      if (existsSync(LOG_FILE) && statSync(LOG_FILE).size > LOG_MAX_BYTES) renameSync(LOG_FILE, `${LOG_FILE}.1`);
+    } catch {
+      // File log sedang dibuka program lain (Windows mengunci rename): rotasi dicoba lagi run berikutnya.
+    }
     appendFileSync(LOG_FILE, line + '\n');
   } catch {
     console.log(line);

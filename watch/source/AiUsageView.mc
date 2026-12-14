@@ -104,6 +104,11 @@ class AiUsageView extends WatchUi.View {
     }
 
     function onSpin() as Void {
+        // Callback yang nggak pernah datang (BLE timeout bisa 60-70 dtk): lepas spinner setelah 40 dtk.
+        if (System.getTimer() - _loadStart >= 40000) {
+            _loading = false;
+            stopSpin();
+        }
         _spin = (_spin + 1) % 12;
         WatchUi.requestUpdate();
     }

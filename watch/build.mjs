@@ -39,21 +39,22 @@ const localDir = join(HERE, 'source-local');
 const localJungle = join(HERE, 'local.jungle');
 const jungles = [join(HERE, 'monkey.jungle')];
 
-if (url) {
-  if (!/^https:\/\//i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url)) {
+// Config lokal dibuat kalau ada URL, token, atau NOTIFY=0; tanpa URL dipakai server lokal simulator.
+if (url || token || process.env.NOTIFY === '0') {
+  if (url && !/^https:\/\//i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url)) {
     fail('SNAPSHOT_URL harus https:// (jam asli menolak http, kode -1001).');
   }
   mkdirSync(localDir, { recursive: true });
   writeFileSync(join(localDir, 'Config.mc'),
     '// DIBUAT OTOMATIS oleh watch/build.mjs dari watch/.env. Jangan commit.\n' +
     'import Toybox.Lang;\n\n(:background :glance)\nmodule Config {\n' +
-    `    const SNAPSHOT_URL = ${mcString(url)};\n` +
+    `    const SNAPSHOT_URL = ${mcString(url || 'http://127.0.0.1:8787/api/usage')};\n` +
     `    const READ_TOKEN = ${mcString(token)};\n` +
     `    const NOTIFY = ${process.env.NOTIFY === '0' ? 'false' : 'true'};\n` +
     '}\n');
   writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local\n');
   jungles.push(localJungle);
-  console.log(`config lokal: URL ${maskUrl(url)}, token ${token ? 'ada' : 'kosong'}`);
+  console.log(`config lokal: URL ${url ? maskUrl(url) : 'server lokal simulator'}, token ${token ? 'ada' : 'kosong'}, notifikasi ${process.env.NOTIFY === '0' ? 'mati' : 'nyala'}`);
 } else {
   rmSync(localDir, { recursive: true, force: true });
   rmSync(localJungle, { force: true });

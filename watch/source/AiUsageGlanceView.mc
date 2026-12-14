@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 //! Glance: strip sempit (area konten fr165 261x124 px; sisi kanan baris atas terpotong lingkaran
@@ -15,6 +16,7 @@ import Toybox.WatchUi;
 (:glance)
 class AiUsageGlanceView extends WatchUi.GlanceView {
     private var _loading as Boolean = false;
+    private var _loadStart as Number = 0;
     // Teks error pakai vector font 22 px (kalau ada) supaya "Server error" muat di sisi kanan yang melengkung.
     private var _smallFont as Graphics.FontType = Graphics.FONT_XTINY;
     private var _logoClaude as WatchUi.BitmapResource;
@@ -33,9 +35,17 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
     }
 
     function onShow() as Void {
-        if (!_loading && Fetch.secondsSince("at") >= Fetch.GLANCE_MIN_SEC) {
+        // Glance tetap hidup di fr165 (liveUpdates), jadi _loading yang nggak pernah dibalas callback
+        // dilepas lagi setelah 40 dtk.
+        var stuck = _loading && System.getTimer() - _loadStart >= 40000;
+        if ((!_loading || stuck) && Fetch.secondsSince("at") >= Fetch.GLANCE_MIN_SEC) {
             _loading = true;
-            Fetch.request(method(:onReceive));
+            _loadStart = System.getTimer();
+            try {
+                Fetch.request(method(:onReceive));
+            } catch (e) {
+                _loading = false;
+            }
         }
     }
 
@@ -99,12 +109,19 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
             // Ikon jam + umur, supaya beda dari waktu reset.
             Store.drawClockIcon(dc, x + 6, y, Store.COLOR_TEXT2);
             dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + 20, y, Graphics.FONT_XTINY, Store.durationText(Store.providerAgeSec(snap, prov)), vc);
+            dc.drawText(x + 20, y, Graphics.FONT_XTINY, Store.shortDuration(Store.providerAgeSec(snap, prov)), vc);
         } else if (Store.pct(full) >= 70) {
             var color = Store.levelColor(Store.pct(full), false);
-            resetIcon(dc, x + 7, y, color);
+            var rt = Store.resetShort(full);
             dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + 21, y, Graphics.FONT_XTINY, Store.resetShort(full), vc);
+            if (rt.length() > 0) {
+                resetIcon(dc, x + 7, y, color);
+                dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(x + 21, y, Graphics.FONT_XTINY, rt, vc);
+            } else {
+                // Waktu reset nggak diketahui: tampilkan persennya saja (berwarna), bukan ikon kosong.
+                dc.drawText(x, y, Graphics.FONT_XTINY, Store.pctText(full), vc);
+            }
         } else {
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, y, Graphics.FONT_XTINY, Store.pctText(s), vc);

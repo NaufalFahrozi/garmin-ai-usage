@@ -40,8 +40,8 @@ module Store {
     //! jadi kalau T3 mati dan pusher terus mengirim cache lama, umurnya tetap bertambah.
     function ageSec(snap as Dictionary) as Number {
         var t = snap.get("t");
-        if (!(t instanceof Number)) {
-            return 999999;
+        if (!(t instanceof Number) || (t as Number) <= 0) {
+            return 999999;  // waktu cek nggak diketahui: anggap lama
         }
         return Time.now().value() - t;
     }
@@ -53,7 +53,7 @@ module Store {
     //! Umur data satu provider (detik) dari `k`; fallback ke umur snapshot.
     function providerAgeSec(snap as Dictionary, prov as Dictionary?) as Number {
         var k = (prov != null) ? prov.get("k") : null;
-        return (k instanceof Number) ? Time.now().value() - k : ageSec(snap);
+        return (k instanceof Number && (k as Number) > 0) ? Time.now().value() - k : ageSec(snap);
     }
 
     //! Basi per provider dari `k` (waktu T3 terakhir mengecek provider itu); fallback ke `t`.
@@ -212,10 +212,18 @@ module Store {
         if (resetAt(w) <= 0 || left <= 0) {
             return "";
         }
-        if (left < 3600) {
-            return (left / 60).format("%d") + "m";
+        return shortDuration(left);
+    }
+
+    //! Satu satuan saja, untuk slot sempit glance: "<1m", "45m", "4h", "3d".
+    function shortDuration(sec as Number) as String {
+        if (sec < 60) {
+            return "<1m";
         }
-        return left < 86400 ? (left / 3600).format("%d") + "h" : (left / 86400).format("%d") + "d";
+        if (sec < 3600) {
+            return (sec / 60).format("%d") + "m";
+        }
+        return sec < 86400 ? (sec / 3600).format("%d") + "h" : (sec / 86400).format("%d") + "d";
     }
 
     //! true kalau waktu reset window sudah lewat (angka lama nggak berlaku lagi).
@@ -253,14 +261,18 @@ module Store {
         return left <= 0 ? "" : durationText(left);
     }
 
+    //! "<1m", "45m", "2h14m", "14h" (menit dibuang mulai 10 jam supaya muat di layar bulat), "3d".
     function durationText(sec as Number) as String {
+        if (sec < 60) {
+            return "<1m";
+        }
         if (sec < 3600) {
             return (sec / 60).format("%d") + "m";
         }
         if (sec < 86400) {
             var h = sec / 3600;
             var m = (sec % 3600) / 60;
-            return h.format("%d") + "h" + (m > 0 ? m.format("%d") + "m" : "");
+            return h.format("%d") + "h" + (m > 0 && h < 10 ? m.format("%d") + "m" : "");
         }
         return (sec / 86400).format("%d") + "d";
     }
