@@ -5,10 +5,11 @@ import Toybox.WatchUi;
 
 //! Glance: strip sempit (area konten fr165 261x124 px; sisi kanan baris atas terpotong lingkaran
 //! layar, yang kelihatan ~185 px). Per provider satu baris: logo 28 px + dua bar tipis
-//! (atas 8 px = sesi 5 jam, bawah 6 px = mingguan), warna = tingkat pemakaian. Slot kanan:
+//! (atas 8 px = sesi 5 jam, bawah 6 px = mingguan), warna = tingkat pemakaian. Slot kanan selalu
+//! berisi persen:
 //!   normal           -> persen sesi, mis. "42%"
-//!   >= 70% (genting) -> ikon reset + kapan window penentu reset, mis. "1h" / "3d"
-//!   data lama        -> bar diredupkan + umur data abu-abu, mis. "46m"
+//!   >= 70% (genting) -> persen window penentu (berwarna) + ikon reset + kapan reset, mis. "93% ↻1h"
+//!   data lama        -> bar & persen diredupkan + ikon jam
 //! Keputusan desain (2 ronde review): docs/desain.md.
 //! Saat tampil, glance minta data baru sendiri (paling sering tiap Fetch.GLANCE_MIN_SEC); fr165
 //! menjaga glance tetap hidup ("liveUpdates": true di simulator.json SDK), jadi hasilnya langsung
@@ -19,6 +20,11 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
     private var _loadStart as Number = 0;
     // Teks error pakai vector font 22 px (kalau ada) supaya "Server error" muat di sisi kanan yang melengkung.
     private var _smallFont as Graphics.FontType = Graphics.FONT_XTINY;
+    // Persen pakai Roboto Condensed Bold 30 px: setinggi FONT_XTINY tapi lebih sempit dan tegas, jadi
+    // "93%" + waktu reset muat di sisi kanan yang terpotong lingkaran layar.
+    private var _pctFont as Graphics.FontType = Graphics.FONT_XTINY;
+    // Lebar bar 46 px supaya kasus terlebar di baris atas ("100% ↻59m") nggak terpotong lingkaran layar.
+    const BAR_W = 46;
     private var _logoClaude as WatchUi.BitmapResource;
     private var _logoGemini as WatchUi.BitmapResource;
 
@@ -28,8 +34,10 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
         _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource;
         if (Graphics has :getVectorFont) {
             var vf = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 22});
-            if (vf != null) {
+            var pf = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 30});
+            if (vf != null && pf != null) {
                 _smallFont = vf;
+                _pctFont = pf;
             }
         }
     }
@@ -74,7 +82,7 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
             var err = Store.lastError();
             if (err != null) {
                 dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(_logoClaude.getWidth() + 6 + 62 + 8, h / 2, _smallFont, Store.errorText(err),
+                dc.drawText(_logoClaude.getWidth() + 6 + BAR_W + 8, h / 2, _smallFont, Store.errorText(err),
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
             }
             return;
@@ -87,8 +95,8 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
     private function emptyRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource) as Void {
         dc.drawBitmap(0, y - logo.getHeight() / 2, logo);
         var barX = logo.getWidth() + 6;
-        bar(dc, barX, y - 6, 62, 8, -1, false);
-        bar(dc, barX, y + 7, 62, 6, -1, false);
+        bar(dc, barX, y - 6, BAR_W, 8, -1, false);
+        bar(dc, barX, y + 7, BAR_W, 6, -1, false);
     }
 
     private function drawRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource, snap as Dictionary, prov as Dictionary?) as Void {
@@ -98,33 +106,36 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
         var barX = logo.getWidth() + 6;
-        var barW = 62;
-        bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale);
-        bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale);
+        bar(dc, barX, y - 6, BAR_W, 8, Store.pct(s), stale);
+        bar(dc, barX, y + 7, BAR_W, 6, Store.pct(w), stale);
 
-        var x = barX + barW + 8;
-        var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        // Angka utama SELALU tampil (di jam asli, mengganti persen dengan waktu reset bikin angkanya
+        // hilang tepat saat paling penting): persen sesi 5 jam, atau persen window penentu kalau
+        // mingguan yang lebih genting. Mulai 70%, waktu reset ditambahkan di sebelahnya.
         var full = Store.fullest(prov);
+        var pf = Store.pct(full);
+        var head = (pf >= 70) ? full : s;
+        var ph = Store.pct(head);
+        var x = barX + BAR_W + 6;
+        var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
         if (stale) {
-            // Ikon jam + umur, supaya beda dari waktu reset.
+            // Data lama: ikon jam + persen redup (umur lengkapnya ada di app).
             Store.drawClockIcon(dc, x + 6, y, Store.COLOR_TEXT2);
-            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + 20, y, Graphics.FONT_XTINY, Store.shortDuration(Store.providerAgeSec(snap, prov)), vc);
-        } else if (Store.pct(full) >= 70) {
-            var color = Store.levelColor(Store.pct(full), false);
+            x += 16;
+        }
+        var color = stale ? (ph >= 70 ? Store.levelColor(ph, true) : Store.COLOR_TEXT2)
+                          : (ph >= 70 ? Store.levelColor(ph, false) : Graphics.COLOR_WHITE);
+        var pt = Store.pctText(head);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, _pctFont, pt, vc);
+        if (!stale && pf >= 70) {
             var rt = Store.resetShort(full);
-            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
             if (rt.length() > 0) {
-                resetIcon(dc, x + 7, y, color);
+                var rx = x + dc.getTextWidthInPixels(pt, _pctFont) + 4;
+                resetIcon(dc, rx + 6, y, color);
                 dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(x + 21, y, Graphics.FONT_XTINY, rt, vc);
-            } else {
-                // Waktu reset nggak diketahui: tampilkan persennya saja (berwarna), bukan ikon kosong.
-                dc.drawText(x, y, Graphics.FONT_XTINY, Store.pctText(full), vc);
+                dc.drawText(rx + 14, y, _smallFont, rt, vc);
             }
-        } else {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, y, Graphics.FONT_XTINY, Store.pctText(s), vc);
         }
     }
 

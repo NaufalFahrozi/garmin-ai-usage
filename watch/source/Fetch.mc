@@ -55,23 +55,27 @@ module Fetch {
     }
 
     //! Simpan snapshot kalau sukses. Kalau gagal, snapshot lama DIBIARKAN dan cuma kode error yang dicatat.
+    //! Mengembalikan true hanya kalau snapshot baru diterima dan ditulis (bukan ditolak karena lebih tua
+    //! atau gagal), supaya checkAlerts di background nggak memproses ulang snapshot lama.
     //! Background, glance, dan app bisa request bersamaan, jadi:
     //! - snapshot yang lebih tua (t lebih kecil) nggak menimpa yang lebih baru;
     //! - error nggak dicatat kalau ada request lain yang sukses < 60 dtk lalu (hasil request lambat yang
     //!   telat pulang nggak boleh menutupi data yang baru saja berhasil diambil).
-    function persist(responseCode as Number, data as Dictionary or String or Null) as Void {
+    function persist(responseCode as Number, data as Dictionary or String or Null) as Boolean {
         try {
             if (responseCode == 200 && data instanceof Dictionary && data.hasKey("v")) {
                 var old = Application.Storage.getValue("snap");
                 var tNew = data.get("t");
                 var tOld = (old instanceof Dictionary) ? old.get("t") : null;
-                if (!(tNew instanceof Number && tOld instanceof Number && (tNew as Number) < (tOld as Number))) {
+                var accepted = !(tNew instanceof Number && tOld instanceof Number && (tNew as Number) < (tOld as Number));
+                if (accepted) {
                     Application.Storage.setValue("snap", data as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
                 }
                 Application.Storage.setValue("ok", Time.now().value());
                 if (Application.Storage.getValue("err") != null) {
                     Application.Storage.deleteValue("err");
                 }
+                return accepted;
             } else if (secondsSince("ok") >= 60) {
                 var code = responseCode == 200 ? ERR_BAD_PAYLOAD : responseCode;
                 var prev = Application.Storage.getValue("err");
@@ -82,16 +86,18 @@ module Fetch {
         } catch (e) {
             // Storage penuh/gagal: biarkan data lama.
         }
+        return false;
     }
 
-    //! Notifikasi opsional (Config.NOTIFY), dipanggil cuma dari background setelah snapshot baru tersimpan:
-    //! sekali saat sesi 5 jam >= 90%, dan sekali lagi saat sesi itu sudah reset. Nggak ada request
+    //! Notifikasi opsional (menu Settings di app; default Config.NOTIFY), dipanggil cuma dari background
+    //! setelah snapshot baru tersimpan: sekali saat sesi 5 jam >= ambang (default 90%, bisa 80/95 dari
+    //! menu), dan sekali lagi saat sesi itu sudah reset. Nggak ada request
     //! tambahan (numpang job 5 menit yang sudah ada). Notifications.showNotification: API 5.1.0, fr165
     //! didukung, butuh permission "Notifications"; sample resmi SDK "Notifications" memanggilnya dari
     //! background. https://developer.garmin.com/connect-iq/api-docs/Toybox/Notifications.html
     (:background)
     function checkAlerts(data as Dictionary) as Void {
-        if (!Config.NOTIFY || !(Toybox has :Notifications)) {
+        if (!Prefs.alertsOn() || !(Toybox has :Notifications)) {
             return;
         }
         try {
@@ -99,8 +105,9 @@ module Fetch {
             var state = (st instanceof Dictionary) ? st : ({} as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
             // Bit 1 = state berubah, bit 2 = notifikasi ditampilkan. Notifikasi kedua di tick yang sama
             // nggak boleh memakai :dismissPrevious, supaya notifikasi Claude nggak langsung dihapus Gemini.
-            var r1 = alertFor(state as Dictionary, data, "c", "Claude", true);
-            var r2 = alertFor(state as Dictionary, data, "g", "Gemini", (r1 & 2) == 0);
+            var at = Prefs.alertAt();
+            var r1 = alertFor(state as Dictionary, data, "c", "Claude", true, at);
+            var r2 = alertFor(state as Dictionary, data, "g", "Gemini", (r1 & 2) == 0, at);
             if (((r1 | r2) & 1) != 0) {
                 Application.Storage.setValue("al", state as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
             }
@@ -118,7 +125,7 @@ module Fetch {
     //! dua baris yang cukup dibaca sekilas, detail lengkap masuk body, dan ikonnya bitmap 85x85 buatan
     //! watch/tools/make-notif-icons.py (logo provider di dalam cincin, sama seperti app).
     (:background)
-    function alertFor(state as Dictionary, data as Dictionary, key as String, name as String, dismiss as Boolean) as Number {
+    function alertFor(state as Dictionary, data as Dictionary, key as String, name as String, dismiss as Boolean, at as Number) as Number {
         var prov = data.get(key);
         if (!(prov instanceof Dictionary)) {
             return 0;
@@ -133,8 +140,11 @@ module Fetch {
         var mark = (reset > 0) ? reset : -1;
         var prev = state.get(key);
         var same = (prev instanceof Number) && (
-            ((prev as Number) == -1 && mark == -1) ||
-            ((prev as Number) > 0 && mark > 0 && ((mark - (prev as Number)).abs() < 600)));
+            (prev as Number) == -1 ||
+            ((prev as Number) > 0 && (
+                (mark == -1 && (prev as Number) > now) ||
+                (mark > 0 && ((mark - (prev as Number)).abs() < 600))
+            )));
         // Limit mingguan yang waktu reset-nya belum lewat (-1 kalau nggak ada / sudah lewat).
         var w = prov.get("w");
         var pw = -1;
@@ -146,38 +156,60 @@ module Fetch {
                 wReset = (wr instanceof Number) ? wr as Number : 0;
             }
         }
-        if (p >= 90 && (reset == 0 || reset > now) && !same) {
-            // Judul = yang terbaca sekilas di preview; body (cuma tampil saat dibuka, di bawah judul)
-            // nggak mengulang judul: jam reset, mingguan, info tambahan, provider satunya.
-            var body = (reset > now) ? "Back at " + clockText(reset) : "";
-            body = joinLine(body, weekText(pw, wReset, now));
-            body = joinLine(body, extraText(prov, key, true));
-            body = joinLine(body, otherText(data, key));
-            Notifications.showNotification(
-                name + " · " + p.format("%d") + "%\n" + (reset > now ? "5h resets " + shortDuration(reset - now) : "5h limit high"),
-                "5h limit", {:icon => alertIcon(key, p), :body => body, :dismissPrevious => dismiss});
-            state.put(key, mark);
-            return 3;
+        if (p >= at && (reset == 0 || reset > now)) {
+            if (!same) {
+                // Judul = yang terbaca sekilas di preview; body (cuma tampil saat dibuka, di bawah judul)
+                // nggak mengulang judul: jam reset, mingguan, info tambahan, provider satunya.
+                var body = (reset > now) ? "Back at " + clockText(reset) : "";
+                body = joinLine(body, weekText(pw, wReset, now));
+                body = joinLine(body, extraText(prov, key, true));
+                body = joinLine(body, otherText(data, key, now));
+                showNotif(
+                    name + " · " + p.format("%d") + "%\n" + (reset > now ? "5h resets " + shortDuration(reset - now) : "5h limit high"),
+                    "5h limit", alertIcon(key, p), body, dismiss);
+                state.put(key, mark);
+                return 3;
+            }
+            // Sebelumnya waktu reset belum diketahui (-1), sekarang sudah ada -> simpan diam-diam supaya
+            // notifikasi reset tetap bisa terpicu saat waktunya lewat tanpa spam alert kedua.
+            if (prev instanceof Number && (prev as Number) == -1 && mark > 0) {
+                state.put(key, mark);
+                return 1;
+            }
+            return 0;
         }
         // Reset: waktu reset yang diperingatkan sudah lewat, atau persen turun jelas (persen -1 = nggak
         // diketahui, bukan tanda reset).
         if (prev instanceof Number && (((prev as Number) > 0 && (prev as Number) <= now) || (p >= 0 && p < 50))) {
             // Jangan bilang "lega" kalau limit mingguan (yang belum lewat waktu reset-nya) masih hampir habis.
             var weekHigh = pw >= 90;
-            var info = (p >= 0) ? "5h " + p.format("%d") + "%" + (reset > now ? " · next " + clockText(reset) : "") : "";
+            // Kalau reset terpicu oleh prev <= now tapi snapshot belum di-refresh (reset <= now),
+            // jangan tampilkan persen 5h basi di bawah judul "Ready to use".
+            var pFresh = (reset > 0 && reset <= now) ? -1 : p;
+            var info = (pFresh >= 0) ? "5h " + pFresh.format("%d") + "%" + (reset > now ? " · next " + clockText(reset) : "") : "";
             info = joinLine(info, weekText(pw, wReset, now));
             info = joinLine(info, extraText(prov, key, false));
             if (weekHigh) {
-                info = joinLine(info, otherText(data, key));
+                info = joinLine(info, otherText(data, key, now));
             }
-            Notifications.showNotification(
+            showNotif(
                 name + " 5h reset\n" + (weekHigh ? "7d still " + pw.format("%d") + "%" : "Ready to use"),
-                weekHigh ? "7d limit high" : "5h reset", {
-                    :icon => resetIcon(key, weekHigh), :body => info, :dismissPrevious => dismiss});
+                weekHigh ? "7d limit high" : "5h reset", resetIcon(key, weekHigh), info, dismiss);
             state.remove(key);
             return 3;
         }
         return 0;
+    }
+
+    //! Panggil Notifications.showNotification dengan fallback tanpa :icon kalau device/background
+    //! menolak resource ikon (supaya notifikasi nggak gagal diam-diam).
+    (:background)
+    function showNotif(title as String, subTitle as String, icon as ResourceId, body as String, dismiss as Boolean) as Void {
+        try {
+            Notifications.showNotification(title, subTitle, {:icon => icon, :body => body, :dismissPrevious => dismiss});
+        } catch (e) {
+            Notifications.showNotification(title, subTitle, {:body => body, :dismissPrevious => dismiss});
+        }
     }
 
     (:background)
@@ -203,43 +235,56 @@ module Fetch {
     function extraText(prov as Dictionary, key as String, alert as Boolean) as String {
         if (key.equals("c")) {
             var r = prov.get("r");
-            if (r instanceof Number && ((r as Number) > 0 || alert)) {
+            if (r instanceof Number && ((r as Number) > 0 || (alert && (r as Number) == 0))) {
                 return (r as Number).format("%d") + ((r as Number) == 1 ? " reset credit" : " reset credits");
             }
         } else {
             var o = prov.get("o");
-            if (o instanceof Array && o.size() >= 2 && o[0] instanceof Number && (o[0] as Number) >= 0) {
-                var t = "Claude/GPT " + (o[0] as Number).format("%d") + "%";
-                if (o[1] instanceof Number && (o[1] as Number) >= 70) {
-                    t += " · 7d " + (o[1] as Number).format("%d") + "%";
+            if (o instanceof Array && o.size() >= 2) {
+                var a = (o[0] instanceof Number) ? o[0] as Number : -1;
+                var b = (o[1] instanceof Number) ? o[1] as Number : -1;
+                if (a > 0 || b >= 70) {
+                    var t = "Claude/GPT " + (a >= 0 ? a.format("%d") + "%" : "--");
+                    if (b >= 70) {
+                        t += "/" + b.format("%d") + "%";
+                    }
+                    return t;
                 }
-                return t;
             }
         }
         return "";
     }
 
-    //! Sesi 5 jam provider satunya, supaya langsung kelihatan cadangannya masih lega atau nggak.
+    //! Sesi 5 jam provider satunya (yang belum lewat waktu reset-nya), supaya kelihatan cadangannya.
     (:background)
-    function otherText(data as Dictionary, key as String) as String {
+    function otherText(data as Dictionary, key as String, now as Number) as String {
         var other = key.equals("c") ? "g" : "c";
         var prov = data.get(other);
         if (prov instanceof Dictionary) {
             var s = prov.get("s");
             if (s instanceof Array && s.size() >= 1 && s[0] instanceof Number && (s[0] as Number) >= 0) {
+                if (s.size() >= 2 && s[1] instanceof Number && (s[1] as Number) > 0 && (s[1] as Number) <= now) {
+                    return "";
+                }
                 return (other.equals("c") ? "Claude" : "Gemini") + " 5h " + (s[0] as Number).format("%d") + "%";
             }
         }
         return "";
     }
 
-    //! Ikon peringatan: cincin merah 92% (90-99%) atau tertutup penuh (100%).
+    //! Ikon peringatan: amber 82% (< 90%, saat ambang 80%), merah 92% (90-99%), atau penuh (100%).
     (:background)
     function alertIcon(key as String, p as Number) as ResourceId {
         if (key.equals("c")) {
-            return p >= 100 ? Rez.Drawables.NotifClaudeFull : Rez.Drawables.NotifClaudeCrit;
+            if (p >= 100) {
+                return Rez.Drawables.NotifClaudeFull;
+            }
+            return p >= 90 ? Rez.Drawables.NotifClaudeCrit : Rez.Drawables.NotifClaudeWarn;
         }
-        return p >= 100 ? Rez.Drawables.NotifGeminiFull : Rez.Drawables.NotifGeminiCrit;
+        if (p >= 100) {
+            return Rez.Drawables.NotifGeminiFull;
+        }
+        return p >= 90 ? Rez.Drawables.NotifGeminiCrit : Rez.Drawables.NotifGeminiWarn;
     }
 
     //! Ikon reset: panah refresh hijau, atau kuning kalau limit mingguan masih >= 90%.
@@ -258,7 +303,7 @@ module Fetch {
         var h = i.hour as Number;
         var m = (i.min as Number).format("%02d");
         if (System.getDeviceSettings().is24Hour) {
-            return h.format("%d") + ":" + m;
+            return h.format("%02d") + ":" + m;
         }
         return (h % 12 == 0 ? 12 : h % 12).format("%d") + ":" + m + (h < 12 ? " AM" : " PM");
     }

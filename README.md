@@ -30,17 +30,18 @@ A Connect IQ glance and app for the **Garmin Forerunner 165** that tracks your C
 | **Page 2** | **Old data** | **Error** | **Notification** |
 | <img src="docs/screenshots/app-halaman2.png" width="190" alt="Page 2: Claude and GPT quota via Antigravity and reset credits"> | <img src="docs/screenshots/app-data-lama.png" width="190" alt="Dimmed rings with 45m ago"> | <img src="docs/screenshots/app-error.png" width="190" alt="Error icon with a short message and data age"> | <img src="docs/screenshots/notifikasi.png" width="190" alt="Notification: Claude logo in a red ring, Claude · 93%, 5h resets 1h19m"> |
 
-- **Two rings per provider.** The thick outer ring is the 5-hour session and the thin inner ring tracks the weekly limit. Below each pair: `5h 42% | 7d 63%`, then the time until each one resets (`↻ 2h14m | 3d`).
-- **Color says how close you are:** green below 70%, amber from 70%, red from 90%. The weekly number stays dim while it is low and lights up once it matters.
-- **Glance:** a logo and two thin bars per provider. The slot on the right shows the session %, the reset time once either window hits 70%, or the data age when it's stale.
-- **Page 2 (DOWN):** the Claude/GPT quota you use through Antigravity, and how many Claude reset credits are left.
+- **Two rings per provider.** The thick outer ring is the 5-hour session and the inner ring tracks the weekly limit, with rounded arc caps so even 1% stays visible. Below each pair: `5h 42%`, `↻ 2h14m` (5h reset countdown), and `7d 63%`.
+- **Color says how close you are:** green below 70%, amber from 70%, red from 90%. When the weekly limit hits 70%+, its compact reset time joins the `7d` line (`7d 78% · 2d`).
+- **Glance:** a logo and two thin bars per provider. The percentage is always visible; from 70% up, the reset countdown sits beside it (`93% ↻1h`), and stale data adds a dimmed clock icon.
+- **Pages 2 & 3 (UP/DOWN):** dedicated **Claude** and **Gemini** detail pages with `5-hour` and `Weekly` bars, absolute local reset clock times (`Resets 4:34 AM · in 2h13m`), Claude's reset credits with purpose and expiry (`refills 5h & 7d · until Dec 20`), and `Claude & GPT in Antigravity` only when used (> 0%).
+- **On-watch Settings (hold UP):** toggle notifications on/off and cycle the 5h alert threshold (`80%`, `90%`, `95%`) right on the watch, since sideloaded apps have no Garmin Connect settings page.
 - **Near real-time:**
   - The app fetches as soon as it opens (unless it just did), and again on START.
   - The glance fetches when it is shown, at most once a minute.
   - A background job refreshes every 5 minutes, the Connect IQ minimum.
   - The laptop checks every minute and pushes on change. It asks T3 to refresh at most every 3 minutes.
-- **Stale data and errors.** Rings dim and a clock shows the age (`45m ago`) once data is more than 30 minutes old. Errors show an icon and a short word, such as `Offline` or `No update`.
-- **Optional notification** when a 5-hour session reaches 90%, and again when it resets: the provider logo inside a red ring (or a green refresh arrow on reset), a two-line title with the reset time, and a short summary (weekly limit, credits, the other provider) when you open it. It piggybacks on the existing background job, with no extra requests.
+- **Stale data and errors.** Rings dim once data is more than 30 minutes old, and the footer distinguishes `Laptop off` from `T3 closed` alongside the age (`Laptop off · 46m ago`). Errors show an icon and a short word, such as `Offline` or `No update`.
+- **Optional notifications** when a 5-hour session reaches your threshold (default 90%, configurable to 80/90/95% on the watch) and again when it resets: the provider logo inside an amber/red ring (or a green/amber refresh arrow on reset), a two-line title with the reset time, and a short summary when opened. It piggybacks on the existing background job, with no extra requests.
 
 ## How it works
 
@@ -67,7 +68,7 @@ With pushes every minute, it stays far inside the free tiers: about 56K Redis co
 
 ## Requirements
 
-- A **Forerunner 165** (the non-music `fr165`; the Music model is a separate device id). So far it has only been tested in the simulator.
+- A **Forerunner 165** (the non-music `fr165`; the Music model is a separate device id). Live HTTPS sync, glance, and START refresh are verified on a real watch; the 3-page overhaul, on-watch Settings menu, and background icon notifications are simulator-tested and ready for real-watch verification.
 - A phone with Bluetooth on and Garmin Connect running. On iOS, don't force-close Garmin Connect from the app switcher.
 - A Windows laptop running **T3 Code** with Claude and/or Antigravity signed in.
   - T3 Code has no tray icon on Windows. Closing its last window quits the app and its local server, and the numbers stop updating.
@@ -96,6 +97,7 @@ No secrets live in this repo; every secret goes into a gitignored `.env`.
    - Build: run `node watch/build.mjs` to generate `watch/bin/AiUsage.prg`.
 4. **Install.**
    - Close Garmin Express, plug the watch in over USB and copy `AiUsage.prg` to `GARMIN/APPS`.
+   - Or let the script do it over MTP (Windows): `node watch/install.mjs` (`--build` builds first; `--device "<name>"` if the watch isn't listed as `Forerunner…`; `--prg <path>` for a build elsewhere). It replaces the old `AiUsage.prg`; unplug afterwards so the watch installs it.
    - Add the glance from the watch's glance list.
    - Don't share that `.prg`: the read token is inside it.
 

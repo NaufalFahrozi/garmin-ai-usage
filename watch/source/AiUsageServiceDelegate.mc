@@ -21,8 +21,7 @@ class AiUsageServiceDelegate extends System.ServiceDelegate {
     }
 
     function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
-        Fetch.persist(responseCode, data);
-        if (responseCode == 200 && data instanceof Dictionary && data.hasKey("v")) {
+        if (Fetch.persist(responseCode, data) && data instanceof Dictionary) {
             Fetch.checkAlerts(data);
         }
         Background.exit(null);

@@ -3,6 +3,7 @@ import Toybox.Background;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Time;
+import Toybox.Time.Gregorian;
 
 //! Simpan/baca snapshot dan helper format. Dipakai glance dan app penuh.
 //! Format snapshot (dari pusher): { v, t, c:{k, s:[pct,reset], w:[pct,reset], r}, g:{k, s, w, o:[pct,pct]} }
@@ -275,6 +276,51 @@ module Store {
             return h.format("%d") + "h" + (m > 0 && h < 10 ? m.format("%d") + "m" : "");
         }
         return (sec / 86400).format("%d") + "d";
+    }
+
+    function now() as Number {
+        return Time.now().value();
+    }
+
+    //! Jam reset absolut, waktu lokal: "16:40" kalau hari ini, "Fri 09:00" kalau dalam seminggu,
+    //! selebihnya "Dec 20". Nama hari/bulan dari Gregorian.info FORMAT_MEDIUM (ikut bahasa jam).
+    function whenText(t as Number) as String {
+        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_MEDIUM);
+        var today = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
+        var clock = Fetch.clockText(t);
+        if (i.day == today.day && i.month.equals(today.month) && t - now() < 86400) {
+            return clock;
+        }
+        if (t - now() < 6 * 86400) {
+            return (i.day_of_week as String) + " " + clock;
+        }
+        return dateText(t);
+    }
+
+    //! Tanggal pendek "Dec 20".
+    function dateText(t as Number) as String {
+        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_MEDIUM);
+        return (i.month as String) + " " + (i.day as Number).format("%d");
+    }
+
+    //! Kenapa data lama, dari dua jam berbeda di snapshot:
+    //! - `rx` (waktu server menerima snapshot) sudah > 15 menit padahal pusher mengirim heartbeat tiap
+    //!   10 menit -> laptop mati/tidur atau pusher nggak jalan ("Laptop off");
+    //! - `rx` masih baru tapi `t` (waktu T3 terakhir mengecek) lama -> pusher jalan, T3-nya yang nggak
+    //!   mengecek ("T3 closed").
+    //! Cuma dipakai kalau jam sendiri baru berhasil mengambil data (< 10 menit), supaya data lama di jam
+    //! karena HP putus nggak salah dituduhkan ke laptop. "" = nggak bisa dipastikan.
+    function staleReason(snap as Dictionary) as String {
+        var rx = snap.get("rx");
+        if (!(rx instanceof Number) || (rx as Number) <= 0 || Fetch.secondsSince("ok") > 600) {
+            return "";
+        }
+        if (now() - (rx as Number) > 900) {
+            return "Laptop off";
+        }
+        // `t` = cek terbaru di antara provider; kalau cuma satu provider yang lama (mis. probe
+        // Antigravity dibatasi T3), T3-nya tetap jalan.
+        return isStale(snap) ? "T3 closed" : "";
     }
 
 }

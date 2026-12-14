@@ -183,5 +183,23 @@ Catatan:
 
 ## Refresh hampir realtime
 
-- App dibuka: data lama langsung tampil, lalu app minta data baru. Selama menunggu, muncul spinner kecil abu-abu di footer, tanpa teks. START = ambil lagi. Screenshot (server lokal sengaja dibuat lambat): `screenshots/app-loading.png`.
+- App dibuka: data lama langsung tampil, lalu app minta data baru. Selama menunggu, muncul spinner kecil abu-abu di footer, tanpa teks. START = ambil lagi (sudah terverifikasi di jam asli). Screenshot (server lokal sengaja dibuat lambat): `screenshots/app-loading.png`.
 - Glance: minta data sendiri saat tampil, maksimal sekali per 60 detik, tanpa indikator.
+
+## Putaran 5: perbaikan setelah uji di jam asli (15 Des 2026)
+
+Setelah `v0.1.0` disideload ke Forerunner 165 asli, ada empat masalah nyata di layar fisik 1,2":
+1. **Halaman 2 lama bikin bingung total:** menumpuk kuota `Claude · GPT` di dalam Antigravity (selalu 0% kalau nggak dipakai) dengan `1 reset credit` Claude tanpa penjelasan konteks.
+2. **Halaman 1 terlalu kecil di layar asli:** label `5h`/`7d` 18 px dan baris reset `↻ 2h25m | 3d` terlalu kecil dan ambigu; cincin Gemini 1% terlihat seperti cincin mati; cincin mingguan tipis susah terbaca.
+3. **Glance menghilangkan persen saat >= 70%:** slot kanan mengganti angka persen dengan `↻ 2h`, jadi angka utamanya justru hilang saat paling penting.
+4. **App sideload nggak punya halaman setelan di Garmin Connect**, jadi notifikasi nggak bisa diubah tanpa build ulang.
+
+Perubahan putaran 5 (diverifikasi di simulator + review kode final):
+- **Arsitektur 3 halaman:**
+  - **Halaman 1 (ringkasan):** dua gauge konsentris dengan cincin dalam dipertebal (10 → 13 px) dan ujung busur membulat (`cap = (w - 1) / 2`) supaya 1% tetap tampak sebagai titik. Tipografi dinaikkan: `5h 42%` (38 px Bold), `↻ 2h14m` (25 px), `7d 63%` (25 px; kalau >= 70% ikut reset ringkas 1 satuan seperti `7d 78% · 2d` supaya nggak terpotong layar bulat).
+  - **Halaman 2 (detail Claude):** logo + judul `Claude`, blok `5-hour` dan `Weekly` dengan bar lebar + jam reset absolut lokal (`Resets 4:34 AM · in 2h13m`, `Resets Fri 7:32 AM · in 3d4h`), plus sisa reset credit dengan penjelasan & tanggal kedaluwarsa (`1 reset credit` / `refills 5h & 7d · until Dec 20`, field `x` baru dari pusher).
+  - **Halaman 3 (detail Gemini):** logo + judul `Gemini`, blok `5-hour` dan `Weekly` serupa, plus `Claude & GPT in Antigravity` **hanya tampil jika pernah terpakai (> 0%)**.
+  - **Footer pintar (20 px):** membedakan `Laptop off · 46m ago` (`rx` > 15 mnt) vs `T3 closed · 45m ago` (`rx` baru tapi `t` lama), memakai durasi ringkas 1 satuan saat ada prefix agar muat di chord bawah layar bulat.
+- **Glance:** persen selalu tampil (Roboto Condensed Bold 30 px); bar dirapatkan ke 46 px supaya kasus terlebar `100% ↻59m` nggak terpotong bezel kanan. Saat data lama, ikon jam + persen redup.
+- **Menu Settings di jam (`Settings.mc`, tahan UP):** `Menu2` native untuk toggle `Alerts` (mematikan toggle ikut membersihkan jejak alert `"al"` agar nggak memicu notif reset basi saat dinyalakan lagi) dan putar ambang `Alert at` (`80%` / `90%` / `95%`).
+- **Hardening notifikasi (dari review Gemini Neon):** 10 ikon 85x85 (`dithering="none"`, tambah varian `warn` amber 82% untuk ambang 80%, kepala panah reset diperkecil & logo reset 36 px agar celahnya lega), `showNotif` dengan fallback otomatis tanpa `:icon`, perbaikan persen basi saat reset, `otherText` cek window kadaluwarsa, deduplikasi reset `0` vs valid, dan `Fetch.persist` return boolean agar snapshot lama nggak memicu `checkAlerts`. Jalur `onTemporalEvent` dengan `:icon` masih perlu dicek di jam asli.

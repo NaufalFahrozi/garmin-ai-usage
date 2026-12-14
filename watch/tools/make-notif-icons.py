@@ -3,6 +3,7 @@
 
 Notifikasi dikirim dari background (memori 64 KB), jadi ikonnya bitmap jadi, bukan digambar saat jalan.
 Komposisi mengikuti tampilan app: logo provider resmi di tengah cincin.
+  - warn: cincin sesi 5 jam amber 82% di atas jalur abu (80-89%, saat ambang alert diset 80%).
   - crit: cincin sesi 5 jam merah 92% di atas jalur abu (90-99%: beda 92 vs 95% nggak terbaca sekilas).
   - full: cincin merah tertutup penuh (100%, habis total).
   - reset: cincin hijau dengan kepala panah (simbol "terisi lagi").
@@ -25,7 +26,8 @@ CRIT = (0xFF, 0x40, 0x40, 255)
 OK = (0x33, 0xDD, 0x77, 255)
 WARN = (0xFF, 0xAA, 0x00, 255)
 RING_W = 10         # tebal cincin (px di 85x85), ~6,6 px saat diperkecil ke 56
-LOGO = 40           # sisi logo (px); celah hitam ~10 px antara logo dan cincin
+LOGO = 40           # sisi logo (px) untuk warn/crit/full
+LOGO_RESET = 36     # sedikit lebih kecil untuk reset/resetw supaya nggak mepet ujung dalam kepala panah
 
 
 def ring(draw, box, width, color, start_deg, sweep_deg):
@@ -55,8 +57,8 @@ def arrow_head(draw, cx, cy, r, ang_deg, width, color):
     # arah tangen searah jarum jam (koordinat layar: y ke bawah)
     tx, ty = -math.sin(a), math.cos(a)
     nx, ny = math.cos(a), math.sin(a)
-    L = width * 1.9
-    Wd = width * 1.45
+    L = width * 1.85
+    Wd = width * 1.2
     tip = (px + tx * L * 0.9, py + ty * L * 0.9)
     b1 = (px + nx * Wd - tx * L * 0.25, py + ny * Wd - ty * L * 0.25)
     b2 = (px - nx * Wd - tx * L * 0.25, py - ny * Wd - ty * L * 0.25)
@@ -81,17 +83,22 @@ def make(logo, kind):
     box = (pad, pad, S - pad - 1, S - pad - 1)
     cx = cy = S / 2
     r = (box[2] - box[0]) / 2 - w / 2
-    if kind in ('crit', 'full'):
+    if kind in ('warn', 'crit', 'full'):
         d.ellipse(box, outline=TRACK, width=w)
-        ring(d, box, w, CRIT, 0, 360 * 0.92 if kind == 'crit' else 360)
+        if kind == 'warn':
+            ring(d, box, w, WARN, 0, 360 * 0.82)
+        else:
+            ring(d, box, w, CRIT, 0, 360 * 0.92 if kind == 'crit' else 360)
+        logo_sz = LOGO
     else:
         color = OK if kind == 'reset' else WARN
         # Cincin hampir penuh dengan celah + kepala panah: simbol refresh yang tetap terbaca kecil.
         gap = 52
         ring(d, box, w, color, gap / 2, 360 - gap - 14)
         arrow_head(d, cx, cy, r, -90 + 360 - gap / 2 - 14, w, color)
-    lg = logo.resize((LOGO * SS, LOGO * SS), Image.LANCZOS)
-    img.alpha_composite(lg, ((S - LOGO * SS) // 2, (S - LOGO * SS) // 2))
+        logo_sz = LOGO_RESET
+    lg = logo.resize((logo_sz * SS, logo_sz * SS), Image.LANCZOS)
+    img.alpha_composite(lg, ((S - logo_sz * SS) // 2, (S - logo_sz * SS) // 2))
     small = img.resize((SIZE, SIZE), Image.LANCZOS)
     # Diratakan ke latar hitam (latar notifikasi fr165): alpha parsial dari PNG RGBA jadi bergerigi
     # di simulator (terlihat dibulatkan ke transparan/tidak), sedangkan tepi yang sudah dicampur ke
@@ -109,7 +116,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for name, src in (('claude', sys.argv[1]), ('gemini', sys.argv[2])):
         logo = logo_layer(src)
-        for kind in ('crit', 'full', 'reset', 'resetw'):
+        for kind in ('warn', 'crit', 'full', 'reset', 'resetw'):
             make(logo, kind).save(out / f'notif_{name}_{kind}.png')
     print('ok ->', out)
 

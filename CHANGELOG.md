@@ -5,7 +5,18 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ## [Unreleased]
 
 ### Watch
-- Redesigned notifications: an 85x85 icon with the provider logo inside a ring (red at 90% and full at 100%, a green refresh arrow on reset, amber when the weekly limit is still high), a two-line title (`Claude · 93%` / `5h resets 1h19m`) and a body with the reset clock time, the weekly limit, credits or the Claude/GPT quota, and the other provider's session.
+- Rebuilt app layout into 3 clear pages after real-watch testing on Forerunner 165:
+  - Page 1 (overview): larger typography (`5h` 38 px Bold, `↻` reset countdown, `7d`), thicker inner weekly ring, rounded arc caps so 1% stays visible, and a compact footer showing `Laptop off` vs `T3 closed` when data goes stale.
+  - Page 2 (Claude details): labelled `5-hour` and `Weekly` bars with absolute local reset clock times (`Resets 4:34 AM · in 2h13m`), plus remaining reset credits with purpose and expiry (`refills 5h & 7d · until Dec 20`).
+  - Page 3 (Gemini details): labelled `5-hour` and `Weekly` bars with absolute reset clock times, plus `Claude & GPT in Antigravity` only when actually used (> 0%).
+- Glance now always keeps the percentage visible: from 70% up, the reset countdown is appended beside it (`93% ↻1h`, fitting up to `100% ↻59m`) instead of replacing the percentage; stale data adds a dimmed clock icon.
+- Added on-watch **Settings** menu (hold UP): toggle notifications on/off and cycle the 5h alert threshold (`80%` / `90%` / `95%`), stored in `Application.Storage`.
+- Redesigned and hardened notifications: 85x85 icons with the provider logo inside a ring (amber at 80–89%, red at 90–99%, full red at 100%, green/amber refresh arrow on reset, `dithering="none"`), two-line title, compact summary body, automatic fallback without `:icon` if rejected in background, and deduplication/freshness fixes.
+- Added Windows MTP sideload installer (`node watch/install.mjs [--build]`) that replaces `GARMIN/Apps/AiUsage.prg` without manual Explorer steps.
+
+### Pusher
+- Include Claude's next reset credit expiry timestamp (`x`) in snapshots when available.
+- Added `--laptop-off` and `--t3-closed` flags to `pusher/sample-snapshot.mjs` for simulator testing.
 
 ## [0.1.0] - 2026-12-15
 

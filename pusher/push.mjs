@@ -303,7 +303,7 @@ function openRpc(url, token, connectTimeoutMs = 10000) {
 // ---------- ringkas ----------
 
 // Format snapshot (semua waktu = detik Unix UTC):
-// { v:1, t:<waktu cek T3 terbaru di antara provider; = waktu buat kalau nggak ada>, c:{k:<dicek>, s:[pct,reset], w:[pct,reset], r:<reset credit>},
+// { v:1, t:<waktu cek T3 terbaru di antara provider; = waktu buat kalau nggak ada>, c:{k:<dicek>, s:[pct,reset], w:[pct,reset], r:<reset credit>, x:<kedaluwarsa credit berikutnya>},
 //   g:{k, s:[pct,reset], w:[pct,reset], o:[pct 3p sesi, pct 3p mingguan]} }
 // reset = 0 kalau T3 nggak kasih waktunya; provider = null kalau datanya nggak ada.
 export function buildSnapshot(limits, now = Date.now()) {
@@ -323,6 +323,8 @@ export function buildSnapshot(limits, now = Date.now()) {
     }
     const rc = ul.resetCredits?.availableCount;
     if (Number.isFinite(rc)) entry.r = rc;
+    const rx = Date.parse(ul.resetCredits?.nextExpiresAt ?? '');
+    if (Number.isFinite(rc) && rc > 0 && Number.isFinite(rx)) entry.x = sec(rx);
     snap[p.key] = entry;
   }
   return snap;

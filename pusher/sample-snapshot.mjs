@@ -5,6 +5,8 @@
 //   node sample-snapshot.mjs --kritis   # Claude sesi 93%, mingguan 78%; Gemini mingguan 72%; kuota AG terpakai
 //   node sample-snapshot.mjs --stale    # data normal tapi dicek T3 45 menit lalu (uji tampilan "basi")
 //   node sample-snapshot.mjs --pct=42,63,12,5   # persen custom: Claude 5h,week, Gemini 5h,week (frame GIF README)
+//   node sample-snapshot.mjs --stale --laptop-off  # + rx 40 menit lalu (server nggak dapat kiriman) -> "Laptop off"
+//   node sample-snapshot.mjs --stale --t3-closed   # + rx baru (pusher jalan, T3 nggak mengecek) -> "T3 closed"
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,12 +22,12 @@ const D = 86400;
 const snap = args.has('--kritis')
   ? {
       v: 1, t,
-      c: { k: t - 20, s: [93, now + H + 20 * 60], w: [78, now + 2 * D + 5 * H], r: 1 },
+      c: { k: t - 20, s: [93, now + H + 20 * 60], w: [78, now + 2 * D + 5 * H], r: 1, x: now + 5 * D },
       g: { k: t - 40, s: [35, now + 3 * H], w: [72, now + 4 * D], o: [40, 12] },
     }
   : {
       v: 1, t,
-      c: { k: t - 20, s: [42, now + 2 * H + 15 * 60], w: [63, now + 3 * D + 5 * H], r: 1 },
+      c: { k: t - 20, s: [42, now + 2 * H + 15 * 60], w: [63, now + 3 * D + 5 * H], r: 1, x: now + 5 * D },
       g: { k: t - 40, s: [12, now + 4 * H + 30 * 60], w: [5, now + 6 * D], o: [0, 0] },
     };
 
@@ -37,6 +39,10 @@ if (custom) {
   snap.g.s[0] = g5;
   snap.g.w[0] = gw;
 }
+
+// rx biasanya ditambahkan endpoint saat GET; dev-server menyajikan file apa adanya.
+if (args.has('--laptop-off')) snap.rx = now - 40 * 60;
+if (args.has('--t3-closed')) snap.rx = now - 60;
 
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(snap));
