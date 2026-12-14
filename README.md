@@ -2,11 +2,11 @@
 
 A Connect IQ glance for the **Garmin Forerunner 165** that shows how much of my AI subscription limits are left: Claude (5-hour session + weekly) and Gemini via Antigravity (5-hour + weekly). The numbers come from [T3 Code](https://github.com/pingdotgg/t3code) running on my laptop.
 
-| Glance | Glance, stale data | App | App, stale data |
+| Glance | Glance, near the limit | App | App, near the limit |
 |---|---|---|---|
-| ![glance](docs/screenshots/glance.png) | ![glance stale](docs/screenshots/glance-basi.png) | ![app](docs/screenshots/detail.png) | ![app stale](docs/screenshots/detail-basi.png) |
+| ![glance](docs/screenshots/glance.png) | ![glance critical](docs/screenshots/glance-kritis.png) | ![app](docs/screenshots/app.png) | ![app critical](docs/screenshots/app-kritis.png) |
 
-*Simulator screenshots with sample numbers.* Format: `session % / weekly %`. A red `!` and grey numbers mean the data is older than 30 minutes.
+*Simulator screenshots with sample numbers.* Outer ring / top bar = 5-hour session, inner ring / bottom bar = weekly. Green under 70%, amber 70-89%, red 90%+; the clock icon shows when the limiting window resets. Dimmed with a small age ("46m") = data is more than 30 minutes old. Page 2 of the app shows the Claude/GPT quota through Antigravity and Claude's reset credits. Design notes: [docs/desain.md](docs/desain.md) (Indonesian).
 
 ## How it works
 

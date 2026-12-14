@@ -3,4 +3,7 @@
     <!-- Logo provider 28x28 RGBA. Sumber & catatan merek: watch/resources/drawables/LOGOS.md -->
     <bitmap id="LogoClaude" filename="logo_claude.png" scope="glance" />
     <bitmap id="LogoGemini" filename="logo_gemini.png" scope="glance" />
+    <!-- Versi 48x48 untuk tengah gauge di tampilan penuh (nggak dimuat di glance). -->
+    <bitmap id="LogoClaudeBig" filename="logo_claude_48.png" />
+    <bitmap id="LogoGeminiBig" filename="logo_gemini_48.png" />
 </drawables>

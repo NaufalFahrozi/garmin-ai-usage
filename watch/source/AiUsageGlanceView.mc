@@ -2,8 +2,13 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-//! Glance: dua baris ringkas, "<logo Claude> 42%/63%" dan "<logo Gemini> 12%/5%" (sesi 5 jam / mingguan).
-//! Kalau snapshot lebih tua dari 30 menit, angka jadi abu-abu dan ada tanda "!" merah setelah logo.
+//! Glance: strip sempit (area konten fr165 261x124 px; sisi kanan baris atas terpotong lingkaran
+//! layar, yang kelihatan ~185 px). Per provider satu baris: logo 28 px + dua bar tipis
+//! (atas 8 px = sesi 5 jam, bawah 6 px = mingguan), warna = tingkat pemakaian. Slot kanan:
+//!   normal           -> persen sesi, mis. "42%"
+//!   >= 70% (genting) -> ikon reset + kapan window penentu reset, mis. "1h" / "3d"
+//!   data lama        -> bar diredupkan + umur data abu-abu, mis. "46m"
+//! Keputusan desain (2 ronde review): docs/desain.md.
 (:glance)
 class AiUsageGlanceView extends WatchUi.GlanceView {
     private var _logoClaude as WatchUi.BitmapResource;
@@ -11,7 +16,6 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
 
     function initialize() {
         GlanceView.initialize();
-        // Logo 28x28 (scope="glance" di drawables.xml), dimuat sekali.
         _logoClaude = WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource;
         _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource;
     }
@@ -19,53 +23,73 @@ class AiUsageGlanceView extends WatchUi.GlanceView {
     function onUpdate(dc as Graphics.Dc) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
+        if (dc has :setAntiAlias) {
+            dc.setAntiAlias(true);
+        }
 
         var snap = Store.snapshot();
         var h = dc.getHeight();
-        var font = Graphics.FONT_GLANCE;
-        var just = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        var y1 = (h * 30) / 100;
+        var y2 = (h * 70) / 100;
 
         if (snap == null) {
-            dc.drawText(0, h / 4, font, "AI USAGE", just);
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            var just = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+            dc.drawText(0, y1, Graphics.FONT_GLANCE, "AI Usage", just);
             var err = Store.lastError();
-            dc.drawText(0, (h * 3) / 4, font, err == null ? "menunggu data" : Store.errorText(err), just);
+            dc.setColor(err == null ? Store.COLOR_LABEL : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(0, y2, Graphics.FONT_GLANCE, err == null ? "Waiting..." : Store.errorText(err), just);
             return;
         }
 
-        // Logo provider (bukan teks) supaya "100%/100%" pun muat di baris atas yang paling sempit.
-        // Data basi: tanda "!" merah setelah logo, angka abu-abu.
-        var claude = Store.provider(snap, "c");
-        var gemini = Store.provider(snap, "g");
-        drawRow(dc, h / 4, _logoClaude, claude, Store.isProviderStale(snap, claude));
-        drawRow(dc, (h * 3) / 4, _logoGemini, gemini, Store.isProviderStale(snap, gemini));
+        drawRow(dc, y1, _logoClaude, snap, Store.provider(snap, "c"));
+        drawRow(dc, y2, _logoGemini, snap, Store.provider(snap, "g"));
     }
 
-    //! "<logo> 42%/63%" (sesi 5 jam / mingguan): semua rata kiri dan rapat. dc.getWidth() glance lebih lebar dari area
-    //! yang kelihatan di layar bulat (dicek di simulator fr165), jadi jangan rata kanan.
-    private function drawRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource, prov as Dictionary?, stale as Boolean) as Void {
-        var font = Graphics.FONT_GLANCE;
-        var just = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+    private function drawRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource, snap as Dictionary, prov as Dictionary?) as Void {
         dc.drawBitmap(0, y - logo.getHeight() / 2, logo);
-        var x = logo.getWidth() + 8;
-        if (stale) {
-            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x, y, font, "!", just);
-            x += dc.getTextWidthInPixels("! ", font);
-        }
 
+        var stale = Store.isProviderStale(snap, prov);
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
-        var sText = Store.pctText(s);
-        dc.setColor(Store.pctColor(Store.pct(s), stale), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, font, sText, just);
-        x += dc.getTextWidthInPixels(sText, font);
+        var barX = logo.getWidth() + 6;
+        var barW = 62;
+        bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale);
+        bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale);
 
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, font, "/", just);
-        x += dc.getTextWidthInPixels("/", font);
+        var x = barX + barW + 8;
+        var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        var full = Store.fullest(prov);
+        if (stale) {
+            dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, y, Graphics.FONT_XTINY, Store.durationText(Store.providerAgeSec(snap, prov)), vc);
+        } else if (Store.pct(full) >= 70) {
+            var color = Store.levelColor(Store.pct(full), false);
+            resetIcon(dc, x + 7, y, color);
+            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x + 18, y, Graphics.FONT_XTINY, Store.resetShort(full), vc);
+        } else {
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, y, Graphics.FONT_XTINY, Store.pctText(s), vc);
+        }
+    }
 
-        dc.setColor(Store.pctColor(Store.pct(w), stale), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, font, Store.pctText(w), just);
+    //! Bar tipis: jalur gelap + isi sesuai persen.
+    private function bar(dc as Graphics.Dc, x as Number, cy as Number, w as Number, hgt as Number, p as Number, stale as Boolean) as Void {
+        dc.setColor(Store.COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, cy - hgt / 2, w, hgt, hgt / 2);
+        if (p > 0) {
+            var fill = (w * (p > 100 ? 100 : p)) / 100;
+            dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x, cy - hgt / 2, fill < hgt ? hgt : fill, hgt, hgt / 2);
+        }
+    }
+
+    //! Ikon "reset" kecil: busur hampir penuh + ujung panah (digambar, bukan glyph font).
+    private function resetIcon(dc as Graphics.Dc, cx as Number, cy as Number, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawArc(cx, cy, 6, Graphics.ARC_CLOCKWISE, 60, 120);
+        dc.setPenWidth(1);
+        dc.fillPolygon([[cx + 1, cy - 9], [cx + 6, cy - 6], [cx + 1, cy - 2]]);
     }
 }

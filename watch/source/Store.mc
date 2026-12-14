@@ -50,6 +50,12 @@ module Store {
         return snap == null || ageSec(snap) > STALE_SEC;
     }
 
+    //! Umur data satu provider (detik) dari `k`; fallback ke umur snapshot.
+    function providerAgeSec(snap as Dictionary, prov as Dictionary?) as Number {
+        var k = (prov != null) ? prov.get("k") : null;
+        return (k instanceof Number) ? Time.now().value() - k : ageSec(snap);
+    }
+
     //! Basi per provider dari `k` (waktu T3 terakhir mengecek provider itu); fallback ke `t`.
     function isProviderStale(snap as Dictionary?, prov as Dictionary?) as Boolean {
         if (snap == null) {
@@ -63,23 +69,38 @@ module Store {
     }
 
     //! Label singkat untuk kode error terakhir (kode Communications atau HTTP dari endpoint).
+    //! Teks UI di jam: bahasa Inggris, sependek mungkin (keputusan Nopal, lihat docs/desain.md).
     function errorText(code as Number) as String {
-        if (code == -104 || code == -2 || code == -1004) {
-            return "HP putus";
+        if (code == -104 || code == -2 || code == -1004 || code == -1) {
+            return "Offline";           // HP/Garmin Connect nggak tersambung
+        }
+        if (code == -300 || code == -3) {
+            return "Timeout";
         }
         if (code == -1001) {
-            return "perlu https";
+            return "No HTTPS";
         }
-        if (code == 401) {
-            return "token salah";
+        if (code == -400 || code == -1002 || code == -9002) {
+            return "Bad data";
+        }
+        if (code == 401 || code == 403) {
+            return "Auth failed";
         }
         if (code == 404) {
-            return "belum ada data";
+            return "No data";           // endpoint belum pernah menerima snapshot dari pusher
+        }
+        if (code >= 500) {
+            return "Server error";
         }
         if (code == -9001) {
-            return "URL kosong";
+            return "No URL";
         }
-        return "err " + code.format("%d");
+        return "Error " + code.format("%d");
+    }
+
+    //! Umur data, mis. "now", "12m ago", "2h ago".
+    function agoText(sec as Number) as String {
+        return sec < 60 ? "now" : durationText(sec) + " ago";
     }
 
     function provider(snap as Dictionary?, key as String) as Dictionary? {
@@ -99,8 +120,78 @@ module Store {
         return (w instanceof Array && w.size() >= 2) ? w : null;
     }
 
+    //! Warna (fr165: AMOLED 16-bit tanpa palet tetap, jadi hex bebas). Lihat docs/desain.md.
+    //! Tingkat pemakaian: aman (< 70%) hijau, menengah (70-89%) amber, hampir habis (>= 90%) merah.
+    const COLOR_OK = 0x33DD77;
+    const COLOR_WARN = 0xFFAA00;
+    const COLOR_CRIT = 0xFF4040;
+    // Versi redup (~60%) untuk data lama; dipilih manual karena bagi-dua RGB terlalu gelap di AMOLED.
+    const COLOR_OK_DIM = 0x1F8547;
+    const COLOR_WARN_DIM = 0x9F6A00;
+    const COLOR_CRIT_DIM = 0xA02222;
+    const COLOR_TEXT2 = 0xAAAAAA;  // teks kedua, umur data
+    const COLOR_LABEL = 0x888888;  // label redup
+    const COLOR_TRACK = 0x383838;  // jalur gauge/bar kosong (masih kelihatan di luar ruangan)
+
+    //! Warna sesuai tingkat pemakaian; data lama = warna yang sama tapi diredupkan
+    //! (tingkatnya tetap kebaca, tapi jelas bukan angka terbaru). -1 = abu-abu.
+    function levelColor(p as Number, stale as Boolean) as Number {
+        if (p < 0) {
+            return COLOR_LABEL;
+        }
+        if (p >= 90) {
+            return stale ? COLOR_CRIT_DIM : COLOR_CRIT;
+        }
+        if (p >= 70) {
+            return stale ? COLOR_WARN_DIM : COLOR_WARN;
+        }
+        return stale ? COLOR_OK_DIM : COLOR_OK;
+    }
+
+    //! Window yang menentukan "kapan bisa pakai lagi": kalau ada yang >= 90%, yang reset-nya
+    //! paling lama di antara itu (mis. sesi 96% + mingguan 95% -> tunggu mingguan); kalau tidak,
+    //! window yang paling penuh.
+    function fullest(prov as Dictionary?) as Array? {
+        var s = window(prov, "s");
+        var w = window(prov, "w");
+        if (pct(s) >= 90 && pct(w) >= 90) {
+            return resetAt(w) > resetAt(s) ? w : s;
+        }
+        return pct(w) > pct(s) ? w : s;
+    }
+
+    function resetAt(w as Array?) as Number {
+        return (w != null && w[1] instanceof Number) ? w[1] as Number : 0;
+    }
+
+    //! Sisa waktu reset versi ringkas untuk glance: "45m", "4h", "3d".
+    function resetShort(w as Array?) as String {
+        var left = resetAt(w) - Time.now().value();
+        if (resetAt(w) <= 0 || left <= 0) {
+            return "";
+        }
+        if (left < 3600) {
+            return (left / 60).format("%d") + "m";
+        }
+        return left < 86400 ? (left / 3600).format("%d") + "h" : (left / 86400).format("%d") + "d";
+    }
+
+    //! true kalau waktu reset window sudah lewat (angka lama nggak berlaku lagi).
+    function isReset(w as Array?) as Boolean {
+        if (w == null) {
+            return false;
+        }
+        var r = w[1];
+        if (!(r instanceof Number)) {
+            return false;
+        }
+        var reset = r as Number;
+        return reset > 0 && reset <= Time.now().value();
+    }
+
+    //! Persen terpakai; -1 kalau nggak ada atau window sudah reset sejak data diambil.
     function pct(w as Array?) as Number {
-        if (w == null || !(w[0] instanceof Number)) {
+        if (w == null || !(w[0] instanceof Number) || isReset(w)) {
             return -1;
         }
         return w[0] as Number;
@@ -111,16 +202,13 @@ module Store {
         return p < 0 ? "--" : p.format("%d") + "%";
     }
 
-    //! Sisa waktu sampai reset, ringkas: "45m", "4j38m", "3h".
+    //! Sisa waktu sampai reset, ringkas: "45m", "4h38m", "3d".
     function resetText(w as Array?) as String {
         if (w == null || !(w[1] instanceof Number) || (w[1] as Number) <= 0) {
             return "";
         }
         var left = (w[1] as Number) - Time.now().value();
-        if (left <= 0) {
-            return "reset";
-        }
-        return durationText(left);
+        return left <= 0 ? "" : durationText(left);
     }
 
     function durationText(sec as Number) as String {
@@ -130,23 +218,9 @@ module Store {
         if (sec < 86400) {
             var h = sec / 3600;
             var m = (sec % 3600) / 60;
-            return h.format("%d") + "j" + (m > 0 ? m.format("%d") + "m" : "");
+            return h.format("%d") + "h" + (m > 0 ? m.format("%d") + "m" : "");
         }
-        var d = sec / 86400;
-        var hh = (sec % 86400) / 3600;
-        return d.format("%d") + "h" + (hh > 0 ? hh.format("%d") + "j" : "");
+        return (sec / 86400).format("%d") + "d";
     }
 
-    function pctColor(p as Number, stale as Boolean) as Number {
-        if (stale || p < 0) {
-            return Graphics.COLOR_LT_GRAY;
-        }
-        if (p >= 90) {
-            return Graphics.COLOR_RED;
-        }
-        if (p >= 70) {
-            return Graphics.COLOR_ORANGE;
-        }
-        return Graphics.COLOR_WHITE;
-    }
 }
