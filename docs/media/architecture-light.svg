@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 216" width="980" height="216" role="img" aria-label="Architecture pipeline from T3 Code on laptop to Garmin Forerunner 165">
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .card { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: 1; }
+    .title { fill: #1F2328; font-size: 13px; font-weight: 600; }
+    .sub { fill: #57606A; font-size: 11px; }
+    .meta { fill: #6E7781; font-size: 10px; }
+    .wire-lbl { fill: #57606A; font-size: 9.5px; }
+    .ico { fill: none; stroke: #57606A; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .wire-bg { fill: none; stroke: #D0D7DE; stroke-width: 1.5; }
+    .wire-flow {
+      fill: none;
+      stroke: #1A7F37;
+      stroke-width: 1.5;
+      stroke-dasharray: 4 8;
+      stroke-opacity: 0.45;
+      animation: flow 1.1s linear infinite;
+    }
+    .arrow { fill: #8C959F; }
+    .pkt { fill: #1A7F37; }
+    .p1 { animation: hop1 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .p2 { animation: hop2 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .p3 { animation: hop3 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .p4 { animation: hop4 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .live-dot { fill: #1A7F37; animation: livePulse 2.4s ease-in-out infinite; }
+    .footer-pill { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: 1; }
+    .footer-txt { fill: #57606A; font-size: 10.5px; }
+    .footer-hl { fill: #1F2328; font-weight: 600; }
+    @keyframes flow {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes hop1 {
+      0% { transform: translateX(0px); opacity: 0; }
+      5% { opacity: 1; }
+      22% { transform: translateX(61px); opacity: 1; }
+      26%, 100% { transform: translateX(61px); opacity: 0; }
+    }
+    @keyframes hop2 {
+      0%, 22% { transform: translateX(0px); opacity: 0; }
+      27% { opacity: 1; }
+      44% { transform: translateX(61px); opacity: 1; }
+      48%, 100% { transform: translateX(61px); opacity: 0; }
+    }
+    @keyframes hop3 {
+      0%, 44% { transform: translateX(0px); opacity: 0; }
+      49% { opacity: 1; }
+      66% { transform: translateX(61px); opacity: 1; }
+      70%, 100% { transform: translateX(61px); opacity: 0; }
+    }
+    @keyframes hop4 {
+      0%, 66% { transform: translateX(0px); opacity: 0; }
+      71% { opacity: 1; }
+      88% { transform: translateX(61px); opacity: 1; }
+      92%, 100% { transform: translateX(61px); opacity: 0; }
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+  </style>
+
+  <!-- Node 1: T3 Code (x=12..148) -->
+  <rect class="card" x="12" y="24" width="136" height="122" rx="10" />
+  <g transform="translate(68, 40)">
+    <rect class="ico" x="3" y="4" width="18" height="12" rx="2" />
+    <line class="ico" x1="1" y1="19" x2="23" y2="19" />
+  </g>
+  <text class="sans title" x="80" y="84" text-anchor="middle">T3 Code</text>
+  <text class="mono sub" x="80" y="104" text-anchor="middle">~/.t3/caches</text>
+  <text class="sans meta" x="80" y="124" text-anchor="middle">Laptop · local RPC</text>
+
+  <!-- Link 1 (148..217) -->
+  <line class="wire-bg" x1="148" y1="85" x2="210" y2="85" />
+  <line class="wire-flow" x1="148" y1="85" x2="210" y2="85" />
+  <polygon class="arrow" points="210,81 217,85 210,89" />
+  <circle class="pkt p1" cx="151" cy="85" r="3" />
+  <text class="mono wire-lbl" x="182" y="73" text-anchor="middle">cache / WS</text>
+  <text class="mono wire-lbl" x="182" y="104" text-anchor="middle">3m min</text>
+
+  <!-- Node 2: pusher/ (x=217..353) -->
+  <rect class="card" x="217" y="24" width="136" height="122" rx="10" />
+  <g transform="translate(273, 40)">
+    <rect class="ico" x="2" y="4" width="20" height="16" rx="3" />
+    <polyline class="ico" points="7,9 11,12 7,15" />
+    <line class="ico" x1="13" y1="15" x2="17" y2="15" />
+  </g>
+  <text class="mono title" x="285" y="84" text-anchor="middle">pusher/</text>
+  <text class="sans sub" x="285" y="104" text-anchor="middle">Node 22 · every 1m</text>
+  <text class="sans meta" x="285" y="124" text-anchor="middle">Diff + 10m heartbeat</text>
+
+  <!-- Link 2 (353..422) -->
+  <line class="wire-bg" x1="353" y1="85" x2="415" y2="85" />
+  <line class="wire-flow" x1="353" y1="85" x2="415" y2="85" />
+  <polygon class="arrow" points="415,81 422,85 415,89" />
+  <circle class="pkt p2" cx="356" cy="85" r="3" />
+  <text class="mono wire-lbl" x="387" y="73" text-anchor="middle">PUT ~160 B</text>
+  <text class="mono wire-lbl" x="387" y="104" text-anchor="middle">Bearer</text>
+
+  <!-- Node 3: endpoint/ (x=422..558) -->
+  <rect class="card" x="422" y="24" width="136" height="122" rx="10" />
+  <g transform="translate(478, 40)">
+    <ellipse class="ico" cx="12" cy="7" rx="8" ry="3" />
+    <path class="ico" d="M4,7 v5 c0,1.7 3.6,3 8,3 s8,-1.3 8,-3 v-5" />
+    <path class="ico" d="M4,12 v5 c0,1.7 3.6,3 8,3 s8,-1.3 8,-3 v-5" />
+  </g>
+  <text class="sans title" x="490" y="84" text-anchor="middle">Vercel + Upstash</text>
+  <text class="mono sub" x="490" y="104" text-anchor="middle">/api/usage · 1 key</text>
+  <text class="sans meta" x="490" y="124" text-anchor="middle">HTTPS · no-store</text>
+
+  <!-- Link 3 (558..627) -->
+  <line class="wire-bg" x1="558" y1="85" x2="620" y2="85" />
+  <line class="wire-flow" x1="558" y1="85" x2="620" y2="85" />
+  <polygon class="arrow" points="620,81 627,85 620,89" />
+  <circle class="pkt p3" cx="561" cy="85" r="3" />
+  <text class="mono wire-lbl" x="592" y="73" text-anchor="middle">HTTPS GET</text>
+  <text class="mono wire-lbl" x="592" y="104" text-anchor="middle">+ rx / age</text>
+
+  <!-- Node 4: Phone (x=627..763) -->
+  <rect class="card" x="627" y="24" width="136" height="122" rx="10" />
+  <g transform="translate(683, 40)">
+    <rect class="ico" x="6" y="2" width="12" height="20" rx="2.5" />
+    <line class="ico" x1="10" y1="18.5" x2="14" y2="18.5" />
+  </g>
+  <text class="sans title" x="695" y="84" text-anchor="middle">Garmin Connect</text>
+  <text class="sans sub" x="695" y="104" text-anchor="middle">Phone proxy</text>
+  <text class="sans meta" x="695" y="124" text-anchor="middle">makeWebRequest</text>
+
+  <!-- Link 4 (763..832) -->
+  <line class="wire-bg" x1="763" y1="85" x2="825" y2="85" />
+  <line class="wire-flow" x1="763" y1="85" x2="825" y2="85" />
+  <polygon class="arrow" points="825,81 832,85 825,89" />
+  <circle class="pkt p4" cx="766" cy="85" r="3" />
+  <text class="mono wire-lbl" x="797" y="73" text-anchor="middle">Bluetooth</text>
+  <text class="mono wire-lbl" x="797" y="104" text-anchor="middle">Storage</text>
+
+  <!-- Node 5: Forerunner 165 (x=832..968) -->
+  <rect class="card" x="832" y="24" width="136" height="122" rx="10" />
+  <circle class="live-dot" cx="953" cy="39" r="3" />
+  <g transform="translate(888, 40)">
+    <path class="ico" d="M9,2 h6 M9,22 h6" />
+    <circle class="ico" cx="12" cy="12" r="7" />
+    <path class="ico" d="M12,7.5 a4.5,4.5 0 0,1 4.5,4.5" stroke="#1A7F37" />
+  </g>
+  <text class="sans title" x="900" y="84" text-anchor="middle">Forerunner 165</text>
+  <text class="sans sub" x="900" y="104" text-anchor="middle">Glance + 3 pages</text>
+  <text class="sans meta" x="900" y="124" text-anchor="middle">64 KB bg · 5m sync</text>
+
+  <!-- Bottom engineering summary bar -->
+  <rect class="footer-pill" x="12" y="166" width="956" height="34" rx="8" />
+  <text class="mono footer-txt" x="490" y="187" text-anchor="middle">
+    poll <tspan class="footer-hl">1m</tspan>  ·  T3 RPC <tspan class="footer-hl">≥3m</tspan>  ·  heartbeat <tspan class="footer-hl">10m</tspan>  ·  watch bg <tspan class="footer-hl">5m</tspan>  ·  glance <tspan class="footer-hl">60s</tspan>  ·  stale <tspan class="footer-hl">&gt;30m</tspan>  ·  Redis <tspan class="footer-hl">~56K / 500K mo</tspan>
+  </text>
+</svg>

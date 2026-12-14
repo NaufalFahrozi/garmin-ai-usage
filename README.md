@@ -4,142 +4,161 @@
 
 **Your AI limits, one glance away.**
 
-A Connect IQ glance and app for the **Garmin Forerunner 165** that tracks your Claude and Gemini (Antigravity) usage limits and when they reset, synced from [T3 Code](https://github.com/pingdotgg/t3code) on your laptop.
+Claude &amp; Gemini (Antigravity) usage limits on a **Garmin Forerunner 165**, synced from [T3 Code](https://github.com/pingdotgg/t3code) on your laptop.
 
-[![CI](https://github.com/NaufalFahrozi/garmin-ai-usage/actions/workflows/ci.yml/badge.svg)](https://github.com/NaufalFahrozi/garmin-ai-usage/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/NaufalFahrozi/garmin-ai-usage)](https://github.com/NaufalFahrozi/garmin-ai-usage/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Connect IQ SDK 9.2](https://img.shields.io/badge/Connect_IQ_SDK-9.2-007CC3?logo=garmin&logoColor=white)
-![Monkey C](https://img.shields.io/badge/Monkey_C-watch_app_%2B_glance-111111)
-![Forerunner 165](https://img.shields.io/badge/device-Forerunner_165-444444)
-![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-5FA04E?logo=nodedotjs&logoColor=white)
-![Vercel](https://img.shields.io/badge/Vercel-Function-000000?logo=vercel&logoColor=white)
-![Upstash Redis](https://img.shields.io/badge/Upstash-Redis-00A37A?logo=upstash&logoColor=white)
+[![CI](https://img.shields.io/github/actions/workflow/status/NaufalFahrozi/garmin-ai-usage/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NaufalFahrozi/garmin-ai-usage/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/NaufalFahrozi/garmin-ai-usage?style=flat-square)](https://github.com/NaufalFahrozi/garmin-ai-usage/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+![Forerunner 165](https://img.shields.io/badge/device-Forerunner_165-1F2328?style=flat-square)
+![Connect IQ SDK 9.2](https://img.shields.io/badge/Connect_IQ-9.2-007CC3?style=flat-square&logo=garmin&logoColor=white)
 
-<img src="docs/media/rings.gif" width="300" alt="App on the Forerunner 165 simulator, rings filling from green to red as usage goes up">
+<br>
 
-<sub>Real frames from the Connect IQ simulator with sample numbers.</sub>
+[Screens](#screens) · [Reading the dial](#reading-the-dial) · [Controls](#controls) · [How it works](#how-it-works) · [Setup](#setup) · [Docs](#docs)
+
+<br>
+
+<img src="docs/media/hero.webp" width="300" alt="60 fps walkthrough of garmin-ai-usage on a Garmin Forerunner 165">
+
+<sub>60 fps motion walkthrough modeled on the Forerunner 165 v1 layout (sample numbers). Real simulator captures below.</sub>
 
 </div>
 
-## What it shows
+## Screens
 
-| Glance | Glance, near the limit | App | App, near the limit |
+| Glance | Glance · ≥ 70% | Page 1 · Overview | Page 1 · Near limit |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/glance.png" width="190" alt="Glance with two providers, both green"> | <img src="docs/screenshots/glance-kritis.png" width="190" alt="Glance with Claude in red and its reset time"> | <img src="docs/screenshots/app.png" width="190" alt="App with two ring gauges"> | <img src="docs/screenshots/app-kritis.png" width="190" alt="App with Claude at 93 percent in red"> |
-| **Page 2** | **Old data** | **Error** | **Notification** |
-| <img src="docs/screenshots/app-halaman2.png" width="190" alt="Page 2: Claude and GPT quota via Antigravity and reset credits"> | <img src="docs/screenshots/app-data-lama.png" width="190" alt="Dimmed rings with 45m ago"> | <img src="docs/screenshots/app-error.png" width="190" alt="Error icon with a short message and data age"> | <img src="docs/screenshots/notifikasi.png" width="190" alt="Notification: Claude logo in a red ring, Claude · 93%, 5h resets 1h19m"> |
+| <img src="docs/screenshots/glance.png" width="185" alt="Glance with Claude at 42% and Gemini at 12%"> | <img src="docs/screenshots/glance-kritis.png" width="185" alt="Glance showing 93% with 1h reset countdown and 72% with 3d countdown"> | <img src="docs/screenshots/app.png" width="185" alt="Page 1 overview with concentric green rings for Claude and Gemini"> | <img src="docs/screenshots/app-kritis.png" width="185" alt="Page 1 critical state with Claude at 93% red and 78% amber"> |
+| **Page 2 · Claude** | **Page 3 · Gemini** | **Settings (hold UP)** | **Alert notification** |
+| <img src="docs/screenshots/app-claude.png" width="185" alt="Page 2 Claude detail bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-gemini.png" width="185" alt="Page 3 Gemini detail bars and Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu for toggling alerts and cycling 80/90/95% threshold"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with Claude logo inside a red ring, Claude 93%, 5h resets 1h19m"> |
 
-- **Two rings per provider.** The thick outer ring is the 5-hour session and the inner ring tracks the weekly limit, with rounded arc caps so even 1% stays visible. Below each pair: `5h 42%`, `↻ 2h14m` (5h reset countdown), and `7d 63%`.
-- **Color says how close you are:** green below 70%, amber from 70%, red from 90%. When the weekly limit hits 70%+, its compact reset time joins the `7d` line (`7d 78% · 2d`).
-- **Glance:** a logo and two thin bars per provider. The percentage is always visible; from 70% up, the reset countdown sits beside it (`93% ↻1h`), and stale data adds a dimmed clock icon.
-- **Pages 2 & 3 (UP/DOWN):** dedicated **Claude** and **Gemini** detail pages with `5-hour` and `Weekly` bars, absolute local reset clock times (`Resets 4:34 AM · in 2h13m`), Claude's reset credits with purpose and expiry (`refills 5h & 7d · until Dec 20`), and `Claude & GPT in Antigravity` only when used (> 0%).
-- **On-watch Settings (hold UP):** toggle notifications on/off and cycle the 5h alert threshold (`80%`, `90%`, `95%`) right on the watch, since sideloaded apps have no Garmin Connect settings page.
-- **Near real-time:**
-  - The app fetches as soon as it opens (unless it just did), and again on START.
-  - The glance fetches when it is shown, at most once a minute.
-  - A background job refreshes every 5 minutes, the Connect IQ minimum.
-  - The laptop checks every minute and pushes on change. It asks T3 to refresh at most every 3 minutes.
-- **Stale data and errors.** Rings dim once data is more than 30 minutes old, and the footer distinguishes `Laptop off` from `T3 closed` alongside the age (`Laptop off · 46m ago`). Errors show an icon and a short word, such as `Offline` or `No update`.
-- **Optional notifications** when a 5-hour session reaches your threshold (default 90%, configurable to 80/90/95% on the watch) and again when it resets: the provider logo inside an amber/red ring (or a green/amber refresh arrow on reset), a two-line title with the reset time, and a short summary when opened. It piggybacks on the existing background job, with no extra requests.
+<details>
+<summary>More states: stale data, error handling &amp; reset notifications</summary>
+
+<br>
+
+| Stale · Laptop off | Glance · Stale | Error + data age | Reset alert | Opened alert |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/app-data-lama.png" width="150" alt="Dimmed rings with Laptop off · 45m ago footer"> | <img src="docs/screenshots/glance-data-lama.png" width="150" alt="Glance with clock icon and dimmed percentages"> | <img src="docs/screenshots/app-error.png" width="150" alt="Error icon with data age and START retry arc"> | <img src="docs/screenshots/notifikasi-reset.png" width="150" alt="Reset notification with green refresh arrow around Claude logo"> | <img src="docs/screenshots/notifikasi-detail.png" width="150" alt="Expanded notification showing reset clock time, weekly quota, credits, and Gemini session"> |
+
+</details>
+
+## Reading the dial
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/dial-anatomy-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/dial-anatomy-light.svg">
+  <img src="docs/media/dial-anatomy-light.svg" width="980" alt="Anatomy of the concentric ring dial on Garmin Forerunner 165">
+</picture>
+
+- **Glance:** provider logo, 5-hour session bar (`8 px`), weekly bar (`6 px`), and a permanent percentage readout. From `70%` up, the compact reset countdown sits beside it (`93% ↻1h`); stale data adds a dimmed clock icon.
+- **Pages 2 &amp; 3:** labelled `5-hour` and `Weekly` bars with absolute local reset clock times (`Resets 4:27 AM · in 1h19m`), Claude reset credits with purpose and expiry (`refills 5h & 7d · until Dec 20`), and `Claude & GPT in Antigravity` only when used (`> 0%`).
+- **Stale distinction:** after 30 minutes without a fresh T3 check, rings dim and the footer separates `Laptop off` (endpoint hasn't received a push in > 15m) from `T3 closed` (pusher is alive, T3 Code isn't checking).
+- **Near real-time sync:** app fetches on open (unless synced < 10s ago) and on `START`; glance fetches when shown (at most once per 60s); background job runs every 5 minutes (Connect IQ minimum); laptop polls every minute and triggers T3 refresh at most every 3 minutes.
+- **Optional background alerts:** fires once when a 5-hour session crosses your watch threshold (`80%` / `90%` / `95%`, default `90%`) and again when it resets—green arrow when clear, amber when weekly is still `>= 90%`. Piggybacks on the 5-minute background job with zero extra requests.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| <kbd>START</kbd> | Fetch latest snapshot immediately (shows compact footer spinner) |
+| <kbd>UP</kbd> / <kbd>DOWN</kbd> | Cycle between Page 1 (Overview), Page 2 (Claude), and Page 3 (Gemini) |
+| <kbd>Hold UP</kbd> | Open on-watch **Settings** (`Alerts` on/off, `Alert at` `80%` / `90%` / `95%`) |
+| <kbd>BACK</kbd> | Exit Settings or close the app back to the glance list |
 
 ## How it works
 
-```mermaid
-flowchart LR
-    T3["T3 Code<br/>(laptop)"] -->|"cached limits<br/>+ local RPC"| P["pusher/<br/>Node 22, every minute"]
-    P -->|"HTTPS PUT<br/>~160 bytes"| E["endpoint/<br/>Vercel Function"]
-    E <--> R[("Upstash Redis<br/>1 key")]
-    E <-->|"HTTPS GET"| PH["Phone<br/>Garmin Connect"]
-    PH <-->|"Bluetooth"| W["Forerunner 165<br/>glance + app"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/architecture-light.svg">
+  <img src="docs/media/architecture-light.svg" width="980" alt="Pipeline from T3 Code on laptop to Garmin Forerunner 165">
+</picture>
 
-1. **`pusher/`** (Node 22+, no dependencies) reads T3 Code's cached limits from `~/.t3/caches`.
-   - If the cache is older than 3 minutes, it asks the local T3 server to refresh it, at most once every 3 minutes. For that it uses a 5-minute read-only token that is revoked right away and never logged.
-   - It shrinks everything to a ~160-byte snapshot and `PUT`s it only when the numbers change, plus a heartbeat every 10 minutes.
-2. **`endpoint/`** (Vercel Function) keeps only the latest snapshot in Upstash Redis.
-   - Writing needs `PUSH_SECRET`; reading needs a separate `READ_TOKEN`.
-   - Contract: [endpoint/README.md](endpoint/README.md).
-3. **`watch/`** (Monkey C) fetches through the phone and stores the snapshot, then draws the glance and the app from storage.
+1. **`pusher/`** (Node 22+, zero dependencies) reads T3 Code's cached limits from `~/.t3/caches`. When a cache is older than 3 minutes, it requests a local refresh over WebSocket using a short-lived `orchestration:read` token (revoked right after use, never logged) and `PUT`s a ~160-byte snapshot on change plus a 10-minute heartbeat.
+2. **`endpoint/`** (Vercel Function + Upstash Redis) stores only the latest snapshot under a single key (`~184 B` response including `rx` and `age`). Write access requires `PUSH_SECRET`; watch reads use a separate `READ_TOKEN`. Contract: [endpoint/README.md](endpoint/README.md).
+3. **`watch/`** (Monkey C) fetches over HTTPS through Garmin Connect on the phone, persists snapshots directly to `Application.Storage` from background/glance/app contexts, and renders all views from storage.
 
-Why the detour: the watch reaches the internet only through the phone and only over HTTPS. Glance and background code also get just 64 KB of memory. T3 has no official usage API yet.
-
-With pushes every minute, it stays far inside the free tiers: about 56K Redis commands a month in the worst case, against 500K ([math](docs/kuota-layanan.md)).
+Why the bridge: Connect IQ watches have no direct internet access (phone-relayed HTTPS only), glance and background contexts are capped at `64 KB` RAM, and T3 Code exposes no standalone usage HTTP API yet. At 1-minute laptop polling, worst-case load stays near ~56K Redis commands/month against Upstash's 500K free tier ([math](docs/kuota-layanan.md)).
 
 ## Requirements
 
-- A **Forerunner 165** (the non-music `fr165`; the Music model is a separate device id). Live HTTPS sync, glance, and START refresh are verified on a real watch; the 3-page overhaul, on-watch Settings menu, and background icon notifications are simulator-tested and ready for real-watch verification.
-- A phone with Bluetooth on and Garmin Connect running. On iOS, don't force-close Garmin Connect from the app switcher.
-- A Windows laptop running **T3 Code** with Claude and/or Antigravity signed in.
-  - T3 Code has no tray icon on Windows. Closing its last window quits the app and its local server, and the numbers stop updating.
-  - The watch keeps showing the last ones, dimmed with their age after 30 minutes.
-- **Task Scheduler** runs the pusher every minute while you're signed in. It should keep running with the screen locked; that's untested.
-  - It doesn't run while the laptop sleeps or after you sign out.
-  - A missed run starts after wake.
-- A free **Vercel + Upstash** account for the endpoint.
-- **Node 22+** and the **Connect IQ SDK 9.2** with a developer key.
+- **Garmin Forerunner 165** (`fr165`, non-Music; the Music edition has a distinct device ID). Live HTTPS sync, glance, and `START` refresh are verified on a real watch; the 3-page layout, on-watch Settings menu, and updated background alert icons are simulator-tested and ready for real-watch verification.
+- **Phone** running **Garmin Connect** with Bluetooth enabled (on iOS, keep Garmin Connect in the background rather than force-closing it).
+- **Windows laptop** running **T3 Code** with Claude and/or Antigravity signed in. Closing T3 Code's last window exits its local server; the watch keeps showing the last snapshot, dimmed after 30 minutes.
+- **Node.js 22+** and **Connect IQ SDK 9.2** with a Garmin developer key (`.der` outside the repo).
+- Free **Vercel + Upstash Redis** account for the relay endpoint.
 
 ## Setup
 
-No secrets live in this repo; every secret goes into a gitignored `.env`.
+No secrets are stored in the repository; every credential lives in a gitignored `.env`.
 
 1. **Endpoint.**
-   - Deploy `endpoint/` to Vercel with Upstash Redis attached.
-   - Set `PUSH_SECRET` and `READ_TOKEN`. Details: [endpoint/README.md](endpoint/README.md).
-2. **Pusher.**
-   - Copy `pusher/.env.example` to `pusher/.env` and fill in `PUSH_URL` and `PUSH_SECRET`.
-   - Check what would be sent: `node pusher/push.mjs --dry-run --verbose`.
-   - Send once: `node pusher/push.mjs`.
-   - Run it every minute: `powershell -NoProfile -ExecutionPolicy Bypass -File pusher\scheduler\register-task.ps1`. Undo with `unregister-task.ps1`.
-3. **Watch.**
-   - Sideloaded apps get no settings page in Garmin Connect, so the URL and read token are compiled in.
-   - Copy `watch/.env.example` to `watch/.env` and fill in `SNAPSHOT_URL`, `READ_TOKEN` and `CIQ_DEV_KEY` (your developer key, kept outside the repo). Optionally set `NOTIFY=0` to turn notifications off.
-   - Build: run `node watch/build.mjs` to generate `watch/bin/AiUsage.prg`.
-4. **Install.**
-   - Close Garmin Express, plug the watch in over USB and copy `AiUsage.prg` to `GARMIN/APPS`.
-   - Or let the script do it over MTP (Windows): `node watch/install.mjs` (`--build` builds first; `--device "<name>"` if the watch isn't listed as `Forerunner…`; `--prg <path>` for a build elsewhere). It replaces the old `AiUsage.prg`; unplug afterwards so the watch installs it.
-   - Add the glance from the watch's glance list.
-   - Don't share that `.prg`: the read token is inside it.
+   Deploy `endpoint/` to Vercel with Upstash Redis attached and set `PUSH_SECRET` and `READ_TOKEN` ([endpoint/README.md](endpoint/README.md)).
 
-**Simulator only, no endpoint needed** (you still need `CIQ_DEV_KEY` in `watch/.env`):
+2. **Pusher (laptop).**
+   Copy `pusher/.env.example` to `pusher/.env`, set `PUSH_URL` and `PUSH_SECRET`, then test and register the 1-minute Windows Task Scheduler job:
 
-1. `node pusher/sample-snapshot.mjs` writes sample numbers. Add `--kritis` for the near-limit case or `--stale` for old data.
-2. `node pusher/dev-server.mjs` serves them on `127.0.0.1:8787`.
-3. Open the Connect IQ Simulator (`simulator.exe` in the SDK's `bin` folder).
-4. Leave `SNAPSHOT_URL` empty and run `node watch/build.mjs --run`. It builds the app and loads it into the open simulator.
+   ```powershell
+   node pusher/push.mjs --dry-run --verbose
+   node pusher/push.mjs
+   powershell -NoProfile -ExecutionPolicy Bypass -File pusher\scheduler\register-task.ps1
+   ```
 
-The fr165 simulator enforces HTTPS, so turn off *Settings > Use Device HTTPS Requirements* while testing against the local server.
+   Remove the scheduled task anytime with `pusher\scheduler\unregister-task.ps1`.
 
-## Adding a provider later
+3. **Watch build.**
+   Sideloaded Connect IQ apps have no settings screen in Garmin Connect, so the URL and read token are compiled into the binary from `watch/.env`. Copy `watch/.env.example` to `watch/.env`, fill in `SNAPSHOT_URL`, `READ_TOKEN`, and `CIQ_DEV_KEY` (optional: `NOTIFY=0` to disable notifications by default), then build:
 
-Only Claude and Antigravity/Gemini are supported right now, by design.
+   ```bash
+   node watch/build.mjs
+   ```
 
-The snapshot keeps one key per provider (`c`, `g`). Each has the same shape: `k` is the check time, and `s` and `w` are `[percent, resetEpoch]` for the session and weekly windows. Provider-specific extras sit next to them.
+4. **Install on watch.**
+   Close Garmin Express, connect your Forerunner 165 via USB, and either copy `watch/bin/AiUsage.prg` to `GARMIN/APPS` or run the Windows MTP installer:
 
-To add one:
-1. Add an entry to `PROVIDERS` in `pusher/push.mjs`: the snapshot key, the T3 provider instance id, and the window ids from `~/.t3/caches/<instance>.json`. The rest of the pusher is generic.
-2. On the watch, read it with `Store.provider(snap, "<key>")`. The gauge, number and reset helpers all take that dictionary.
-3. Give it a place on screen. Its own page is the natural fit, since page 1 holds two gauges side by side.
+   ```bash
+   node watch/install.mjs --build
+   ```
 
-## Design and docs
+   Unplug the watch to complete installation, add the glance from the watch's glance list, and keep your built `.prg` private because `READ_TOKEN` is compiled inside it.
 
-Design notes and technical research (in Indonesian):
-- [Design](docs/desain.md)
-- [T3 data research](docs/riset-t3-usage.md)
-- [Connect IQ research](docs/riset-connectiq.md)
-- [Free-tier math](docs/kuota-layanan.md)
+<details>
+<summary>Simulator-only mode (no Vercel/Upstash endpoint needed)</summary>
 
-## License
+You still need `CIQ_DEV_KEY` in `watch/.env`, with `SNAPSHOT_URL` left empty:
 
-[MIT](LICENSE) for the code and docs. The provider logos are not covered; see below. Changes per version are in [CHANGELOG.md](CHANGELOG.md), and how to report a security problem is in [SECURITY.md](SECURITY.md).
+1. Generate sample numbers: `node pusher/sample-snapshot.mjs` (flags: `--kritis`, `--stale`, `--laptop-off`, `--t3-closed`, `--pct=c5,cw,g5,gw`).
+2. Start the local server: `node pusher/dev-server.mjs` (serves `127.0.0.1:8787`).
+3. Open the Connect IQ Simulator (`simulator.exe` in your SDK `bin` directory) and turn off *Settings &gt; Use Device HTTPS Requirements* while testing local HTTP.
+4. Build and launch in the simulator: `node watch/build.mjs --run`.
 
-Releases ship source only. The app needs your own endpoint URL and read token compiled in, so build your own `.prg` with the steps above.
+</details>
 
-## Trademarks
+<details>
+<summary>Adding another provider later</summary>
 
-- The Claude and Gemini logos belong to Anthropic and Google and are taken from their official icons; sources are in [watch/resources/drawables/LOGOS.md](watch/resources/drawables/LOGOS.md).
-- This is a personal, sideloaded app, not on the Connect IQ Store. Check their brand terms before publishing anything that uses the logos.
-- Not affiliated with Garmin, Anthropic, Google or T3 Code.
+The snapshot stores one object per provider key (`c`, `g`), each with `{ k, s: [pct, resetEpoch], w: [pct, resetEpoch] }` plus provider extras:
+
+1. Add an entry to `PROVIDERS` in `pusher/push.mjs` with the snapshot key, T3 provider instance ID, and window IDs from `~/.t3/caches/<instance>.json`.
+2. Read it in Monkey C via `Store.provider(snap, "<key>")`—all ring, bar, and countdown helpers take that dictionary directly.
+3. Add a dedicated page in `watch/source/AiUsageView.mc` (Page 1 is sized for two side-by-side gauges).
+
+</details>
+
+## Docs
+
+Technical research and design history (in Indonesian):
+
+- [Design decisions &amp; review rounds](docs/desain.md)
+- [T3 Code usage data research](docs/riset-t3-usage.md)
+- [Connect IQ SDK &amp; memory notes](docs/riset-connectiq.md)
+- [Vercel &amp; Upstash free-tier math](docs/kuota-layanan.md)
+
+## License &amp; Trademarks
+
+- [MIT License](LICENSE) covers all source code and documentation. Releases ship source only; build your own `.prg` using your endpoint URL and read token.
+- Changes per version: [CHANGELOG.md](CHANGELOG.md) · Security &amp; secret handling: [SECURITY.md](SECURITY.md).
+- Claude and Gemini icons belong to Anthropic and Google and are sourced from their official brand icons ([watch/resources/drawables/LOGOS.md](watch/resources/drawables/LOGOS.md)). Intended strictly for personal sideloaded use; not affiliated with Garmin, Anthropic, Google, or T3 Code.
 
 ## Credits
 
