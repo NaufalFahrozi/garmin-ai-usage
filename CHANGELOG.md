@@ -6,7 +6,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Watch
 - Rebuilt app layout into 3 clear pages after real-watch testing on Forerunner 165:
-  - Page 1 (overview): larger typography (`5h` 38 px Bold, `↻` reset countdown, `7d`), thicker inner weekly ring, rounded arc caps so 1% stays visible, and a compact footer showing `Laptop off` vs `T3 closed` when data goes stale.
+  - Page 1 (overview): larger typography (`5h` 38 px Bold, `↻` reset countdown, `7d` with compact reset at ≥ 70% such as `7d 78% · 2d`), thicker inner weekly ring, rounded arc caps so 1% stays visible, and a compact footer showing `Laptop off` vs `T3 closed` when data goes stale.
   - Page 2 (Claude details): labelled `5-hour` and `Weekly` bars with absolute local reset clock times (`Resets 4:34 AM · in 2h13m`), plus remaining reset credits with purpose and expiry (`refills 5h & 7d · until Dec 20`).
   - Page 3 (Gemini details): labelled `5-hour` and `Weekly` bars with absolute reset clock times, plus `Claude & GPT in Antigravity` only when actually used (> 0%).
 - Glance now always keeps the percentage visible: from 70% up, the reset countdown is appended beside it (`93% ↻1h`, fitting up to `100% ↻59m`) instead of replacing the percentage; stale data adds a dimmed clock icon.
@@ -40,4 +40,5 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
+[Unreleased]: https://github.com/NaufalFahrozi/garmin-ai-usage/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/NaufalFahrozi/garmin-ai-usage/releases/tag/v0.1.0

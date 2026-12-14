@@ -10,7 +10,7 @@ body:
     id: part
     attributes:
       label: Which part?
-      options: [Watch glance, Watch app, Notifications, Pusher, Endpoint, Build / setup]
+      options: [Watch glance, Watch app, Notifications, Pusher, Endpoint, Build / install / setup]
     validations:
       required: true
   - type: textarea

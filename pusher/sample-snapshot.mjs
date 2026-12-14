@@ -15,7 +15,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const now = Math.floor(Date.now() / 1000);
 const args = new Set(process.argv.slice(2));
-const t = args.has('--stale') ? now - 45 * 60 : now;
+const stale = args.has('--stale') || args.has('--laptop-off') || args.has('--t3-closed');
+const t = stale ? now - 45 * 60 : now;
 const H = 3600;
 const D = 86400;
 

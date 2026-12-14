@@ -5,9 +5,10 @@
     .card { fill: #161B22; stroke: #30363D; stroke-width: 1; }
     .title { fill: #E6EDF3; font-size: 13px; font-weight: 600; }
     .sub { fill: #8B949E; font-size: 11px; }
-    .meta { fill: #6E7681; font-size: 10px; }
+    .meta { fill: #8B949E; font-size: 10px; }
     .wire-lbl { fill: #8B949E; font-size: 9.5px; }
     .ico { fill: none; stroke: #8B949E; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .ico-accent { fill: none; stroke: #33DD77; stroke-width: 1.8; stroke-linecap: round; }
     .wire-bg { fill: none; stroke: #30363D; stroke-width: 1.5; }
     .wire-flow {
       fill: none;
@@ -26,7 +27,11 @@
     .live-dot { fill: #33DD77; animation: livePulse 2.4s ease-in-out infinite; }
     .footer-pill { fill: #161B22; stroke: #21262D; stroke-width: 1; }
     .footer-txt { fill: #8B949E; font-size: 10.5px; }
-    .footer-hl { fill: #E6EDF3; }
+    .footer-hl { fill: #E6EDF3; font-weight: 600; }
+    @media (prefers-reduced-motion: reduce) {
+      .wire-flow, .pkt, .live-dot { animation: none; }
+      .pkt { opacity: 0; }
+    }
     @keyframes flow {
       from { stroke-dashoffset: 24; }
       to { stroke-dashoffset: 0; }
@@ -77,7 +82,7 @@
   <polygon class="arrow" points="210,81 217,85 210,89" />
   <circle class="pkt p1" cx="151" cy="85" r="3" />
   <text class="mono wire-lbl" x="182" y="73" text-anchor="middle">cache / WS</text>
-  <text class="mono wire-lbl" x="182" y="104" text-anchor="middle">3m min</text>
+  <text class="mono wire-lbl" x="182" y="104" text-anchor="middle">RPC ≥3m</text>
 
   <!-- Node 2: pusher/ (x=217..353) -->
   <rect class="card" x="217" y="24" width="136" height="122" rx="10" />
@@ -95,7 +100,7 @@
   <line class="wire-flow" x1="353" y1="85" x2="415" y2="85" />
   <polygon class="arrow" points="415,81 422,85 415,89" />
   <circle class="pkt p2" cx="356" cy="85" r="3" />
-  <text class="mono wire-lbl" x="387" y="73" text-anchor="middle">PUT ~160 B</text>
+  <text class="mono wire-lbl" x="387" y="73" text-anchor="middle">PUT ~175 B</text>
   <text class="mono wire-lbl" x="387" y="104" text-anchor="middle">Bearer</text>
 
   <!-- Node 3: endpoint/ (x=422..558) -->
@@ -133,7 +138,7 @@
   <polygon class="arrow" points="825,81 832,85 825,89" />
   <circle class="pkt p4" cx="766" cy="85" r="3" />
   <text class="mono wire-lbl" x="797" y="73" text-anchor="middle">Bluetooth</text>
-  <text class="mono wire-lbl" x="797" y="104" text-anchor="middle">Storage</text>
+  <text class="mono wire-lbl" x="797" y="104" text-anchor="middle">JSON relay</text>
 
   <!-- Node 5: Forerunner 165 (x=832..968) -->
   <rect class="card" x="832" y="24" width="136" height="122" rx="10" />
@@ -141,7 +146,7 @@
   <g transform="translate(888, 40)">
     <path class="ico" d="M9,2 h6 M9,22 h6" />
     <circle class="ico" cx="12" cy="12" r="7" />
-    <path class="ico" d="M12,7.5 a4.5,4.5 0 0,1 4.5,4.5" stroke="#33DD77" />
+    <path class="ico-accent" d="M12,7.5 a4.5,4.5 0 0,1 4.5,4.5" />
   </g>
   <text class="sans title" x="900" y="84" text-anchor="middle">Forerunner 165</text>
   <text class="sans sub" x="900" y="104" text-anchor="middle">Glance + 3 pages</text>
@@ -150,6 +155,6 @@
   <!-- Bottom engineering summary bar -->
   <rect class="footer-pill" x="12" y="166" width="956" height="34" rx="8" />
   <text class="mono footer-txt" x="490" y="187" text-anchor="middle">
-    poll <tspan class="footer-hl">1m</tspan>  ·  T3 RPC <tspan class="footer-hl">≥3m</tspan>  ·  heartbeat <tspan class="footer-hl">10m</tspan>  ·  watch bg <tspan class="footer-hl">5m</tspan>  ·  glance <tspan class="footer-hl">60s</tspan>  ·  stale <tspan class="footer-hl">&gt;30m</tspan>  ·  Redis <tspan class="footer-hl">~56K / 500K mo</tspan>
+    poll <tspan class="footer-hl">1m</tspan>&#160;&#160;·&#160;&#160;refresh <tspan class="footer-hl">≥3m</tspan>&#160;&#160;·&#160;&#160;heartbeat <tspan class="footer-hl">10m</tspan>&#160;&#160;·&#160;&#160;bg sync <tspan class="footer-hl">5m</tspan>&#160;&#160;·&#160;&#160;glance <tspan class="footer-hl">60s</tspan>&#160;&#160;·&#160;&#160;stale <tspan class="footer-hl">&gt;30m</tspan>&#160;&#160;·&#160;&#160;<tspan class="footer-hl">~56K / 500K</tspan> Redis/mo
   </text>
 </svg>

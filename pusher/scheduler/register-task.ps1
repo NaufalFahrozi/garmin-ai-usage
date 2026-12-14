@@ -1,7 +1,7 @@
-# Daftarkan pusher ke Task Scheduler Windows: jalan tiap 1 menit selama Nopal login.
+# Daftarkan pusher ke Task Scheduler Windows: jalan tiap 1 menit selama user login.
 # Tiap run ringan: refresh T3 paling sering tiap 3 menit, kirim cuma kalau angka berubah
 # (+ heartbeat 10 menit). Hitungan kuota Upstash/Vercel: docs/kuota-layanan.md.
-# BELUM pernah dijalankan. Jalankan manual kalau sudah siap:
+# Pemakaian:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File pusher\scheduler\register-task.ps1            # mode kirim (butuh pusher\.env)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File pusher\scheduler\register-task.ps1 -DryRun    # cuma nulis out\snapshot.json
 # Hapus lagi: pusher\scheduler\unregister-task.ps1
