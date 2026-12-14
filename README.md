@@ -6,6 +6,9 @@
 
 A Connect IQ glance and app for the **Garmin Forerunner 165** that tracks your Claude and Gemini (Antigravity) usage limits and when they reset, synced from [T3 Code](https://github.com/pingdotgg/t3code) on your laptop.
 
+[![CI](https://github.com/NaufalFahrozi/garmin-ai-usage/actions/workflows/ci.yml/badge.svg)](https://github.com/NaufalFahrozi/garmin-ai-usage/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/NaufalFahrozi/garmin-ai-usage)](https://github.com/NaufalFahrozi/garmin-ai-usage/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Connect IQ SDK 9.2](https://img.shields.io/badge/Connect_IQ_SDK-9.2-007CC3?logo=garmin&logoColor=white)
 ![Monkey C](https://img.shields.io/badge/Monkey_C-watch_app_%2B_glance-111111)
 ![Forerunner 165](https://img.shields.io/badge/device-Forerunner_165-444444)
@@ -123,6 +126,12 @@ Design notes and technical research (in Indonesian):
 - [T3 data research](docs/riset-t3-usage.md)
 - [Connect IQ research](docs/riset-connectiq.md)
 - [Free-tier math](docs/kuota-layanan.md)
+
+## License
+
+[MIT](LICENSE) for the code and docs. The provider logos are not covered; see below. Changes per version are in [CHANGELOG.md](CHANGELOG.md), and how to report a security problem is in [SECURITY.md](SECURITY.md).
+
+Releases ship source only. The app needs your own endpoint URL and read token compiled in, so build your own `.prg` with the steps above.
 
 ## Trademarks
 

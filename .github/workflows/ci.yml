@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  endpoint:
+    name: Endpoint (typecheck + tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: endpoint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: endpoint/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  scripts:
+    name: Pusher and build scripts (syntax + sample run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: for f in pusher/*.mjs watch/build.mjs; do node --check "$f"; done
+      - name: Sample snapshot
+        run: |
+          node pusher/sample-snapshot.mjs
+          node -e "const s=JSON.parse(require('fs').readFileSync('pusher/out/snapshot.json','utf8')); if(s.v!==1) process.exit(1); console.log(JSON.stringify(s))"
