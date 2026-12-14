@@ -28,7 +28,7 @@ A Connect IQ glance and app for the **Garmin Forerunner 165** that tracks your C
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/glance.png" width="190" alt="Glance with two providers, both green"> | <img src="docs/screenshots/glance-kritis.png" width="190" alt="Glance with Claude in red and its reset time"> | <img src="docs/screenshots/app.png" width="190" alt="App with two ring gauges"> | <img src="docs/screenshots/app-kritis.png" width="190" alt="App with Claude at 93 percent in red"> |
 | **Page 2** | **Old data** | **Error** | **Notification** |
-| <img src="docs/screenshots/app-halaman2.png" width="190" alt="Page 2: Claude and GPT quota via Antigravity and reset credits"> | <img src="docs/screenshots/app-data-lama.png" width="190" alt="Dimmed rings with 45m ago"> | <img src="docs/screenshots/app-error.png" width="190" alt="Error icon with a short message and data age"> | <img src="docs/screenshots/notifikasi.png" width="190" alt="Notification: Claude 5h 93%, resets in 1h19m"> |
+| <img src="docs/screenshots/app-halaman2.png" width="190" alt="Page 2: Claude and GPT quota via Antigravity and reset credits"> | <img src="docs/screenshots/app-data-lama.png" width="190" alt="Dimmed rings with 45m ago"> | <img src="docs/screenshots/app-error.png" width="190" alt="Error icon with a short message and data age"> | <img src="docs/screenshots/notifikasi.png" width="190" alt="Notification: Claude logo in a red ring, Claude · 93%, 5h resets 1h19m"> |
 
 - **Two rings per provider.** The thick outer ring is the 5-hour session and the thin inner ring tracks the weekly limit. Below each pair: `5h 42% | 7d 63%`, then the time until each one resets (`↻ 2h14m | 3d`).
 - **Color says how close you are:** green below 70%, amber from 70%, red from 90%. The weekly number stays dim while it is low and lights up once it matters.
@@ -40,7 +40,7 @@ A Connect IQ glance and app for the **Garmin Forerunner 165** that tracks your C
   - A background job refreshes every 5 minutes, the Connect IQ minimum.
   - The laptop checks every minute and pushes on change. It asks T3 to refresh at most every 3 minutes.
 - **Stale data and errors.** Rings dim and a clock shows the age (`45m ago`) once data is more than 30 minutes old. Errors show an icon and a short word, such as `Offline` or `No update`.
-- **Optional notification** when a 5-hour session reaches 90% (with its reset time), and again when it resets. It piggybacks on the existing background job, with no extra requests.
+- **Optional notification** when a 5-hour session reaches 90%, and again when it resets: the provider logo inside a red ring (or a green refresh arrow on reset), a two-line title with the reset time, and a short summary (weekly limit, credits, the other provider) when you open it. It piggybacks on the existing background job, with no extra requests.
 
 ## How it works
 

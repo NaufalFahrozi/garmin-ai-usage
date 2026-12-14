@@ -120,10 +120,18 @@ Tambahan dari masukan pengguna (bukan dari reviewer):
   - Angka mingguan redup kalau < 50%, abu-abu kalau 50-69%, dan berwarna level kalau >= 70%.
 - **Notifikasi (opsi, default nyala, `NOTIFY=0` di `watch/.env` untuk mematikan):**
   - `Notifications.showNotification` dari background: API 5.1.0, fr165 termasuk perangkat yang didukung, dan sample resmi SDK "Notifications" juga memanggilnya dari temporal event.
-  - Muncul sekali saat sesi 5 jam >= 90% (`Claude 5h at 93%`, `Resets in 1h19m`), lalu sekali lagi saat sesi itu sudah reset.
+  - Muncul sekali saat sesi 5 jam >= 90%, lalu sekali lagi saat sesi itu sudah reset (tampilan: lihat desain ulang di bawah).
   - Nggak ada request tambahan: ikut job background 5 menit yang sudah ada. Status "sudah diberi tahu" disimpan per waktu reset, jadi nggak berulang.
   - Getar langsung (`Attention`) nggak dipakai karena modul itu nggak tersedia di background.
   - Dites di simulator: `screenshots/notifikasi.png`.
+  - **Didesain ulang 15 Des 2026** (masukan Nopal: "kayak ga niat", ikon launcher pecah, nggak ada logo provider). Brainstorm Gemini 4 Neon high, Neon dan Claude sama-sama memilih arah "satu cincin tebal + logo":
+    - Layout notifikasi fr165 (`simulator.json`): preview = ikon 85x85 + judul (font small, subTitle nggak tampil); dibuka (DOWN) = ikon 56x56 + judul + body (font tiny). Teks selalu putih, jadi **ikon satu-satunya pembawa warna dan identitas**. Ikon lama = launcher 54 px yang di-upscale sistem, makanya pecah.
+    - Ikon 85x85 dari `watch/tools/make-notif-icons.py` (render 8x lalu Lanczos, diratakan ke latar hitam): logo resmi 40 px di dalam cincin 10 px. Peringatan = cincin merah 92% di atas jalur abu (90-99%) atau merah penuh (100%); reset = panah refresh hijau, atau kuning kalau 7d masih >= 90%. Cincin hijau penuh sengaja nggak dipakai karena di app cincin penuh artinya habis. Delapan bitmap (`scope="background"`), sistem yang memuatnya.
+    - Judul dua baris untuk sekilas: `Claude · 93%` / `5h resets 1h19m`; reset: `Claude 5h reset` / `Ready to use` atau `7d still 96%`. Body nggak mengulang judul: `Back at 3:26 AM`, `7d 78% · in 2d5h`, reset credit (Claude, `0 reset credits` juga ditampilkan saat peringatan) atau `Claude/GPT 40%` (Gemini), dan sesi 5 jam provider satunya supaya kelihatan cadangannya masih lega.
+    - Aksi custom nggak dipakai: aksi bawaan (buka app, tutup) sudah cukup.
+    - Ditolak: dua cincin konsentris di ikon (celah 2 px dan logo 22 px saat diperkecil ke 56), badge pojok, glow/gradasi (banding di layar 16 bit), latar berwarna di belakang logo.
+    - Dites di simulator dengan notifikasi yang dipicu dari app (build tes sementara): `screenshots/notifikasi.png`, `notifikasi-detail.png`, `notifikasi-reset.png`. Simulator menampilkan bitmap sedikit diperkecil tanpa smoothing sehingga tepinya agak bergerigi; ikon sumbernya halus dan di jam tampil 1:1.
+    - **Jalur background dengan ikon baru belum dikonfirmasi di sesi ini:** build tes yang memanggil notifikasi dari `onTemporalEvent` sudah jalan di simulator, tapi temporal event-nya belum terpicu selama ditunggu. Yang sudah terbukti: kompilasi tanpa warning dengan ikon `scope="background"`, dan notifikasi teks dari background sudah jalan di ronde sebelumnya. Cek di jam asli.
 
 ### Review ronde 4: konfirmasi lewat skenario pengguna (Gemini 4 Neon high + Claude Sonnet 5.5 high)
 

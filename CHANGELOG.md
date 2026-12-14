@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Watch
+- Redesigned notifications: an 85x85 icon with the provider logo inside a ring (red at 90% and full at 100%, a green refresh arrow on reset, amber when the weekly limit is still high), a two-line title (`Claude · 93%` / `5h resets 1h19m`) and a body with the reset clock time, the weekly limit, credits or the Claude/GPT quota, and the other provider's session.
+
 ## [0.1.0] - 2026-12-15
 
 First public release.

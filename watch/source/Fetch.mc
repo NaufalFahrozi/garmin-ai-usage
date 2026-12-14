@@ -2,7 +2,9 @@ import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.Notifications;
+import Toybox.System;
 import Toybox.Time;
+import Toybox.Time.Gregorian;
 
 //! Request snapshot ke endpoint dan simpan hasilnya. Dipakai background service (tiap 5 menit),
 //! glance (saat tampil, dibatasi GLANCE_MIN_SEC) dan app penuh (saat dibuka + tombol START).
@@ -110,6 +112,11 @@ module Fetch {
     //! state[key] = waktu reset window yang sudah diberi peringatan (-1 kalau waktu reset nggak diketahui).
     //! Window dianggap sama kalau waktu reset-nya bergeser < 10 menit (T3 bisa menghitung ulang
     //! beberapa detik); window 5 jam berikutnya pasti berjarak jauh lebih dari itu.
+    //!
+    //! Tampilan (layout notifikasi fr165 di simulator.json): mode preview = ikon 85x85 + judul (font small),
+    //! subTitle nggak tampil; dibuka = ikon 56x56 + judul + body (font tiny, bisa scroll). Jadi judul dibuat
+    //! dua baris yang cukup dibaca sekilas, detail lengkap masuk body, dan ikonnya bitmap 85x85 buatan
+    //! watch/tools/make-notif-icons.py (logo provider di dalam cincin, sama seperti app).
     (:background)
     function alertFor(state as Dictionary, data as Dictionary, key as String, name as String, dismiss as Boolean) as Number {
         var prov = data.get(key);
@@ -128,12 +135,27 @@ module Fetch {
         var same = (prev instanceof Number) && (
             ((prev as Number) == -1 && mark == -1) ||
             ((prev as Number) > 0 && mark > 0 && ((mark - (prev as Number)).abs() < 600)));
-        // Judul dua baris memuat waktu reset: di layar notifikasi fr165 (simulator) cuma judul yang langsung
-        // terlihat, subTitle nggak. "\n" dirender sebagai baris baru di simulator; belum dicek di jam asli.
+        // Limit mingguan yang waktu reset-nya belum lewat (-1 kalau nggak ada / sudah lewat).
+        var w = prov.get("w");
+        var pw = -1;
+        var wReset = 0;
+        if (w instanceof Array && w.size() >= 2 && w[0] instanceof Number) {
+            var wr = w[1];
+            if (!(wr instanceof Number && (wr as Number) > 0 && (wr as Number) <= now)) {
+                pw = w[0] as Number;
+                wReset = (wr instanceof Number) ? wr as Number : 0;
+            }
+        }
         if (p >= 90 && (reset == 0 || reset > now) && !same) {
+            // Judul = yang terbaca sekilas di preview; body (cuma tampil saat dibuka, di bawah judul)
+            // nggak mengulang judul: jam reset, mingguan, info tambahan, provider satunya.
+            var body = (reset > now) ? "Back at " + clockText(reset) : "";
+            body = joinLine(body, weekText(pw, wReset, now));
+            body = joinLine(body, extraText(prov, key, true));
+            body = joinLine(body, otherText(data, key));
             Notifications.showNotification(
-                reset > now ? name + " 5h " + p.format("%d") + "%\nresets in " + shortDuration(reset - now) : name + " 5h " + p.format("%d") + "%",
-                "5-hour limit", {:dismissPrevious => dismiss});
+                name + " · " + p.format("%d") + "%\n" + (reset > now ? "5h resets " + shortDuration(reset - now) : "5h limit high"),
+                "5h limit", {:icon => alertIcon(key, p), :body => body, :dismissPrevious => dismiss});
             state.put(key, mark);
             return 3;
         }
@@ -141,24 +163,107 @@ module Fetch {
         // diketahui, bukan tanda reset).
         if (prev instanceof Number && (((prev as Number) > 0 && (prev as Number) <= now) || (p >= 0 && p < 50))) {
             // Jangan bilang "lega" kalau limit mingguan (yang belum lewat waktu reset-nya) masih hampir habis.
-            var w = prov.get("w");
-            var pw = -1;
-            if (w instanceof Array && w.size() >= 2 && w[0] instanceof Number) {
-                var wr = w[1];
-                if (!(wr instanceof Number && (wr as Number) > 0 && (wr as Number) <= now)) {
-                    pw = w[0] as Number;
-                }
+            var weekHigh = pw >= 90;
+            var info = (p >= 0) ? "5h " + p.format("%d") + "%" + (reset > now ? " · next " + clockText(reset) : "") : "";
+            info = joinLine(info, weekText(pw, wReset, now));
+            info = joinLine(info, extraText(prov, key, false));
+            if (weekHigh) {
+                info = joinLine(info, otherText(data, key));
             }
             Notifications.showNotification(
-                pw >= 90 ? name + " 5h reset\nweek still " + pw.format("%d") + "%" : name + " 5h reset\nlimit is back",
-                pw >= 90 ? "Weekly limit still high" : "Session limit is back", {:dismissPrevious => dismiss});
+                name + " 5h reset\n" + (weekHigh ? "7d still " + pw.format("%d") + "%" : "Ready to use"),
+                weekHigh ? "7d limit high" : "5h reset", {
+                    :icon => resetIcon(key, weekHigh), :body => info, :dismissPrevious => dismiss});
             state.remove(key);
             return 3;
         }
         return 0;
     }
 
-    //! "45m" / "1h19m" / "<1m" (menit dibuang mulai 10 jam supaya tetap pendek).
+    (:background)
+    function joinLine(a as String, b as String) as String {
+        if (b.length() == 0) {
+            return a;
+        }
+        return a.length() == 0 ? b : a + "\n" + b;
+    }
+
+    //! "7d 78% · in 2d 5h" (kosong kalau nggak diketahui).
+    (:background)
+    function weekText(pw as Number, wReset as Number, now as Number) as String {
+        if (pw < 0) {
+            return "";
+        }
+        return "7d " + pw.format("%d") + "%" + (wReset > now ? " · in " + shortDuration(wReset - now) : "");
+    }
+
+    //! Reset credit Claude (saat alert juga "0 reset credits": langsung menjawab "bisa pakai credit?"),
+    //! atau kuota Claude/GPT via Antigravity.
+    (:background)
+    function extraText(prov as Dictionary, key as String, alert as Boolean) as String {
+        if (key.equals("c")) {
+            var r = prov.get("r");
+            if (r instanceof Number && ((r as Number) > 0 || alert)) {
+                return (r as Number).format("%d") + ((r as Number) == 1 ? " reset credit" : " reset credits");
+            }
+        } else {
+            var o = prov.get("o");
+            if (o instanceof Array && o.size() >= 2 && o[0] instanceof Number && (o[0] as Number) >= 0) {
+                var t = "Claude/GPT " + (o[0] as Number).format("%d") + "%";
+                if (o[1] instanceof Number && (o[1] as Number) >= 70) {
+                    t += " · 7d " + (o[1] as Number).format("%d") + "%";
+                }
+                return t;
+            }
+        }
+        return "";
+    }
+
+    //! Sesi 5 jam provider satunya, supaya langsung kelihatan cadangannya masih lega atau nggak.
+    (:background)
+    function otherText(data as Dictionary, key as String) as String {
+        var other = key.equals("c") ? "g" : "c";
+        var prov = data.get(other);
+        if (prov instanceof Dictionary) {
+            var s = prov.get("s");
+            if (s instanceof Array && s.size() >= 1 && s[0] instanceof Number && (s[0] as Number) >= 0) {
+                return (other.equals("c") ? "Claude" : "Gemini") + " 5h " + (s[0] as Number).format("%d") + "%";
+            }
+        }
+        return "";
+    }
+
+    //! Ikon peringatan: cincin merah 92% (90-99%) atau tertutup penuh (100%).
+    (:background)
+    function alertIcon(key as String, p as Number) as ResourceId {
+        if (key.equals("c")) {
+            return p >= 100 ? Rez.Drawables.NotifClaudeFull : Rez.Drawables.NotifClaudeCrit;
+        }
+        return p >= 100 ? Rez.Drawables.NotifGeminiFull : Rez.Drawables.NotifGeminiCrit;
+    }
+
+    //! Ikon reset: panah refresh hijau, atau kuning kalau limit mingguan masih >= 90%.
+    (:background)
+    function resetIcon(key as String, weekHigh as Boolean) as ResourceId {
+        if (key.equals("c")) {
+            return weekHigh ? Rez.Drawables.NotifClaudeResetW : Rez.Drawables.NotifClaudeReset;
+        }
+        return weekHigh ? Rez.Drawables.NotifGeminiResetW : Rez.Drawables.NotifGeminiReset;
+    }
+
+    //! Jam lokal "14:35" (atau "2:35 PM" kalau jam diset 12 jam).
+    (:background)
+    function clockText(t as Number) as String {
+        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_SHORT);
+        var h = i.hour as Number;
+        var m = (i.min as Number).format("%02d");
+        if (System.getDeviceSettings().is24Hour) {
+            return h.format("%d") + ":" + m;
+        }
+        return (h % 12 == 0 ? 12 : h % 12).format("%d") + ":" + m + (h < 12 ? " AM" : " PM");
+    }
+
+    //! "45m" / "1h19m" / "3d5h" / "<1m".
     (:background)
     function shortDuration(sec as Number) as String {
         if (sec < 60) {
@@ -167,8 +272,11 @@ module Fetch {
         if (sec < 3600) {
             return (sec / 60).format("%d") + "m";
         }
-        var h = sec / 3600;
-        var m = (sec % 3600) / 60;
-        return h.format("%d") + "h" + (m > 0 && h < 10 ? m.format("%d") + "m" : "");
+        if (sec < 86400) {
+            var m = (sec % 3600) / 60;
+            return (sec / 3600).format("%d") + "h" + (m > 0 ? m.format("%d") + "m" : "");
+        }
+        var h = (sec % 86400) / 3600;
+        return (sec / 86400).format("%d") + "d" + (h > 0 ? h.format("%d") + "h" : "");
     }
 }
