@@ -1,0 +1,179 @@
+# Garmin AI Usage — Vercel Endpoint
+
+Endpoint serverless kecil (TypeScript, Node.js runtime di Vercel Fluid Compute) sebagai jembatan antara script pusher di laptop (`pusher/`) dan app jam Garmin Connect IQ (`watch/`).
+
+- Laptop kirim snapshot JSON (<300 byte) tiap 5 menit ke `/api/usage`.
+- Server menyimpan **1 snapshot terakhir** di **Upstash Redis**.
+- Jam Garmin (lewat HP + `Communications.makeWebRequest`) membaca snapshot terakhir lewat `GET /api/usage?t=<READ_TOKEN>`.
+
+---
+
+## Kontrak API
+
+### Base URL
+
+- **Production:** *belum dideploy* (menunggu `vercel login` di akun Vercel). Setelah deploy, bentuk URL-nya:
+  ```
+  https://<project-domain>.vercel.app/api/usage
+  ```
+- **Lokal (dev):** `http://localhost:3000/api/usage` (via `npm run dev` / `vercel dev`).
+
+> Catatan keamanan: `PUSH_SECRET` (tulis) dan `READ_TOKEN` (baca) adalah **dua token terpisah** dan tidak bisa saling menggantikan. Secret acak awal sudah dibuat di `endpoint/.env.local` (di-gitignore, tidak pernah di-commit).
+
+---
+
+### 1. Simpan snapshot — `POST /api/usage` atau `PUT /api/usage`
+
+Kedua method **`POST`** dan **`PUT`** diterima dengan perilaku identik (`pusher/push.mjs` mengirim `PUT`, sedangkan tool/curl umum bisa pakai `POST`).
+
+**Request Headers:**
+- `Authorization: Bearer <PUSH_SECRET>` (**wajib**)
+- `Content-Type: application/json`
+
+**Request Body:**
+- JSON object valid (UTF-8), ukuran maksimal **2048 byte (2 KB)** (ditolak `413` jika melebihi, baik via `Content-Length` maupun streaming body).
+- Contoh payload (159 byte, data contoh karangan):
+
+```json
+{"v":1,"t":1797252106,"c":{"k":1797252086,"s":[42,1797260206],"w":[63,1797529306],"r":1},"g":{"k":1797252066,"s":[12,1797268306],"w":[5,1797770506],"o":[0,0]}}
+```
+
+Field `rx` dan `age` adalah milik server; jika ikut dikirim di body, nilainya akan diabaikan dan ditimpa oleh waktu server.
+
+**Response:**
+- `200 OK` (`Content-Type: application/json`, `Cache-Control: no-store`):
+  ```json
+  {"ok":true,"bytes":159,"rx":1797252109}
+  ```
+- `400 Bad Request`: body kosong (`empty_body`), UTF-8 rusak (`invalid_utf8`), JSON tidak valid (`invalid_json`), bukan JSON object (`expected_json_object`), atau struktur terlarang/terlalu dalam (`invalid_snapshot_structure`).
+- `401 Unauthorized`: header `Authorization: Bearer <PUSH_SECRET>` tidak ada atau salah.
+- `413 Payload Too Large`: ukuran body > 2048 byte (`{"error":"payload_too_large","maxBytes":2048}`).
+- `500 Internal Server Error`: env `PUSH_SECRET` belum diset (`server_misconfigured`) atau storage error (`storage_error`).
+
+---
+
+### 2. Baca snapshot terakhir — `GET /api/usage`
+
+**Autentikasi (`READ_TOKEN`, wajib salah satu):**
+1. Query parameter `?t=<READ_TOKEN>` *(paling gampang dipakai dari Garmin Connect IQ)*
+2. Header `Authorization: Bearer <READ_TOKEN>`
+3. Header `X-Read-Token: <READ_TOKEN>`
+
+**Response Headers:**
+- `Content-Type: application/json` *(string persis tanpa parameter tambahan, sesuai spesifikasi Connect IQ `HTTP_RESPONSE_CONTENT_TYPE_JSON`)*
+- `Cache-Control: no-store` *(mencegah CDN/proxy HP menyajikan data basi)*
+- `X-Snapshot-Age: <detik>` *(umur snapshot sejak diterima server)*
+
+**Response `200 OK`:**
+Seluruh field snapshot asli di top-level (sehingga 100% kompatibel dengan `pusher/dev-server.mjs`), ditambah dua field ringkas dari server:
+- `rx`: Unix timestamp (detik UTC) saat server menyimpan snapshot tersebut.
+- `age`: umur data di server dalam detik (`max(0, now - rx)`).
+
+Contoh (184 byte):
+```json
+{"v":1,"t":1797252106,"c":{"k":1797252086,"s":[42,1797260206],"w":[63,1797529306],"r":1},"g":{"k":1797252066,"s":[12,1797268306],"w":[5,1797770506],"o":[0,0]},"rx":1797252109,"age":42}
+```
+
+**Error Response:**
+- `401 Unauthorized`: `{"error":"unauthorized"}` (token kosong, salah, atau memakai `PUSH_SECRET`).
+- `404 Not Found`: `{"error":"no_snapshot"}` (belum ada snapshot yang pernah di-push).
+- `405 Method Not Allowed`: selain `GET`, `POST`, `PUT` (header `Allow: GET, POST, PUT`).
+- `500 Internal Server Error`: `server_misconfigured` atau `storage_error`.
+
+**Contoh pemanggilan dari Garmin Connect IQ (Monkey C):**
+```monkeyc
+Communications.makeWebRequest(
+    "https://<project-domain>.vercel.app/api/usage",
+    { "t" => readToken },
+    {
+        :method => Communications.HTTP_REQUEST_METHOD_GET,
+        :headers => { "Accept" => "application/json" },
+        :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+    },
+    method(:onReceive)
+);
+```
+Syarat Connect IQ yang sudah dipenuhi endpoint ini:
+- Otomatis disajikan lewat **HTTPS** oleh Vercel (`*.vercel.app`).
+- Header `Content-Type` persis `"application/json"` sesuai dokumentasi `Toybox.Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON`.
+- Payload JSON datar dan sangat kecil (~184 byte), aman untuk memori widget/glance Connect IQ.
+- `READ_TOKEN` di-generate dengan `base64url` (`[A-Za-z0-9_-]`), bebas karakter khusus URL.
+
+---
+
+## Pilihan Storage & Verifikasi Limit Gratis
+
+Kebutuhan beban kerja untuk push tiap 5 menit + baca berkala dari jam:
+- **Write:** maks `12 × 24 × 30 = 8.640` write/bulan (realistis 12 jam laptop nyala/hari ≈ `4.320` write/bulan).
+- **Read:** ~2.000–8.640 read/bulan.
+- **Data:** 1 key, <300 byte.
+
+Perbandingan opsi storage di Vercel (diverifikasi langsung ke dokumentasi resmi):
+
+| Opsi Storage | Kuota Gratis (Hobby / Free Tier) | Cocok untuk push tiap 5 menit? |
+|---|---|---|
+| **Upstash Redis (Vercel Marketplace)** *(dipilih)* | **500.000 commands/bulan**, 256 MB data, 10 GB bandwidth/bulan ($0 permanen) | **Ya** — beban penuh 24/7 (~17.280 cmd/bulan) hanya ~3,5% dari free tier; atomic overwrite 1 key via HTTP/REST (`@upstash/redis`), langsung konsisten tanpa cache basi. |
+| Vercel Blob | **2.000 Advanced Operations (`put()`) / bulan**, 10.000 Simple Operations/bulan, 10 GB transfer/bulan | **Tidak** — setiap `put()` dihitung 1 Advanced Operation. Push tiap 5 menit langsung menabrak hard-cap Hobby dalam 7–14 hari dan terblokir hingga reset 30 hari. |
+| Vercel Global Config *(dulu Edge Config)* | **100 writes / bulan**, 100.000 reads/bulan, 1 MB store | **Tidak** — dirancang untuk config jarang berubah (feature flags). 100 writes habis dalam ~8 jam jika push tiap 5 menit. |
+| Vercel Runtime Cache | Ephemeral per-region cache | **Tidak** — bukan penyimpanan persisten; bisa ter-evict kapan saja. |
+
+> Catatan: `@vercel/kv` (first-party Vercel KV lama) sudah sunset dan digantikan oleh **Upstash Redis** lewat Vercel Marketplace (`@upstash/redis`). Kode di `lib/store.ts` mendukung env var `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` sekaligus fallback `KV_REST_API_URL` + `KV_REST_API_TOKEN`.
+
+Untuk compute-nya sendiri, Vercel Hobby plan menyediakan **1.000.000 Function Invocations/bulan**, **4 CPU-jam Active CPU**, **360 GB-jam Provisioned Memory**, dan **100 GB Fast Data Transfer** — beban kita (<20.000 invocations/bulan) sangat aman di bawah 2%.
+
+### Sumber Dokumentasi Resmi
+- Vercel Functions (Node.js runtime & Web Standard API): https://vercel.com/docs/functions/runtimes/node-js
+- Vercel Hobby Plan limits: https://vercel.com/docs/plans/hobby
+- Vercel Storage overview (Blob, Global Config, Runtime Cache, Marketplace): https://vercel.com/docs/storage
+- Vercel Blob usage & pricing (Hobby 2.000 Advanced Operations/bulan): https://vercel.com/docs/vercel-blob/usage-and-pricing
+- Vercel Global Config limits & pricing (Hobby 100 writes/bulan): https://vercel.com/docs/global-config/global-config-limits
+- Upstash Redis pricing (Free tier 500K commands/bulan, 256 MB): https://upstash.com/pricing/redis
+- Garmin Connect IQ `Toybox.Communications` (`makeWebRequest` & `HTTP_RESPONSE_CONTENT_TYPE_JSON`): https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html
+
+---
+
+## Tes Lokal
+
+```bash
+cd endpoint
+npm install
+npm run typecheck
+npm test
+```
+
+Suite `test/usage.test.ts` menguji:
+- `404` saat storage kosong
+- Autentikasi `POST` & `PUT` (`PUSH_SECRET`) dan isolasi token (tidak bisa pakai `READ_TOKEN` untuk tulis atau `PUSH_SECRET` untuk baca)
+- Autentikasi `GET` lewat `?t=`, `Authorization: Bearer`, dan `X-Read-Token`
+- Header `Content-Type: application/json`, `Cache-Control: no-store`, `X-Snapshot-Age`
+- Payload contoh berformat snapshot `pusher/sample-snapshot.mjs` (total response <300 byte)
+- Batas ukuran 2048 byte (tepat 2048 lolos, 2049 ditolak `413` termasuk body streaming tanpa `Content-Length`)
+- Validasi JSON rusak, non-object, key terlarang (`__proto__`), nesting dalam, serta pencegahan spoofing `rx`/`age`
+- Fail-closed saat env secret kosong / storage error (`500`) dan `405` untuk method lain
+- End-to-end HTTP `fetch()` ke server lokal
+
+---
+
+## Langkah Deploy ke Vercel Production
+
+Setelah `npx vercel login` di akun Vercel:
+
+```bash
+cd endpoint
+
+# 1. Buat & link project baru bernama "garmin-ai-usage"
+npx vercel link --yes --project garmin-ai-usage
+
+# 2. Provision Upstash Redis gratis lewat Vercel Marketplace (otomatis inject env vars)
+npx vercel install upstash
+
+# 3. Upload secret acak dari endpoint/.env.local ke Vercel Production
+#    (pakai nilai PUSH_SECRET dan READ_TOKEN yang sudah di-generate di endpoint/.env.local)
+npx vercel env add PUSH_SECRET production
+npx vercel env add READ_TOKEN production
+
+# 4. Deploy production
+npx vercel deploy --prod --yes
+```
+
+Setelah deploy, salin nilai `PUSH_SECRET` dari `endpoint/.env.local` ke `pusher/.env` (bersama `PUSH_URL=https://<domain>/api/usage`), dan masukkan URL + `READ_TOKEN` ke pengaturan app jam Garmin.

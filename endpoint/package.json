@@ -1,0 +1,21 @@
+{
+  "name": "garmin-ai-usage-endpoint",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/usage.test.ts",
+    "dev": "npx vercel dev"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.35.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3"
+  }
+}
