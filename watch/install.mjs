@@ -137,14 +137,27 @@ Fail 4 "Gagal: ukuran di jam $seen byte, seharusnya $size byte. Coba lagi."
 let args;
 try {
   ({ values: args } = parseArgs({
-    options: { build: { type: 'boolean' }, device: { type: 'string' }, prg: { type: 'string' } },
+    options: {
+      build: { type: 'boolean' },
+      device: { type: 'string' },
+      prg: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
   }));
 } catch (e) {
   fail(`${e.message}\nPakai: node watch/install.mjs [--build] [--device "<nama>"] [--prg <path>]`);
 }
 
+if (args.help) {
+  console.log('Pakai: node watch/install.mjs [--build] [--device "<nama>"] [--prg <path>]');
+  console.log('  --build           Build watch/bin/AiUsage.prg dulu (watch/build.mjs) lalu salin ke jam');
+  console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
+  console.log('  --prg <path>      Salin AiUsage.prg dari lokasi lain');
+  process.exit(0);
+}
+
 if (process.platform !== 'win32') {
-  fail(`Skrip ini cuma jalan di Windows. Salin ${APP_FILE} ke GARMIN/APPS di jam secara manual.`);
+  fail(`Skrip ini cuma jalan di Windows. Salin ${APP_FILE} ke GARMIN/Apps di jam secara manual.`);
 }
 if (args.build && args.prg) fail('Pilih salah satu: --build atau --prg.');
 

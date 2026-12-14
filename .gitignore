@@ -16,6 +16,10 @@ node_modules/
 dist/
 *.log
 
+# Python
+__pycache__/
+*.py[cod]
+
 # Vercel
 .vercel/
 

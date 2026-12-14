@@ -4,9 +4,9 @@
 //   node sample-snapshot.mjs            # normal: semua di bawah 70%
 //   node sample-snapshot.mjs --kritis   # Claude sesi 93%, mingguan 78%; Gemini mingguan 72%; kuota AG terpakai
 //   node sample-snapshot.mjs --stale    # data normal tapi dicek T3 45 menit lalu (uji tampilan "basi")
-//   node sample-snapshot.mjs --pct=42,63,12,5   # persen custom: Claude 5h,week, Gemini 5h,week (frame GIF README)
-//   node sample-snapshot.mjs --stale --laptop-off  # + rx 40 menit lalu (server nggak dapat kiriman) -> "Laptop off"
-//   node sample-snapshot.mjs --stale --t3-closed   # + rx baru (pusher jalan, T3 nggak mengecek) -> "T3 closed"
+//   node sample-snapshot.mjs --pct=42,63,12,5   # persen custom: Claude 5h,week, Gemini 5h,week
+//   node sample-snapshot.mjs --laptop-off       # stale + rx 40 menit lalu -> "Laptop off"
+//   node sample-snapshot.mjs --t3-closed        # stale + rx baru -> "T3 closed"
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const now = Math.floor(Date.now() / 1000);
 const args = new Set(process.argv.slice(2));
+if (args.has('--help') || args.has('-h')) {
+  console.log('Pakai: node pusher/sample-snapshot.mjs [--kritis] [--stale] [--laptop-off] [--t3-closed] [--pct=c5,cw,g5,gw]');
+  process.exit(0);
+}
 const stale = args.has('--stale') || args.has('--laptop-off') || args.has('--t3-closed');
 const t = stale ? now - 45 * 60 : now;
 const H = 3600;
@@ -34,7 +38,12 @@ const snap = args.has('--kritis')
 
 const custom = process.argv.find((a) => a.startsWith('--pct='));
 if (custom) {
-  const [c5, cw, g5, gw] = custom.slice(6).split(',').map(Number);
+  const nums = custom.slice(6).split(',').map(Number);
+  if (nums.length !== 4 || nums.some((n) => !Number.isFinite(n))) {
+    console.error('--pct harus berisi 4 angka: c5,cw,g5,gw (contoh: --pct=42,63,12,5)');
+    process.exit(1);
+  }
+  const [c5, cw, g5, gw] = nums;
   snap.c.s[0] = c5;
   snap.c.w[0] = cw;
   snap.g.s[0] = g5;

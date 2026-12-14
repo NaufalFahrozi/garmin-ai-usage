@@ -73,6 +73,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 }
 
 async function main() {
+  if (args.has('--help') || args.has('-h')) {
+    console.log('Pakai: node pusher/push.mjs [--dry-run] [--no-refresh] [--force] [--verbose] [--log [file]]');
+    console.log('  --dry-run     Tulis snapshot ke pusher/out/snapshot.json tanpa PUT ke endpoint');
+    console.log('  --no-refresh  Cuma baca cache ~/.t3/caches tanpa minta T3 refresh via WebSocket');
+    console.log('  --force       Paksa PUT walau angka sama dengan kiriman terakhir');
+    console.log('  --verbose     Tampilkan log detail termasuk ukuran & isi snapshot');
+    console.log('  --log [file]  Tulis log ke file (default: pusher/out/pusher.log, rotasi 1 MB)');
+    return;
+  }
+
   let limits = readCaches();
   const checked = PROVIDERS.map((p) => checkedAtMs(limits[p.instanceId]));
   const incomplete = checked.some((ms) => ms === 0);

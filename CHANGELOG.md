@@ -4,6 +4,10 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+Major UI overhaul (3-page layout, on-watch Settings, redesigned alerts), Windows MTP installer, and refreshed docs/CI.
+
 ### Watch
 - Rebuilt app layout into 3 clear pages after real-watch testing on Forerunner 165:
   - Page 1 (overview): larger typography (`5h` 38 px Bold, `↻` reset countdown, `7d` with compact reset at ≥ 70% such as `7d 78% · 2d`), thicker inner weekly ring, rounded arc caps so 1% stays visible, and a compact footer showing `Laptop off` vs `T3 closed` when data goes stale.
@@ -16,7 +20,12 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Pusher
 - Include Claude's next reset credit expiry timestamp (`x`) in snapshots when available.
-- Added `--laptop-off` and `--t3-closed` flags to `pusher/sample-snapshot.mjs` for simulator testing.
+- Added `--laptop-off` and `--t3-closed` flags (implying `--stale`) plus `--pct` validation to `pusher/sample-snapshot.mjs`.
+- Added `--help` / `-h` support across CLI scripts (`pusher/push.mjs`, `pusher/sample-snapshot.mjs`, `watch/build.mjs`, `watch/install.mjs`) and unit tests for `buildSnapshot` (`pusher/push.test.mjs`).
+
+### Docs & CI
+- Overhauled `README.md` with refreshed v1 simulator captures, a 60 fps true-color `hero.webp` walkthrough, and theme-aware dark/light SVGs for dial anatomy and pipeline architecture.
+- Upgraded CI to Node 24-native `actions/checkout@v7` and `actions/setup-node@v7`, added pusher unit tests and CLI help smoke checks, added `.github/dependabot.yml` and `.gitattributes`, and ignored Python cache files in `.gitignore`.
 
 ## [0.1.0] - 2026-12-15
 
@@ -40,5 +49,6 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
-[Unreleased]: https://github.com/NaufalFahrozi/garmin-ai-usage/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/NaufalFahrozi/garmin-ai-usage/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/NaufalFahrozi/garmin-ai-usage/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/NaufalFahrozi/garmin-ai-usage/releases/tag/v0.1.0

@@ -20,8 +20,8 @@ jobs:
       run:
         working-directory: endpoint
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -31,20 +31,28 @@ jobs:
       - run: npm test
 
   scripts:
-    name: Pusher, build & tool scripts (syntax + sample runs)
+    name: Pusher, build & tool scripts (syntax + tests)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: JS syntax check
         run: for f in pusher/*.mjs watch/*.mjs; do node --check "$f"; done
       - name: Python syntax check
         run: python3 -m py_compile watch/tools/*.py
+      - name: Pusher snapshot unit tests
+        run: node --test pusher/push.test.mjs
+      - name: CLI help smoke checks
+        run: |
+          node pusher/push.mjs --help > /dev/null
+          node pusher/sample-snapshot.mjs --help > /dev/null
+          node watch/build.mjs --help > /dev/null
+          node watch/install.mjs --help > /dev/null
       - name: Sample snapshots (normal, critical, stale)
         run: |
-          for flags in "" "--kritis" "--stale --laptop-off" "--t3-closed"; do
+          for flags in "" "--kritis" "--stale" "--laptop-off" "--t3-closed"; do
             node pusher/sample-snapshot.mjs $flags
             node -e "const s=JSON.parse(require('fs').readFileSync('pusher/out/snapshot.json','utf8')); if(s.v!==1) process.exit(1);"
           done

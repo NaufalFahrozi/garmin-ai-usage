@@ -25,6 +25,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log('Pakai: node watch/build.mjs [--run]');
+  console.log('  --run   Setelah build, luncurkan AiUsage.prg ke Connect IQ simulator');
+  console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
+  process.exit(0);
+}
 loadDotEnv(join(HERE, '.env'));
 
 const device = process.env.CIQ_DEVICE || 'fr165';

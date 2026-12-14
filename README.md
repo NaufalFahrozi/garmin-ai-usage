@@ -119,7 +119,7 @@ Connect IQ glances and background services have no direct internet access (phone
 
 Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 
-1. Write sample data: `node pusher/sample-snapshot.mjs` (`--kritis`, `--stale`, `--stale --laptop-off`, `--stale --t3-closed`, `--pct=c5,cw,g5,gw`).
+1. Write sample data: `node pusher/sample-snapshot.mjs` (`--kritis`, `--stale`, `--laptop-off`, `--t3-closed`, `--pct=c5,cw,g5,gw`).
 2. Start the local server: `node pusher/dev-server.mjs` (`127.0.0.1:8787`).
 3. Open `simulator.exe` (in your SDK `bin` folder) and turn off *Settings &gt; Use Device HTTPS Requirements* for local HTTP.
 4. Build and launch: `node watch/build.mjs --run`. The simulator opens in glance mode; to preview full-screen pages directly, build a temp copy without `getGlanceView()`.
@@ -150,10 +150,6 @@ Design notes and technical research (in Indonesian):
 
 ## License &amp; Trademarks
 
-- [MIT](LICENSE) for code and docs. Releases ship source only; build your own `.prg` with your endpoint URL and read token.
+- [MIT](LICENSE) by **Naufal Fahrozi** for code and docs. Releases ship source only; build your own `.prg` with your endpoint URL and read token.
 - [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md)
 - Claude and Gemini icons belong to Anthropic and Google ([watch/resources/drawables/LOGOS.md](watch/resources/drawables/LOGOS.md)). Personal sideloaded use only; not affiliated with Garmin, Anthropic, Google, or T3 Code.
-
-## Credits
-
-Made by **Naufal Fahrozi**.
