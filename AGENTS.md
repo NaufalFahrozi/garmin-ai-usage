@@ -1,0 +1,78 @@
+# AGENTS.md: garmin-ai-usage
+
+Instruksi proyek sekaligus serah terima antar thread/model (Claude & Gemini). Baca ini dulu sebelum kerja. **Repo ini publik** (github.com/NaufalFahrozi/garmin-ai-usage): apa pun yang di-commit bisa dibaca siapa saja.
+
+## Tujuan
+
+Glance + app Connect IQ untuk **Garmin Forerunner 165 (non-music, device id `fr165`)** yang menampilkan usage/limit AI dari **T3 Code** di laptop: **Claude** (sesi 5 jam + mingguan + reset credit) dan **Antigravity/Gemini** (sesi 5 jam + mingguan, plus kuota Claude/GPT via Antigravity). Pemakaian pribadi (sideload), bukan untuk Connect IQ Store.
+
+## Arsitektur
+
+```
+T3 Code (laptop) -> pusher/push.mjs -> endpoint/ (Vercel + Upstash Redis) -> HP (Garmin Connect) -> fr165
+```
+
+- `pusher/`: Node 22+ tanpa dependency. Baca `~/.t3/caches/{claudeAgent,antigravity}.json`; kalau `checkedAt` > 5 menit, minta token T3 jangka pendek (`orchestration:read`, TTL 5m, nggak pernah di-print, selalu di-revoke) lalu `server.refreshProviders {limitsOnly:true}` + `server.getConfig` lewat WebSocket. Ringkas jadi snapshot ~160 byte. `--dry-run` tulis `pusher/out/snapshot.json`; mode normal `PUT` ke `PUSH_URL` dengan `Authorization: Bearer PUSH_SECRET` (dari `pusher/.env`, di-gitignore).
+- `pusher/dev-server.mjs`: sajikan `pusher/out/snapshot.json` di `http://127.0.0.1:8787/api/usage` untuk simulator. `pusher/sample-snapshot.mjs [--stale]`: tulis snapshot **contoh** (angka karangan) untuk simulator & screenshot.
+- `pusher/scheduler/register-task.ps1`: daftar Task Scheduler tiap 5 menit (`conhost --headless`, tanpa jendela). **Belum didaftarkan.**
+- `endpoint/`: Vercel Function `GET/POST/PUT /api/usage`, simpan 1 snapshot di Upstash Redis. **Dipegang thread "Garmin AI usage: endpoint Vercel (Neon)"**; kontraknya di `endpoint/README.md`. Thread lain jangan mengubahnya.
+- `watch/`: Monkey C, `type="watch-app"` + glance. Background temporal event tiap 5 menit -> `makeWebRequest` GET `Config.SNAPSHOT_URL` (header `Authorization: Bearer READ_TOKEN`) -> `Fetch.persist` tulis `Application.Storage` langsung dari background (API 3.2+) -> `Background.exit(null)` -> `onStorageChanged`/`onBackgroundData` gambar ulang. Gagal ambil data: snapshot lama tetap, cuma kode error (`err`) yang dicatat dan ditampilkan di footer. Glance: `<logo> sesi%/mingguan%` per provider; tampilan penuh: logo + nama, bar, sisa waktu reset, umur data; START = refresh. Basi kalau umur data > 30 menit, per provider dari `k` (tanda `!` merah, angka abu-abu) dan footer dari `t` (`BASI ..`).
+- Config jam: app sideload **nggak punya halaman setelan** di Garmin Connect (New Developer FAQ, lihat `docs/riset-connectiq.md` 5.1), jadi URL + READ_TOKEN dikompilasi: `watch/build.mjs` membaca `watch/.env` (gitignored) dan membuat `watch/source-local/Config.mc` + `watch/local.jungle` (gitignored). Default di repo (`watch/source-default/Config.mc`) = server lokal, tanpa token. Konstanta dipakai, bukan Properties, karena nilai Properties dari instalasi lama tetap tersimpan setelah update (terlihat di simulator). Jangan bagikan `.prg` hasil build dengan `.env` (token ada di dalamnya).
+
+Format snapshot `v:1` (detik Unix UTC; `t` = waktu cek T3 terbaru di antara provider, bukan waktu kirim, supaya data dari T3 yang mati tetap terdeteksi basi; reset 0 = nggak diketahui; persen -1 = nggak ada; pusher menolak kirim kalau semua provider kosong):
+`{"v":1,"t":..,"c":{"k":..,"s":[pct,reset],"w":[pct,reset],"r":credits},"g":{"k":..,"s":[..],"w":[..],"o":[pct3pSesi,pct3pMgg]}}`. Endpoint menambah `rx` dan `age` saat GET.
+
+## Perintah
+
+```bash
+node pusher/push.mjs --dry-run --verbose        # snapshot asli ke pusher/out/ (di-gitignore)
+node pusher/sample-snapshot.mjs                 # snapshot contoh untuk simulator/screenshot
+node pusher/dev-server.mjs                      # server lokal untuk simulator
+# build watch: isi watch/.env (lihat .env.example; CIQ_DEV_KEY = developer key .der di LUAR repo)
+node watch/build.mjs            # -> watch/bin/AiUsage.prg (monkeyc -d fr165 -w -l 2)
+node watch/build.mjs --run      # build + monkeydo ke simulator yang sudah terbuka (simulator.exe di folder bin SDK)
+```
+
+SDK yang dipakai saat ini: Connect IQ SDK 9.2.0 (`%APPDATA%\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.2.0-...`).
+
+Simulator: fr165 menolak `http://` (`-1001 SECURE_CONNECTION_REQUIRED`). Untuk tes dengan dev-server lokal, set `UseHttpsRequirements=0` di `%APPDATA%\Garmin\ConnectIQ\simulator.ini` saat simulator tertutup (sama dengan menu Settings > Use Device HTTPS Requirements), lalu kembalikan. Simulator membuka app ini dalam mode glance dan START nggak masuk ke tampilan penuh; untuk cek tampilan penuh, build salinan tanpa `getGlanceView` di folder sementara.
+
+## Fakta teknis yang sudah diverifikasi
+
+Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, docs bundel SDK yang sama dengan developer.garmin.com/connect-iq/api-docs) + tes di simulator.
+
+- `fr165` = Forerunner 165, API level 5.2.0, layar bulat 390x390 AMOLED, 16 bit/piksel, tanpa palet tetap, mendukung alpha blending. Tipe app yang ada: watchApp (768 KB), glance (64 KB), background (64 KB), datafield, watchFace. **Nggak ada tipe `widget`**, jadi pakai watch-app + glance. (`compiler.json`)
+- Area konten glance 261x124 px mulai x=110, area ikon sistem 50x50 (`simulator.json`). `dc.getWidth()` glance mencakup area di luar lingkaran layar, jadi teks rata kanan kepotong; glance memakai teks rata kiri yang rapat.
+- `AppBase.getGlanceView` didukung di Forerunner 165, sejak API 3.1.0. https://developer.garmin.com/connect-iq/api-docs/Toybox/Application/AppBase.html
+- Temporal event minimal 5 menit dari event terakhir. https://developer.garmin.com/connect-iq/api-docs/Toybox/Background.html
+- `Background.exit` meneruskan data ke app yang jalan, atau menyimpannya sampai app jalan lagi. (halaman yang sama)
+- `makeWebRequest` kode `-1001` = `SECURE_CONNECTION_REQUIRED` (wajib https). https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html
+- Bitmap boleh diberi `scope="glance"` (`bin/resources.xsd` SDK).
+- Tes di simulator: build dengan config lokal (URL lain + token dummy) -> request sampai ke dev-server dengan header Authorization.
+- Memori di simulator: glance ~9,3/59,9 KB, app penuh ~11,8/763,6 KB.
+- T3: lihat `docs/riset-t3-usage.md` (nggak ada endpoint HTTP/MCP resmi untuk usage; data dari cache atau RPC WebSocket).
+- Riset docs Connect IQ yang lebih lengkap (thread Gemini): `docs/riset-connectiq.md` kalau sudah ada.
+
+## Batasan (wajib)
+
+- **Repo publik, jadi jangan commit secret atau data pribadi**: token T3, `PUSH_SECRET`, `READ_TOKEN`, URL ber-token, developer key Garmin (`*.der`), snapshot asli (`pusher/out/`), angka usage asli, path/username laptop. Dokumentasi & screenshot pakai `pusher/sample-snapshot.mjs`. Sebelum commit: `git status` + grep secret.
+- **Jangan deploy, publish ke Connect IQ Store, atau mendaftarkan Task Scheduler tanpa izin Nopal.** Yang sudah diizinkan: repo GitHub publik ini dengan commit & push rutin, dan deploy `endpoint/` ke Vercel oleh thread endpoint.
+- Logo Claude/Gemini di `watch/resources/drawables/` cuma dari aset resmi, sumbernya dicatat di `watch/resources/drawables/LOGOS.md`. Merek milik pemiliknya; cek ulang izinnya kalau suatu saat mau publish.
+- Konfigurasi T3 Code read-only dari proyek ini. Token T3 cuma boleh scope `orchestration:read`, TTL pendek, revoke setelah dipakai, jangan pernah di-log.
+- Author commit "Naufal Fahrozi" dengan email noreply GitHub (sudah diset di config repo ini), tanpa atribusi/co-author AI.
+- Klaim teknis (device id, API level, memori, interval, perilaku `makeWebRequest`) harus dicek ke SDK/docs resmi, jangan dari ingatan; cantumkan sumber.
+
+## Progres terakhir
+
+**14 Des 2026, Claude (thread "riset data usage T3"):**
+- Riset T3 selesai: `docs/riset-t3-usage.md` (angka di dalamnya angka contoh).
+- `pusher/` jalan: dry-run ~160 byte; jalur refresh via token T3 dites (~2,7 dtk, sesi ter-revoke); mode kirim dites ke penerima lokal tiruan (PUT, Bearer, JSON valid). Belum dites ke endpoint asli (endpoint belum deploy). Task Scheduler: script ada, belum didaftarkan.
+- `watch/` build bersih (`-l 2`, 0 warning). Dites di simulator fr165: glance & tampilan penuh, segar & basi, dengan logo Claude/Gemini (screenshot data contoh di `docs/screenshots/`). Query param token `t` sesuai `endpoint/README.md`. Belum dites di jam asli.
+- Angka Antigravity terbukti bergerak setelah ada pemakaian Gemini.
+- Review Gemini (Antigravity) atas `watch/` + `pusher/` selesai; semua temuan valid sudah diperbaiki: tulis Storage dari background (antrean `onBackgroundData` cuma simpan payload terakhir), basi per provider + `t` = waktu cek T3, tolak kirim snapshot kosong, error tampil di footer, typecheck glance/background nggak dimatikan sembarangan, `registerForTemporalEvent` dibungkus try/catch, timeout konek WebSocket + promise nggak bisa menggantung, validasi output `t3`, redaksi literal secret, guard entry-point `push.mjs`.
+- Config jam dipindah dari Properties ke konstanta build-time (`watch/build.mjs` + `.env`), karena app sideload nggak punya setelan di Garmin Connect.
+
+**Keputusan Nopal:** sumber data = T3 Code; endpoint = Vercel (thread terpisah, deploy disetujui); repo GitHub publik dengan push rutin; logo provider di glance/app.
+**Usulan Claude (belum diputuskan):** ambang basi 30 menit; Task Scheduler cuma jalan saat Nopal login.
+
+**Langkah berikutnya:** setelah endpoint deploy: isi `pusher/.env`, tes `node pusher/push.mjs`, daftarkan Task Scheduler (izin Nopal), isi `watch/.env` lalu `node watch/build.mjs`, sideload `.prg` ke jam (salin ke `GARMIN/APPS` via USB), lalu cek glance + background di jam asli.

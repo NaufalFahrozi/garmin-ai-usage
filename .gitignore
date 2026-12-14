@@ -1,0 +1,46 @@
+# Secret & env (jangan pernah commit nilai asli)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.der
+*developer_key*
+
+# Node
+node_modules/
+dist/
+*.log
+
+# Vercel
+.vercel/
+
+# Pusher: snapshot & log lokal
+pusher/out/
+
+# Connect IQ: config lokal berisi URL + READ_TOKEN (dibuat watch/build.mjs)
+watch/source-local/
+watch/local.jungle
+
+# Connect IQ build output
+watch/bin/
+*.prg
+*.prg.debug.xml
+*.iq
+*.mir
+gen/
+external-mir/
+internal-mir/
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.tmp

@@ -1,0 +1,36 @@
+# garmin-ai-usage
+
+A Connect IQ glance for the **Garmin Forerunner 165** that shows how much of my AI subscription limits are left: Claude (5-hour session + weekly) and Gemini via Antigravity (5-hour + weekly). The numbers come from [T3 Code](https://github.com/pingdotgg/t3code) running on my laptop.
+
+| Glance | Glance, stale data | App | App, stale data |
+|---|---|---|---|
+| ![glance](docs/screenshots/glance.png) | ![glance stale](docs/screenshots/glance-basi.png) | ![app](docs/screenshots/detail.png) | ![app stale](docs/screenshots/detail-basi.png) |
+
+*Simulator screenshots with sample numbers.* Format: `session % / weekly %`. A red `!` and grey numbers mean the data is older than 30 minutes.
+
+## How it works
+
+```
+T3 Code (laptop) ──> pusher/ ──HTTPS PUT──> endpoint/ (Vercel + Upstash Redis) <──HTTPS GET── watch via phone
+```
+
+1. **`pusher/`** (Node 22+, no dependencies) reads T3 Code's cached limits (`~/.t3/caches/*.json`). If they are older than 5 minutes it asks the local T3 server to refresh them, using a 5-minute read-only token that it revokes right away and never logs. It shrinks everything into a ~160-byte snapshot and `PUT`s it to the endpoint every 5 minutes (Windows Task Scheduler).
+2. **`endpoint/`** (Vercel Function) keeps only the latest snapshot. Writing needs `PUSH_SECRET`; reading needs a separate `READ_TOKEN`. API contract: [endpoint/README.md](endpoint/README.md).
+3. **`watch/`** (Monkey C) runs a background job every 5 minutes (the Connect IQ minimum) that fetches the snapshot through the phone, stores it, and draws the glance.
+
+Why the detour: the watch can only reach the internet through the phone and only over HTTPS, and glance/background code gets 64 KB of memory, so the payload has to be tiny. T3 has no official HTTP/MCP usage endpoint yet. Details: [docs/riset-t3-usage.md](docs/riset-t3-usage.md) (Indonesian).
+
+## Setup (no secrets in this repo)
+
+1. **Endpoint:** deploy `endpoint/` to Vercel and set `PUSH_SECRET`, `READ_TOKEN` and the Upstash Redis variables in the Vercel project (see its README).
+2. **Pusher:** copy `pusher/.env.example` to `pusher/.env` (gitignored), fill in `PUSH_URL` and `PUSH_SECRET`, test with `node pusher/push.mjs --dry-run --verbose`, then `node pusher/push.mjs`. To run it every 5 minutes: `powershell -File pusher/scheduler/register-task.ps1`.
+3. **Watch:** sideloaded apps get no settings page in Garmin Connect, so the endpoint URL and read token are compiled in from a gitignored file. Copy `watch/.env.example` to `watch/.env`, fill in `SNAPSHOT_URL`, `READ_TOKEN` and `CIQ_DEV_KEY` (your Connect IQ developer key, kept outside the repo), then run `node watch/build.mjs`. It generates `watch/source-local/Config.mc` (gitignored) and builds `watch/bin/AiUsage.prg`. Copy the `.prg` to `GARMIN/APPS` on the watch over USB. Don't share that `.prg`: the token is inside it.
+4. **Try it in the simulator** without any endpoint: `node pusher/sample-snapshot.mjs`, `node pusher/dev-server.mjs`, then `node watch/build.mjs --run` with an empty `SNAPSHOT_URL` (the default config points at the local dev server). The simulator enforces HTTPS for fr165, so turn off *Settings > Use Device HTTPS Requirements* while testing locally.
+
+## Notes
+
+- Personal, sideloaded app; not on the Connect IQ Store.
+- The Claude and Gemini logos are trademarks of Anthropic and Google, taken from their official icons; sources in [watch/resources/drawables/LOGOS.md](watch/resources/drawables/LOGOS.md). Re-check their brand terms before publishing anything that uses them.
+- Not affiliated with Garmin, Anthropic, Google or T3 Code.
+
+Made by Naufal Fahrozi.
