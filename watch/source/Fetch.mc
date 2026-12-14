@@ -107,14 +107,22 @@ module Fetch {
         var now = Time.now().value();
         var mark = (reset > 0) ? reset : -1;
         var prev = state.get(key);
+        // Judul dua baris memuat waktu reset: di layar notifikasi fr165 (simulator) cuma judul yang langsung
+        // terlihat, subTitle nggak. "\n" dirender sebagai baris baru di simulator; belum dicek di jam asli.
         if (p >= 90 && reset > now - 60 && prev != mark) {
-            Notifications.showNotification(name + " 5h at " + p.format("%d") + "%",
-                reset > now ? "Resets in " + shortDuration(reset - now) : "", {:dismissPrevious => true});
+            Notifications.showNotification(
+                reset > now ? name + " 5h " + p.format("%d") + "%\nresets in " + shortDuration(reset - now) : name + " 5h " + p.format("%d") + "%",
+                "5-hour limit", {:dismissPrevious => true});
             state.put(key, mark);
             return true;
         }
         if (prev instanceof Number && ((prev > 0 && prev <= now) || p < 50)) {
-            Notifications.showNotification(name + " 5h reset", "Session limit is back", {:dismissPrevious => true});
+            // Jangan bilang "lega" kalau limit mingguan masih hampir habis.
+            var w = prov.get("w");
+            var pw = (w instanceof Array && w.size() > 0 && w[0] instanceof Number) ? w[0] as Number : -1;
+            Notifications.showNotification(
+                pw >= 90 ? name + " 5h reset\nweek still " + pw.format("%d") + "%" : name + " 5h reset\nlimit is back",
+                pw >= 90 ? "Weekly limit still high" : "Session limit is back", {:dismissPrevious => true});
             state.remove(key);
             return true;
         }

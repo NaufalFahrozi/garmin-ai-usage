@@ -125,7 +125,31 @@ Tambahan dari masukan pengguna (bukan dari reviewer):
   - Getar langsung (`Attention`) nggak dipakai karena modul itu nggak tersedia di background.
   - Dites di simulator: `screenshots/notifikasi.png`.
 
-## Desain final (ronde 3)
+### Review ronde 4: konfirmasi lewat skenario pengguna (Gemini 4 Neon high + Claude Sonnet 5.5 high)
+
+| Skenario | Neon | Sonnet |
+|---|---|---|
+| Lirik glance 1 detik saat genting | lulus | lulus |
+| Buka app pagi: aman? kapan reset? | lulus | lulus |
+| Pengguna baru paham cincin 5h/7d | lulus | lulus (tipis) |
+| Saat genting, yang penting paling menonjol | lulus | lulus |
+| Data lama / error nggak salah baca jadi waktu reset | lulus | lulus |
+| Halaman 2 jelas | kurang: kredit reset menempel ke kuota AG, logo Claude dobel | kurang: "1 reset" ambigu |
+| Notifikasi cukup tanpa buka app | kurang: subTitle nggak tampil, waktu reset hilang | kurang: sama, dan notifikasi reset bisa menyesatkan kalau mingguan masih tinggi |
+| Keterbacaan label 16 px | kurang: naikkan ke 18-19 px, lebih terang | belum terbukti, cek di jam |
+
+Sonnet menyatakan desainnya **layak final** setelah notifikasi dibereskan. Neon menyatakan layak final setelah tiga perbaikan.
+
+Yang dipakai (semuanya disepakati dua reviewer, kecuali yang ditandai):
+- Judul notifikasi dua baris dengan waktu reset: `Claude 5h 93%` / `resets in 1h19m`. Di simulator `\n` dirender sebagai baris baru; di jam asli belum dicek.
+- Notifikasi reset nggak bilang lega kalau mingguan >= 90%: `Claude 5h reset` / `week still 96%`. (Sonnet)
+- Halaman 2:
+  - Kredit jadi `1 reset credit`, diberi garis pemisah dan jarak.
+  - Badge Claude di logo Gemini dilepas, karena label `Claude · GPT` sudah menjelaskan. (Neon)
+- Label `5h`/`7d` naik dari 16 ke 18 px, dengan warna 0xAAAAAA (sebelumnya 0x888888).
+- Ikon reset ikut warna waktu 5 jam di sebelahnya. Hint START juga muncul saat error. (Neon, catatan kecil)
+
+## Desain final (setelah ronde 4)
 
 | | Normal | Genting | Data lama | Error / kosong |
 |---|---|---|---|---|
@@ -141,9 +165,9 @@ Ringkasnya:
   - ikon jam + umur, kalau datanya lama.
   Saat kosong: bar kosong + kata error singkat.
 - **App halaman 1:** dua gauge konsentris (cincin tidak diubah). Di bawah tiap gauge ada `5h 42% | 7d 63%` lalu `↻ 2h14m | 3d`. Footer hanya muncul untuk spinner, error, atau data lama.
-- **App halaman 2:** `Claude · GPT`, cincin kuota model pihak ketiga di Antigravity (logo Gemini + badge Claude), angka dengan format yang sama, lalu logo Claude + `1 reset`. Kuota ini nggak punya waktu reset dari T3.
-- **Font:** vector font sistem Roboto Condensed (Bold 26 / Regular 22 / Regular 16 untuk label). Perangkat tanpa vector font memakai FONT_XTINY.
-- **Teks:** bahasa Inggris, pendek: `5h`, `7d`, `45m ago`, `No update`, `No data`, `Offline`, `Timeout`, `No HTTPS`, `Bad data`, `Auth failed`, `Server error`, `Claude · GPT`, `1 reset`.
+- **App halaman 2:** `Claude · GPT`, cincin kuota model pihak ketiga di Antigravity (logo Gemini), angka dengan format yang sama, garis pemisah, lalu logo Claude + `1 reset credit`. Kuota ini nggak punya waktu reset dari T3.
+- **Font:** vector font sistem Roboto Condensed (Bold 26 / Regular 22 / Regular 18 untuk label). Perangkat tanpa vector font memakai FONT_XTINY.
+- **Teks:** bahasa Inggris, pendek: `5h`, `7d`, `45m ago`, `No update`, `No data`, `Offline`, `Timeout`, `No HTTPS`, `Bad data`, `Auth failed`, `Server error`, `Claude · GPT`, `1 reset credit`.
 
 Catatan:
 - Semua diuji di simulator, belum di jam asli. Kecerahan AMOLED asli dan keterbacaan di bawah matahari perlu dicek langsung.

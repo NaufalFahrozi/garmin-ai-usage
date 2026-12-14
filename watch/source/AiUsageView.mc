@@ -30,7 +30,7 @@ class AiUsageView extends WatchUi.View {
     // Perangkat tanpa vector font jatuh ke FONT_XTINY.
     private var _bigFont as Graphics.FontType = Graphics.FONT_XTINY;  // angka 5 jam, 26 px
     private var _numFont as Graphics.FontType = Graphics.FONT_XTINY;  // angka mingguan, waktu, teks, 22 px
-    private var _lblFont as Graphics.FontType = Graphics.FONT_XTINY;  // label mini "5h"/"7d", 16 px
+    private var _lblFont as Graphics.FontType = Graphics.FONT_XTINY;  // label mini "5h"/"7d", 18 px
 
     // Posisi vertikal halaman 1 (hasil review ronde 3): pusat gauge, baris angka, baris reset, footer.
     const GY = 166;
@@ -46,7 +46,7 @@ class AiUsageView extends WatchUi.View {
         if (Graphics has :getVectorFont) {
             var big = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoCondensedRegular"], :size => 26});
             var num = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 22});
-            var lbl = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 16});
+            var lbl = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 18});
             if (big != null && num != null && lbl != null) {
                 _bigFont = big;
                 _numFont = num;
@@ -171,18 +171,19 @@ class AiUsageView extends WatchUi.View {
         dc.drawText(195, 62, _numFont, "Claude · GPT", center);
         var gy = 160;
         gauge(dc, 195, gy, a, b, gStale, _logoGemini);
-        // Badge: model Claude/GPT yang dipakai lewat Antigravity (Gemini).
-        dc.drawBitmap(195 + 17 - _logoClaudeSm.getWidth() / 2, gy + 17 - _logoClaudeSm.getHeight() / 2, _logoClaudeSm);
         numberRow(dc, 195, gy + 104, a, b, gStale);
 
         var claude = Store.provider(snap, "c");
         var credits = (claude != null) ? claude.get("r") : null;
         if (credits instanceof Number) {
-            var t = credits.format("%d") + (credits == 1 ? " reset" : " resets");
+            var t = credits.format("%d") + (credits == 1 ? " reset credit" : " reset credits");
             var tw = dc.getTextWidthInPixels(t, _numFont);
             var lw = _logoClaudeSm.getWidth();
             var left = 195 - (lw + 6 + tw) / 2;
-            var y = gy + 146;
+            // Info terpisah dari kuota Antigravity di atasnya: garis tipis + jarak.
+            dc.setColor(Store.COLOR_DIVIDER, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(165, gy + 128, 225, gy + 128);
+            var y = gy + 152;
             dc.drawBitmap(left, y - _logoClaudeSm.getHeight() / 2, _logoClaudeSm);
             dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
             dc.drawText(left + lw + 6, y, _numFont, t, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -201,6 +202,11 @@ class AiUsageView extends WatchUi.View {
         if (err != null) {
             iconText(dc, 195, ROW_NUM + 14, err, Store.errorText(err), Graphics.COLOR_WHITE);
         }
+        startHint(dc);
+    }
+
+    //! Busur di tepi layar dekat tombol START: petunjuk "tekan START untuk ambil data / coba lagi".
+    private function startHint(dc as Graphics.Dc) as Void {
         dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(4);
         dc.drawArc(195, 195, 188, Graphics.ARC_CLOCKWISE, 40, 20);
@@ -250,12 +256,12 @@ class AiUsageView extends WatchUi.View {
         var cx = x - total / 2;
         var base = y + 9;  // baseline bersama
 
-        cx = drawBase(dc, cx, base, _lblFont, "5h", Store.COLOR_LABEL) + gapL;
+        cx = drawBase(dc, cx, base, _lblFont, "5h", Store.COLOR_TEXT2) + gapL;
         cx = drawBase(dc, cx, base, _bigFont, a, sessionColor(ps, stale)) + gapD;
         dc.setColor(Store.COLOR_DIVIDER, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(cx, base - 15, cx, base);
         cx += 1 + gapD;
-        cx = drawBase(dc, cx, base, _lblFont, "7d", Store.COLOR_LABEL) + gapL;
+        cx = drawBase(dc, cx, base, _lblFont, "7d", Store.COLOR_TEXT2) + gapL;
         drawBase(dc, cx, base, _numFont, b, weekColor(pw, stale));
     }
 
@@ -273,9 +279,8 @@ class AiUsageView extends WatchUi.View {
         var w2 = dc.getTextWidthInPixels(sep, _numFont);
         var w3 = dc.getTextWidthInPixels(tw, _numFont);
         var left = x - (16 + 5 + w1 + w2 + w3) / 2;
-        // Ikon ikut warna window yang paling genting.
-        var icon = (Store.pct(s) >= Store.pct(w)) ? (ts.length() > 0 ? cs : cw) : (tw.length() > 0 ? cw : cs);
-        resetIcon(dc, left + 7, y, icon);
+        // Ikon ikut warna waktu di sebelahnya (5 jam), supaya warnanya nggak menempel ke angka yang salah.
+        resetIcon(dc, left + 7, y, ts.length() > 0 ? cs : cw);
         var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
         var cx = left + 21;
         dc.setColor(cs, Graphics.COLOR_TRANSPARENT);
@@ -327,6 +332,7 @@ class AiUsageView extends WatchUi.View {
             var text = (err == 404) ? "No update" : Store.errorText(err);
             var ageAll = Store.ageSec(snap);
             iconText(dc, 195, ROW_FOOT, err, ageAll >= 60 ? text + " · " + Store.agoText(ageAll) : text, Graphics.COLOR_WHITE);
+            startHint(dc);
         } else if (age >= 0) {
             var t = Store.agoText(age);
             var tw = dc.getTextWidthInPixels(t, _numFont);
@@ -339,7 +345,8 @@ class AiUsageView extends WatchUi.View {
 
     //! Umur provider lama yang tampil di halaman ini (yang paling tua), -1 kalau semuanya segar.
     private function staleAge(snap as Dictionary) as Number {
-        var keys = (_page == 0) ? ["c", "g"] : ["g"];
+        // Halaman 2 juga memakai data Claude (kredit reset), jadi dua-duanya dicek.
+        var keys = ["c", "g"];
         var age = -1;
         for (var i = 0; i < keys.size(); i++) {
             var p = Store.provider(snap, keys[i] as String);

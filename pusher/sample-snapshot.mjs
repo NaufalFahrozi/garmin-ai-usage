@@ -4,6 +4,7 @@
 //   node sample-snapshot.mjs            # normal: semua di bawah 70%
 //   node sample-snapshot.mjs --kritis   # Claude sesi 93%, mingguan 78%; Gemini mingguan 72%; kuota AG terpakai
 //   node sample-snapshot.mjs --stale    # data normal tapi dicek T3 45 menit lalu (uji tampilan "basi")
+//   node sample-snapshot.mjs --pct=42,63,12,5   # persen custom: Claude 5h,week, Gemini 5h,week (frame GIF README)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,15 @@ const snap = args.has('--kritis')
       c: { k: t - 20, s: [42, now + 2 * H + 15 * 60], w: [63, now + 3 * D + 5 * H], r: 1 },
       g: { k: t - 40, s: [12, now + 4 * H + 30 * 60], w: [5, now + 6 * D], o: [0, 0] },
     };
+
+const custom = process.argv.find((a) => a.startsWith('--pct='));
+if (custom) {
+  const [c5, cw, g5, gw] = custom.slice(6).split(',').map(Number);
+  snap.c.s[0] = c5;
+  snap.c.w[0] = cw;
+  snap.g.s[0] = g5;
+  snap.g.w[0] = gw;
+}
 
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(snap));
