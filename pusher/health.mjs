@@ -21,7 +21,7 @@ const SECRETS = new Set(
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((err) => {
-    console.error(`health error: ${redact(err?.message ?? String(err))}`);
+    console.error(`health error: ${describeError(err)}`);
     process.exitCode = 1;
   });
 }
@@ -42,7 +42,9 @@ async function main() {
 
   const lines = readEventLines(eventsFile);
   const eventsSummary = summarizeEvents(lines, sinceSec, nowSec);
-  const state = readJsonSafe(stateFile);
+  const rawState = readJsonSafe(stateFile);
+  // state.json bisa rusak/diedit (`123`, `[]`): cuma object biasa yang dianggap state.
+  const state = rawState && typeof rawState === 'object' && !Array.isArray(rawState) ? rawState : null;
 
   let remote;
   if (opts.localOnly) {
@@ -66,7 +68,7 @@ async function main() {
         ? {
             sentAt: Number.isFinite(state.sentAt) ? Math.floor(state.sentAt / 1000) : null,
             refreshAt: Number.isFinite(state.refreshAt) ? Math.floor(state.refreshAt / 1000) : null,
-            stats: state.stats ?? null,
+            stats: state.stats && typeof state.stats === 'object' && !Array.isArray(state.stats) ? state.stats : null,
           }
         : null,
     },
@@ -149,6 +151,7 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
   let refreshAttempts = 0;
   let refreshOk = 0;
   let refreshErr = 0;
+  let t3Closed = 0;
   let refreshMsSum = 0;
   let refreshMsCount = 0;
   let refreshMsMax = null;
@@ -197,6 +200,7 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
       counts[ev.action] += 1;
     }
 
+    if (ev.refreshSkip === 't3-closed') t3Closed += 1;
     if (ev.refreshed === true || typeof ev.refreshOk === 'boolean') {
       refreshAttempts += 1;
       if (ev.refreshOk === true) refreshOk += 1;
@@ -232,6 +236,7 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
       attempts: refreshAttempts,
       ok: refreshOk,
       err: refreshErr,
+      t3Closed,
       successRate: refreshAttempts > 0 ? refreshOk / refreshAttempts : null,
       avgMs: refreshMsCount > 0 ? Math.round(refreshMsSum / refreshMsCount) : null,
       maxMs: refreshMsMax,
@@ -344,7 +349,7 @@ async function fetchDiag(diagUrl, pushSecret, { limit = 50, timeoutMs = 10000 } 
       status: null,
       offline: true,
       url: displayUrl,
-      error: redact(err?.message ?? String(err)),
+      error: describeError(err),
     };
   }
 }
@@ -419,7 +424,7 @@ export function readWatchUsbLogs(logsRoot) {
   try {
     entries = readdirSync(logsRoot, { withFileTypes: true });
   } catch (err) {
-    return { present: false, path: safePath, error: redact(err?.message ?? String(err)) };
+    return { present: false, path: safePath, error: describeError(err) };
   }
 
   const subdirs = entries
@@ -465,7 +470,7 @@ export function readWatchUsbLogs(logsRoot) {
         crashCount: 0,
         crashCountAll: 0,
         latestCrash: null,
-        error: redact(err?.message ?? String(err)),
+        error: describeError(err),
       };
     }
   }
@@ -495,7 +500,7 @@ export function readWatchUsbLogs(logsRoot) {
         files: appLogFiles.map((f) => basename(f)),
         lines: 0,
         bytes: 0,
-        error: redact(err?.message ?? String(err)),
+        error: describeError(err),
       };
     }
   }
@@ -505,7 +510,7 @@ export function readWatchUsbLogs(logsRoot) {
     try {
       errLog = { found: true, file: basename(errLogFile), bytes: statSync(errLogFile).size };
     } catch (err) {
-      errLog = { found: true, file: basename(errLogFile), bytes: 0, error: redact(err?.message ?? String(err)) };
+      errLog = { found: true, file: basename(errLogFile), bytes: 0, error: describeError(err) };
     }
   }
 
@@ -579,6 +584,9 @@ export function formatHealthReport(report) {
       } else {
         lines.push('  T3 Refresh  : 0 attempts');
       }
+      if (w.refresh.t3Closed > 0) {
+        lines.push(`  T3 closed   : ${w.refresh.t3Closed} run(s) idle (T3 not running, refresh skipped; not an error)`);
+      }
 
       if (w.put.attempts > 0) {
         lines.push(`  PUT Latency : avg ${w.put.avgMs}ms, max ${w.put.maxMs}ms (${w.put.attempts} puts)`);
@@ -594,7 +602,7 @@ export function formatHealthReport(report) {
 
     if (stats) {
       lines.push(
-        `  State Stats : ${stats.runs} runs, ${stats.sent} sent, ${stats.heartbeat} hb, ${stats.skipped} skip, refresh ${stats.refreshOk} ok/${stats.refreshErr} err, ${stats.putErr} putErr`,
+        `  State Stats : ${stats.runs} runs, ${stats.sent} sent, ${stats.heartbeat} hb, ${stats.skipped} skip, refresh ${stats.refreshOk} ok/${stats.refreshErr} err${stats.t3Closed ? `, ${stats.t3Closed} t3-closed` : ''}, ${stats.putErr} putErr`,
       );
       if (!w?.lastError && stats.lastErr) {
         const errTs = normalizeSec(stats.lastErrAt);
@@ -784,6 +792,18 @@ function maskHome(p) {
   return home ? p.split(home).join('~') : p;
 }
 
+// Pesan error + penyebabnya (`fetch failed` dari undici menyembunyikan ENOTFOUND/ECONNRESET/... di `err.cause`).
+// Hasil selalu lewat redact().
+export function describeError(err) {
+  const base = String(err?.message ?? err);
+  const c = err?.cause;
+  let cause;
+  if (c && typeof c === 'object') cause = c.code || c.message || c.errors?.[0]?.code || c.errors?.[0]?.message;
+  else if (typeof c === 'string') cause = c;
+  const text = cause && !base.includes(String(cause)) ? `${base} (${cause})` : base;
+  return redact(text);
+}
+
 export function redact(s, extraSecrets) {
   let out = String(s);
   for (const secret of SECRETS) out = out.split(secret).join('[REDACTED]');
@@ -798,6 +818,7 @@ export function redact(s, extraSecrets) {
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/Basic\s+[A-Za-z0-9._~+/=-]+/gi, 'Basic [REDACTED]')
     .replace(/([?&](?:t|token|key)=)[^&\s#"]+/gi, '$1[REDACTED]')
+    .replace(/(x-read-token["']?\s*[:=]\s*["']?)[^"'\s,&}]+/gi, '$1[REDACTED]')
     .replace(/("?(?:token|secret|authorization|api[_-]?key|password)"?\s*[:=]\s*"?)[^"\s,&}]+/gi, '$1[REDACTED]');
 }
 

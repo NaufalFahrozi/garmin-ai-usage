@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSnapshot, formatEvent, redact, updateStats, appendJsonl } from './push.mjs';
+import {
+  buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
+  elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError,
+} from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -102,6 +106,7 @@ test('formatEvent produces exact structured schema, redacts secrets, and truncat
     'cacheAgeSec',
     'refreshed',
     'refreshOk',
+    'refreshSkip',
     'refreshMs',
     'putMs',
     'httpStatus',
@@ -141,6 +146,7 @@ test('updateStats accumulates run, action, refresh, put error, and last error co
     skipped: 0,
     refreshOk: 1,
     refreshErr: 0,
+    t3Closed: 0,
     putErr: 0,
     lastErr: null,
     lastErrAt: null,
@@ -157,6 +163,7 @@ test('updateStats accumulates run, action, refresh, put error, and last error co
     skipped: 1,
     refreshOk: 1,
     refreshErr: 1,
+    t3Closed: 0,
     putErr: 1,
     lastErr: 'endpoint balas HTTP 503',
     lastErrAt: 280,
@@ -192,6 +199,267 @@ test('push.mjs --help exits 0 without touching events or state files', () => {
     assert.match(out, /--dry-run/);
     assert.equal(existsSync(eventsFile), false);
     assert.equal(existsSync(stateFile), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- v0.3.1 hardening ----------
+
+test('redact scrubs ?t= / &t= query tokens and X-Read-Token headers', () => {
+  const a = redact('GET https://x.vercel.app/api/usage?t=abcSECRET123 failed');
+  assert.ok(!a.includes('abcSECRET123'), a);
+  const b = redact('GET https://x.vercel.app/api/usage?v=1&t=zzTOKEN987&x=1');
+  assert.ok(!b.includes('zzTOKEN987'), b);
+  assert.ok(b.includes('&x=1'));
+  const c = redact('headers: X-Read-Token: hdrTOKEN555 next');
+  assert.ok(!c.includes('hdrTOKEN555'), c);
+  const d = redact('{"x-read-token":"jsonTOKEN444","other":1}');
+  assert.ok(!d.includes('jsonTOKEN444'), d);
+  assert.ok(d.includes('"other":1'));
+  const e = redact('x-read-token=eqTOKEN333&a=1');
+  assert.ok(!e.includes('eqTOKEN333'), e);
+});
+
+test('describeError keeps the cause of "fetch failed" and still redacts', () => {
+  const err = new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND host'), { code: 'ENOTFOUND' }) });
+  assert.equal(describeError(err), 'fetch failed (ENOTFOUND)');
+  const agg = new TypeError('fetch failed', { cause: { errors: [{ code: 'ECONNREFUSED' }] } });
+  assert.equal(describeError(agg), 'fetch failed (ECONNREFUSED)');
+  const leaky = new Error('boom', { cause: new Error('bad url https://x/api/usage?t=SECRETVALUE99') });
+  assert.ok(!describeError(leaky).includes('SECRETVALUE99'));
+  assert.equal(describeError(new Error('plain')), 'plain');
+  assert.equal(describeError('str'), 'str');
+});
+
+test('readState / normalizeState survive non-object JSON and wrongly typed fields', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-state-'));
+  const file = join(dir, 'state.json');
+  try {
+    for (const raw of ['123', '[]', '"x"', 'null', 'true', '{broken', '']) {
+      writeFileSync(file, raw);
+      const st = readState(file);
+      assert.equal(typeof st, 'object', raw);
+      assert.equal(Array.isArray(st), false, raw);
+      assert.equal(st.refreshAt, undefined, raw);
+      assert.equal(st.sentAt, undefined, raw);
+    }
+    assert.deepEqual(readState(join(dir, 'missing.json')).stuck, {});
+    const n = normalizeState({
+      refreshAt: 'x', sentAt: Number.NaN, sentKey: 5, refreshFail: -3, stats: [1],
+      refreshAtBy: { claudeAgent: 1000, antigravity: 'x', bogus: 5 }, stuck: { claudeAgent: -1, antigravity: 2 },
+    });
+    assert.equal(n.refreshAt, undefined);
+    assert.equal(n.sentAt, undefined);
+    assert.equal(n.sentKey, undefined);
+    assert.equal(n.refreshFail, 0);
+    assert.equal(n.stats, undefined);
+    assert.deepEqual(n.refreshAtBy, { claudeAgent: 1000 });
+    assert.deepEqual(n.stuck, { antigravity: 2 });
+    writeFileSync(file, JSON.stringify({ refreshAt: 1700000000000, sentKey: 'k', stats: { runs: 3 } }));
+    const ok = readState(file);
+    assert.equal(ok.refreshAt, 1700000000000);
+    assert.equal(ok.sentKey, 'k');
+    assert.deepEqual(ok.stats, { runs: 3 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('elapsedMs treats a backwards system clock (negative delta) as expired', () => {
+  assert.equal(elapsedMs(10_000, 4_000), 6_000);
+  assert.equal(elapsedMs(10_000, 20_000), Infinity);
+  assert.equal(elapsedMs(10_000, 0), Infinity);
+  assert.equal(elapsedMs(10_000, undefined), Infinity);
+  assert.equal(elapsedMs(10_000, Number.NaN), Infinity);
+});
+
+test('pickRefreshTargets: clock moved backwards does not freeze cooldown, fresh caches are skipped', () => {
+  const now = Date.parse('2026-12-15T10:10:00Z');
+  const stale = '2026-12-15T10:00:00Z';
+  const fresh = '2026-12-15T10:09:30Z';
+  const limits = { claudeAgent: { checkedAt: stale }, antigravity: { checkedAt: fresh } };
+  // refreshAt di masa depan (jam mundur) => cooldown dianggap lewat
+  const t = pickRefreshTargets(limits, normalizeState({ refreshAt: now + 3600_000 }), now);
+  assert.deepEqual(t.map((p) => p.instanceId), ['claudeAgent']);
+  // cooldown global belum lewat
+  assert.deepEqual(pickRefreshTargets(limits, normalizeState({ refreshAt: now - 60_000 }), now), []);
+  // cache belum ada => ikut di-refresh
+  const missing = pickRefreshTargets({ claudeAgent: null, antigravity: null }, normalizeState({}), now);
+  assert.equal(missing.length, 2);
+});
+
+test('pickRefreshTargets backs off per provider when refresh does not move checkedAt', () => {
+  const now = Date.parse('2026-12-15T10:30:00Z');
+  const limits = { claudeAgent: { checkedAt: '2026-12-15T10:29:50Z' }, antigravity: { checkedAt: '2026-12-15T09:00:00Z' } };
+  const ids = (st) => pickRefreshTargets(limits, normalizeState(st), now).map((p) => p.instanceId);
+  const at = (minAgo) => now - minAgo * 60_000;
+  // stuck=0: cukup 3 menit
+  assert.deepEqual(ids({ refreshAt: at(4), refreshAtBy: { antigravity: at(4) }, stuck: { antigravity: 0 } }), ['antigravity']);
+  // stuck=1: masih 3 menit; stuck=2: 6 menit; stuck=3: 12; stuck=4: 24
+  assert.deepEqual(ids({ refreshAt: at(4), refreshAtBy: { antigravity: at(4) }, stuck: { antigravity: 1 } }), ['antigravity']);
+  assert.deepEqual(ids({ refreshAt: at(4), refreshAtBy: { antigravity: at(4) }, stuck: { antigravity: 2 } }), []);
+  assert.deepEqual(ids({ refreshAt: at(7), refreshAtBy: { antigravity: at(7) }, stuck: { antigravity: 2 } }), ['antigravity']);
+  assert.deepEqual(ids({ refreshAt: at(13), refreshAtBy: { antigravity: at(13) }, stuck: { antigravity: 3 } }), ['antigravity']);
+  assert.deepEqual(ids({ refreshAt: at(20), refreshAtBy: { antigravity: at(20) }, stuck: { antigravity: 4 } }), []);
+  // data benar-benar basi tetap dicoba lagi paling lambat tiap 30 menit
+  assert.deepEqual(ids({ refreshAt: at(31), refreshAtBy: { antigravity: at(31) }, stuck: { antigravity: 50 } }), ['antigravity']);
+  assert.deepEqual(ids({ refreshAt: at(29), refreshAtBy: { antigravity: at(29) }, stuck: { antigravity: 50 } }), []);
+  // kegagalan beruntun menahan semua provider
+  assert.deepEqual(ids({ refreshAt: at(4), refreshFail: 3 }), []);
+});
+
+test('backoffMs doubles from the base and is capped', () => {
+  const base = 180_000;
+  const max = 1_800_000;
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 40].map((n) => backoffMs(n, base, max)), [base, base, base * 2, base * 4, base * 8, max, max, max]);
+  assert.equal(backoffMs(Number.NaN, base, max), base);
+  assert.equal(backoffMs(3, base, 60_000), base); // max < base nggak boleh mengecilkan jeda dasar
+});
+
+test('contentKey ignores second-level jitter in reset times but not real changes; snapshot is untouched', () => {
+  const base = {
+    v: 1, t: 1797300000,
+    c: { k: 1797299990, s: [42, 1797303600 + 20], w: [63, 1797529306], r: 1, x: 1797600001 },
+    g: { k: 1797299900, s: [12, 1797310000], w: [5, 1797770506], o: [0, 0] },
+  };
+  const frozen = JSON.stringify(base);
+  const k0 = contentKey(base);
+  assert.equal(JSON.stringify(base), frozen);
+  const jitter = structuredClone(base);
+  jitter.t += 90; jitter.c.k += 60; jitter.c.s[1] += 4; jitter.c.w[1] -= 3; jitter.c.x += 2; jitter.g.s[1] -= 5;
+  assert.equal(contentKey(jitter), k0);
+  const pctChange = structuredClone(base);
+  pctChange.c.s[0] = 43;
+  assert.notEqual(contentKey(pctChange), k0);
+  const windowRolled = structuredClone(base);
+  windowRolled.c.s[1] += 5 * 3600;
+  assert.notEqual(contentKey(windowRolled), k0);
+  const gone = structuredClone(base);
+  gone.g = null;
+  assert.notEqual(contentKey(gone), k0);
+  // reset 0 (nggak diketahui) tetap dibedakan dari reset valid
+  const zero = structuredClone(base);
+  zero.c.s[1] = 0;
+  assert.notEqual(contentKey(zero), k0);
+});
+
+test('fetchWithRetry retries network failures once, passes HTTP responses through, and respects canRetry', async () => {
+  let calls = 0;
+  const slept = [];
+  const sleep = async (ms) => { slept.push(ms); };
+  const res = await fetchWithRetry(async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError('fetch failed');
+    return { ok: true, status: 200 };
+  }, { delayMs: 10, sleep });
+  assert.equal(res.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(slept, [10]);
+
+  calls = 0;
+  const r503 = await fetchWithRetry(async () => { calls += 1; return { ok: false, status: 503 }; }, { sleep });
+  assert.equal(r503.status, 503);
+  assert.equal(calls, 1);
+
+  calls = 0;
+  await assert.rejects(fetchWithRetry(async () => { calls += 1; throw new Error('down'); }, { sleep }), /down/);
+  assert.equal(calls, 2);
+
+  calls = 0;
+  await assert.rejects(fetchWithRetry(async () => { calls += 1; throw new Error('down'); }, { sleep, canRetry: () => false }), /down/);
+  assert.equal(calls, 1);
+});
+
+class FakeWS {
+  static OPEN = 1;
+  constructor() {
+    this.readyState = 0;
+    this.sent = [];
+    FakeWS.last = this;
+    queueMicrotask(() => { this.readyState = 1; this.onopen?.(); });
+  }
+  send(data) { this.sent.push(data); }
+  close() { this.readyState = 3; this.onclose?.(); }
+  serverClose() { this.readyState = 3; this.onclose?.(); }
+}
+
+test('rpc.call rejects immediately when the socket is not OPEN instead of hanging', async () => {
+  const rpc = await openRpc('ws://127.0.0.1:1/ws', 'tok', 1000, FakeWS);
+  const ws = FakeWS.last;
+  // CLOSING: send() ke socket seperti ini nggak melempar, dan sebelum perbaikan call menunggu timeout penuh
+  ws.readyState = 2;
+  const t0 = Date.now();
+  await assert.rejects(rpc.call('server.getConfig', {}, 30_000), /socket T3 tertutup/);
+  assert.ok(Date.now() - t0 < 500);
+  assert.equal(ws.sent.length, 0);
+});
+
+test('closing the socket rejects pending calls and later calls fail fast', async () => {
+  const rpc = await openRpc('ws://127.0.0.1:1/ws', 'tok', 1000, FakeWS);
+  const ws = FakeWS.last;
+  const pendingCall = rpc.call('server.refreshProviders', { limitsOnly: true }, 30_000);
+  assert.equal(ws.sent.length, 1);
+  ws.serverClose();
+  await assert.rejects(pendingCall, /socket T3 tertutup/);
+  const t0 = Date.now();
+  await assert.rejects(rpc.call('server.getConfig', {}, 30_000), /socket T3 tertutup/);
+  assert.ok(Date.now() - t0 < 500);
+});
+
+test('rpc.call resolves on a Success exit', async () => {
+  const rpc = await openRpc('ws://127.0.0.1:1/ws', 'tok', 1000, FakeWS);
+  const ws = FakeWS.last;
+  const p = rpc.call('server.probe', {}, 5000);
+  const sent = JSON.parse(ws.sent[0]);
+  ws.onmessage({ data: JSON.stringify({ _tag: 'Exit', requestId: sent.id, exit: { _tag: 'Success', value: { ok: 1 } } }) + '\n' });
+  assert.deepEqual(await p, { ok: 1 });
+});
+
+test('canConnect distinguishes a listening port from a closed one (T3 open vs closed)', async () => {
+  const server = createServer((sock) => sock.destroy());
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  try {
+    assert.equal(await canConnect(`http://127.0.0.1:${port}`), true);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+  assert.equal(await canConnect(`http://127.0.0.1:${port}`), false);
+  assert.equal(await canConnect('not a url'), false);
+});
+
+test('T3 closed is tracked as an idle skip, never as refreshErr', () => {
+  assert.ok(new T3ClosedError('x') instanceof Error);
+  const ev = formatEvent({ ts: 100, action: 'skipped', refreshed: false, refreshOk: null, refreshSkip: 't3-closed', err: null });
+  assert.equal(ev.refreshSkip, 't3-closed');
+  assert.equal(ev.refreshed, false);
+  assert.equal(ev.refreshOk, null);
+  assert.equal(formatEvent({ refreshSkip: 'whatever' }).refreshSkip, null);
+  const stats = updateStats(undefined, ev);
+  assert.equal(stats.t3Closed, 1);
+  assert.equal(stats.refreshErr, 0);
+  assert.equal(stats.lastErr, null);
+});
+
+test('push.mjs end-to-end with T3 closed: no refresh error, cache snapshot is still written (dry-run)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-closed-'));
+  try {
+    const t3Home = join(dir, 'home');
+    const caches = join(t3Home, 'caches');
+    execFileSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(caches)},{recursive:true})`]);
+    const old = '2026-12-15T00:00:00Z';
+    const win = (id, p) => ({ id, usedPercent: p, resetsAt: '2026-12-20T00:00:00Z' });
+    writeFileSync(join(caches, 'claudeAgent.json'), JSON.stringify({ usageLimits: { checkedAt: old, windows: [win('five_hour', 10), win('seven_day', 20)] } }));
+    writeFileSync(join(caches, 'antigravity.json'), JSON.stringify({ usageLimits: { checkedAt: old, windows: [win('gemini-5h', 1), win('gemini-weekly', 2)] } }));
+    const out = join(dir, 'snap.json');
+    const text = execFileSync(process.execPath, [join(HERE, 'push.mjs'), '--dry-run', '--verbose'], {
+      encoding: 'utf8',
+      env: { ...process.env, T3CODE_HOME: t3Home, SNAPSHOT_FILE: out, STATE_FILE: join(dir, 'state.json'), EVENTS_FILE: join(dir, 'ev.jsonl'), PUSH_URL: '', PUSH_SECRET: '' },
+    });
+    assert.ok(!/refresh gagal/.test(text), text);
+    assert.match(text, /refresh dilewati/);
+    assert.equal(JSON.parse(readFileSync(out, 'utf8')).c.s[0], 10);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -17,8 +17,8 @@ Request yang ditolak (401/413) nggak menyentuh Redis, tapi tetap dihitung sebaga
 
 | Sumber | Aturan | Batas atas |
 |---|---|---|
-| Pusher (laptop) | Dicek tiap 1 menit. PUT hanya kalau angka berubah, atau heartbeat tiap 10 menit (`HEARTBEAT_SEC`) | 1 per menit |
-| Refresh T3 (bukan ke endpoint) | Hanya kalau cache T3 > 3 menit (`MAX_CACHE_AGE_SEC`), maksimal sekali per 3 menit (`REFRESH_COOLDOWN_SEC`) | 1 per 3 menit |
+| Pusher (laptop) | Dicek tiap 1 menit. PUT hanya kalau angka berubah (waktu reset dibulatkan 5 menit untuk perbandingan, jadi jitter detik nggak dihitung), atau heartbeat tiap 10 menit (`HEARTBEAT_SEC`). PUT yang gagal di level jaringan dicoba ulang sekali setelah 3 detik; itu bukan invocation tambahan kalau request pertama nggak pernah sampai | 1 per menit |
+| Refresh T3 (bukan ke endpoint) | Per provider yang cache-nya > 3 menit (`MAX_CACHE_AGE_SEC`), maksimal sekali per 3 menit (`REFRESH_COOLDOWN_SEC`). Kalau refresh gagal atau nggak menggerakkan `checkedAt` (T3 men-throttle probe provider itu), jedanya digandakan: 3, 6, 12, 24, lalu 30 menit (`REFRESH_MAX_COOLDOWN_SEC`) sampai berhasil. T3 tertutup = nggak ada refresh sama sekali | 1 per 3 menit (normal), 1 per 30 menit (T3 men-throttle) |
 | Background jam | Temporal event 5 menit (minimum Connect IQ) | 1 per 5 menit |
 | Glance | Saat tampil, maksimal sekali per 60 detik (`Fetch.GLANCE_MIN_SEC`) | 1 per menit selama dilihat |
 | App penuh | Saat dibuka (kecuali baru sukses < 10 detik) + tiap tekan START | sesuai pemakaian |

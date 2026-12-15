@@ -43,7 +43,9 @@ Thread T3 "Android Widget Missing Gemini Usage Limits" menyimpulkan widget mobil
 
 Tiga kali baca dalam ~20 menit: dua bacaan pertama Gemini sesi & mingguan sama-sama 0%; setelah dua thread Gemini (Antigravity) mulai kerja, bacaan ketiga naik jadi beberapa persen di dua window itu, sementara angka Claude ikut naik sesuai pemakaian. Jadi probe Antigravity di T3 memang jalan; 0% di awal itu karena Gemini belum dipakai minggu itu. Window `3p-*` tetap 0% karena belum ada pemakaian Claude/GPT lewat Antigravity.
 
-Catatan: `refreshProviders {limitsOnly:true}` langsung memperbarui `checkedAt` Claude, tapi Antigravity kadang nggak (T3 kelihatannya membatasi seberapa sering probe Antigravity jalan). Makanya watch menilai "basi" dari umur snapshot, dan `k` (waktu cek) tetap ikut dikirim per provider.
+Catatan: `refreshProviders {limitsOnly:true}` langsung memperbarui `checkedAt` Claude, tapi Antigravity kadang nggak (T3 kelihatannya membatasi seberapa sering probe Antigravity jalan). Makanya watch menilai "basi" dari umur snapshot, dan `k` (waktu cek) tetap ikut dikirim per provider. Pusher menangani ini dengan backoff per provider (jeda digandakan sampai 30 menit selama `checkedAt` nggak maju), bukan refresh penuh tiap 3 menit.
+
+Dicek di bundle server T3 terpasang (Nightly 15 Des 2026, `server.asar`): handler `server.refreshProviders` dengan `limitsOnly:true` menjalankan `refreshUsageLimits(instanceId, {fresh})` dan **hanya kalau `instanceId` kosong** ikut menjalankan refresh status semua provider. Jadi `limitsOnly` + `instanceId` per provider lebih ringan daripada `limitsOnly` saja. `fresh:true` (dipakai tombol refresh manual di UI T3) sengaja nggak dipakai pusher supaya throttle probe T3 tetap dihormati. Kalau T3 versi lain menolak payload ber-`instanceId`, pusher jatuh ke `{limitsOnly:true}` global satu kali.
 
 ## 2. Ukuran dan bentuk JSON
 
@@ -120,6 +122,7 @@ Snapshot ringkas (format `v:1`, semua waktu detik Unix UTC, reset `0` = nggak di
 |---|---|---|---|
 | `server.getConfig` | `{}` | ~50 ms | snapshot memori, `providers[].usageLimits` |
 | `server.refreshProviders` | `{"limitsOnly":true}` (opsional `instanceId`, `fresh`) | ~0,9–2,7 dtk | cek ulang limit saja, balas `{providers:[]}` |
+| `server.refreshProviders` | `{"limitsOnly":true,"instanceId":"antigravity"}` | sama | cek ulang limit **satu provider** saja |
 | `server.refreshProviders` | `{}` | puluhan detik | cek ulang semua provider (yang dipakai halaman Usage) |
 | `server.getUsageSummary` | `{sinceDay, untilDay, timeZone, ...}` | – | token & biaya per hari/model; **butuh scope `diagnostics:read`**, gagal kalau cuma `orchestration:read` |
 

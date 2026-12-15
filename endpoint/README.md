@@ -2,9 +2,9 @@
 
 Endpoint serverless kecil (TypeScript, Node.js runtime di Vercel Fluid Compute) sebagai jembatan antara script pusher di laptop (`pusher/`) dan app jam Garmin Connect IQ (`watch/`).
 
-- Laptop kirim snapshot JSON (<300 byte) tiap 5 menit ke `/api/usage`.
+- Laptop kirim snapshot JSON (<300 byte) ke `/api/usage` kalau angkanya berubah, plus heartbeat tiap 10 menit.
 - Server menyimpan **1 snapshot terakhir** di **Upstash Redis**.
-- Jam Garmin (lewat HP + `Communications.makeWebRequest`) membaca snapshot terakhir lewat `GET /api/usage?t=<READ_TOKEN>`.
+- Jam Garmin (lewat HP + `Communications.makeWebRequest`) membaca snapshot terakhir lewat `GET /api/usage` dengan header `Authorization: Bearer <READ_TOKEN>`.
 
 ---
 
@@ -32,6 +32,7 @@ Kedua method **`POST`** dan **`PUT`** diterima dengan perilaku identik (`pusher/
 
 **Request Body:**
 - JSON object valid (UTF-8), ukuran maksimal **2048 byte (2 KB)** (ditolak `413` jika melebihi, baik via `Content-Length` maupun streaming body).
+- Wajib berisi `"v": 1` dan `"t"` berupa angka (waktu cek T3, detik Unix). Object lain (mis. `{}`) ditolak `400 invalid_snapshot_schema`, jadi snapshot bagus yang tersimpan nggak bisa tertimpa data kosong.
 - Contoh payload (159 byte, data contoh karangan):
 
 ```json
@@ -45,7 +46,7 @@ Field `rx` dan `age` adalah milik server; jika ikut dikirim di body, nilainya ak
   ```json
   {"ok":true,"bytes":159,"rx":1797252109}
   ```
-- `400 Bad Request`: body kosong (`empty_body`), UTF-8 rusak (`invalid_utf8`), JSON tidak valid (`invalid_json`), bukan JSON object (`expected_json_object`), atau struktur terlarang/terlalu dalam (`invalid_snapshot_structure`).
+- `400 Bad Request`: body kosong (`empty_body`), UTF-8 rusak (`invalid_utf8`), JSON tidak valid (`invalid_json`), bukan JSON object (`expected_json_object`), struktur terlarang/terlalu dalam (`invalid_snapshot_structure`), atau `v` bukan `1` / `t` bukan angka (`invalid_snapshot_schema`).
 - `401 Unauthorized`: header `Authorization: Bearer <PUSH_SECRET>` tidak ada atau salah.
 - `413 Payload Too Large`: ukuran body > 2048 byte (`{"error":"payload_too_large","maxBytes":2048}`).
 - `500 Internal Server Error`: env `PUSH_SECRET` belum diset (`server_misconfigured`) atau storage error (`storage_error`).
@@ -54,10 +55,12 @@ Field `rx` dan `age` adalah milik server; jika ikut dikirim di body, nilainya ak
 
 ### 2. Baca snapshot terakhir — `GET /api/usage`
 
-**Autentikasi (`READ_TOKEN`, wajib salah satu):**
-1. Query parameter `?t=<READ_TOKEN>` *(paling gampang dipakai dari Garmin Connect IQ)*
-2. Header `Authorization: Bearer <READ_TOKEN>`
-3. Header `X-Read-Token: <READ_TOKEN>`
+**Autentikasi (`READ_TOKEN`, wajib salah satu; dicek berurutan, yang pertama ada yang dipakai):**
+1. Header `Authorization: Bearer <READ_TOKEN>` *(dipakai jam; token nggak ikut tercatat di log URL)*
+2. Header `X-Read-Token: <READ_TOKEN>`
+3. Query parameter `?t=<READ_TOKEN>` *(cuma demi kompatibilitas dan cek manual cepat; URL sering tercatat di log proxy/HP, jadi jangan dipakai untuk yang permanen)*
+
+Kalau header `Authorization: Bearer` ada tapi salah, request ditolak `401` walau `?t=` benar (nggak ada fallback).
 
 **Response Headers:**
 - `Content-Type: application/json` *(string persis tanpa parameter tambahan, sesuai spesifikasi Connect IQ `HTTP_RESPONSE_CONTENT_TYPE_JSON`)*
@@ -77,17 +80,20 @@ Contoh (184 byte):
 **Error Response:**
 - `401 Unauthorized`: `{"error":"unauthorized"}` (token kosong, salah, atau memakai `PUSH_SECRET`).
 - `404 Not Found`: `{"error":"no_snapshot"}` (belum ada snapshot yang pernah di-push).
-- `405 Method Not Allowed`: selain `GET`, `POST`, `PUT` (header `Allow: GET, POST, PUT`).
+- `405 Method Not Allowed`: selain `GET`, `POST`, `PUT` (termasuk `PATCH`/`DELETE`; body `{"error":"method_not_allowed"}`, header `Allow: GET, POST, PUT`).
 - `500 Internal Server Error`: `server_misconfigured` atau `storage_error`.
 
 **Contoh pemanggilan dari Garmin Connect IQ (Monkey C):**
 ```monkeyc
 Communications.makeWebRequest(
     "https://t3-gauge.vercel.app/api/usage",
-    { "t" => readToken },
+    null,
     {
         :method => Communications.HTTP_REQUEST_METHOD_GET,
-        :headers => { "Accept" => "application/json" },
+        :headers => {
+            "Accept" => "application/json",
+            "Authorization" => "Bearer " + readToken
+        },
         :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
     },
     method(:onReceive)
@@ -223,12 +229,14 @@ npm test          # menjalankan semua test/*.test.ts
 Suite `test/usage.test.ts` menguji:
 - `404` saat storage kosong
 - Autentikasi `POST` & `PUT` (`PUSH_SECRET`) dan isolasi token (tidak bisa pakai `READ_TOKEN` untuk tulis atau `PUSH_SECRET` untuk baca)
-- Autentikasi `GET` lewat `?t=`, `Authorization: Bearer`, dan `X-Read-Token`
+- Autentikasi `GET` lewat `Authorization: Bearer`, `X-Read-Token`, dan `?t=`, termasuk urutan prioritasnya (Bearer salah nggak diselamatkan `?t=` yang benar)
 - Header `Content-Type: application/json`, `Cache-Control: no-store`, `X-Snapshot-Age`
 - Payload contoh berformat snapshot `pusher/sample-snapshot.mjs` (total response <300 byte)
 - Batas ukuran 2048 byte (tepat 2048 lolos, 2049 ditolak `413` termasuk body streaming tanpa `Content-Length`)
-- Validasi JSON rusak, non-object, key terlarang (`__proto__`), nesting dalam, serta pencegahan spoofing `rx`/`age`
-- Fail-closed saat env secret kosong / storage error (`500`) dan `405` untuk method lain
+- Validasi JSON rusak, non-object, key terlarang (`__proto__`), nesting dalam, skema snapshot (`{}`, `v` bukan `1`, `t` bukan angka ditolak), serta pencegahan spoofing `rx`/`age`; body yang ditolak nggak menimpa snapshot tersimpan
+- Fail-closed saat env secret kosong / storage error (`500`) dan JSON `405` + `Allow` untuk method lain (termasuk `PATCH`/`DELETE` lewat `api/usage.ts` & `api/diag.ts`)
+
+Suite `test/store.test.ts` menguji store snapshot dan store diag memakai satu client Redis bersama (client palsu bisa di-inject).
 - End-to-end HTTP `fetch()` ke server lokal
 
 Suite `test/diag.test.ts` menguji:

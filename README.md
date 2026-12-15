@@ -69,7 +69,7 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
   <img src="docs/media/architecture-light.svg" width="980" alt="Pipeline from T3 Code on laptop to Garmin Forerunner 165">
 </picture>
 
-1. **`pusher/`** (Node 22+, zero dependencies) reads `~/.t3/caches`. When a cache is older than 3 minutes, it refreshes locally over WebSocket with a 5-minute `orchestration:read` token (revoked right after use, never logged) and `PUT`s a `~175 B` snapshot on change plus a 10-minute heartbeat.
+1. **`pusher/`** (Node 22+, zero dependencies) reads `~/.t3/caches`. When a provider's cache is older than 3 minutes, it refreshes just that provider locally over WebSocket with a 5-minute `orchestration:read` token (revoked right after use, never logged; failed or throttled refreshes back off up to 30 minutes, and nothing is requested while T3 is closed) and `PUT`s a `~175 B` snapshot on change plus a 10-minute heartbeat.
 2. **`endpoint/`** (Vercel Function + Upstash Redis) stores the latest snapshot under one key (`~200 B` response with `rx` and `age`). Writes use `PUSH_SECRET`; watch reads use `READ_TOKEN` ([endpoint/README.md](endpoint/README.md)).
 3. **`watch/`** (Monkey C) fetches over HTTPS via Garmin Connect on the phone, persists snapshots to `Application.Storage`, and renders all views from storage.
 
