@@ -3,9 +3,9 @@ import Toybox.Background;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Time;
-import Toybox.Time.Gregorian;
 
-//! Simpan/baca snapshot dan helper format. Dipakai glance dan app penuh.
+//! Baca snapshot dan helper format yang dipakai glance DAN app penuh. Helper khusus app penuh ada di
+//! Fmt (tanpa :glance) supaya memori glance tetap kecil.
 //! Format snapshot (dari pusher): { v, t, c:{k, s:[pct,reset], w:[pct,reset], r}, g:{k, s, w, o:[pct,pct]} }
 //! Semua waktu detik Unix UTC; reset 0 = nggak diketahui; pct -1 = nggak ada.
 (:glance)
@@ -40,46 +40,49 @@ module Store {
     //! Umur data (detik). `t` dari pusher = waktu cek T3 terbaru di antara provider (bukan waktu kirim),
     //! jadi kalau T3 mati dan pusher terus mengirim cache lama, umurnya tetap bertambah.
     function ageSec(snap as Dictionary) as Number {
-        var t = snap.get("t");
+        return since(snap.get("t"));
+    }
+
+    //! Detik sejak waktu t; 999999 kalau nggak diketahui (<= 0), 0 kalau t sedikit di depan jam
+    //! (jam tangan agak terlambat dari laptop), supaya umur nggak pernah negatif.
+    function since(t as Object?) as Number {
         if (!(t instanceof Number) || (t as Number) <= 0) {
             return 999999;  // waktu cek nggak diketahui: anggap lama
         }
-        return Time.now().value() - t;
+        var d = Time.now().value() - (t as Number);
+        return d < 0 ? 0 : d;
     }
 
-    function isStale(snap as Dictionary?) as Boolean {
-        return snap == null || ageSec(snap) > STALE_SEC;
-    }
-
-    //! Umur data satu provider (detik) dari `k`; fallback ke umur snapshot.
+    //! Umur data satu provider (detik) dari `k` (waktu T3 terakhir mengecek provider itu); `k` yang
+    //! nggak ada atau 0 = nggak diketahui, fallback ke umur snapshot.
     function providerAgeSec(snap as Dictionary, prov as Dictionary?) as Number {
         var k = (prov != null) ? prov.get("k") : null;
-        return (k instanceof Number && (k as Number) > 0) ? Time.now().value() - k : ageSec(snap);
+        return (k instanceof Number && (k as Number) > 0) ? since(k) : ageSec(snap);
     }
 
-    //! Basi per provider dari `k` (waktu T3 terakhir mengecek provider itu); fallback ke `t`.
+    //! Basi per provider; aturannya sama persis dengan providerAgeSec supaya warna redup dan umur
+    //! di footer selalu sepakat.
     function isProviderStale(snap as Dictionary?, prov as Dictionary?) as Boolean {
-        if (snap == null) {
-            return true;
-        }
-        var k = (prov != null) ? prov.get("k") : null;
-        if (k instanceof Number) {
-            return Time.now().value() - k > STALE_SEC;
-        }
-        return isStale(snap);
+        return snap == null || providerAgeSec(snap, prov) > STALE_SEC;
     }
 
     //! Jenis error untuk ikon (tanpa teks): 0 = koneksi (HP/Garmin Connect/timeout),
     //! 1 = akses/setup (token salah, bukan https, URL kosong), 2 = server/data (404, 5xx, payload aneh).
     //! Kode: https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html
+    //! Kode yang bukan soal koneksi: -102 & -200..-202 (request ditolak sebelum dikirim), -400..-403
+    //! (respons nggak bisa dibaca), -1000 (storage penuh), -1002, kode lokal -9002/-9003.
     function errorKind(code as Number) as Number {
         if (code == 401 || code == 403 || code == -1001 || code == -9001) {
             return 1;
         }
-        if (code == 404 || code >= 500 || code == -400 || code == -1002 || code == -9002 || code > 0) {
+        if (code > 0 || badRequest(code) || (code <= -400 && code >= -403) || code == -1000 || code == -1002 || code == -9002) {
             return 2;
         }
         return 0;
+    }
+
+    function badRequest(code as Number) as Boolean {
+        return (code <= -200 && code >= -202) || code == -102 || code == -9003;
     }
 
     //! Kata singkat pendamping ikon error.
@@ -102,8 +105,20 @@ module Store {
         if (code >= 500) {
             return "Server error";
         }
-        if (code == -400 || code == -1002 || code == -9002) {
+        if (code == -400 || code == -401 || code == -1002 || code == -9002) {
             return "Bad data";
+        }
+        if (badRequest(code)) {
+            return "Bad request";
+        }
+        if (code == -402) {
+            return "Too large";
+        }
+        if (code == -403) {
+            return "Low memory";
+        }
+        if (code == -1000) {
+            return "Storage full";
         }
         return errorKind(code) == 0 ? "Offline" : "Error " + code.format("%d");
     }
@@ -116,33 +131,6 @@ module Store {
         dc.drawLine(x, y, x, y - 4);
         dc.drawLine(x, y, x + 3, y);
         dc.setPenWidth(1);
-    }
-
-    //! Ikon error ~20 px, digambar dengan primitif (tanpa bitmap): HP dicoret, gembok, segitiga "!".
-    function drawErrorIcon(dc as Graphics.Dc, x as Number, y as Number, code as Number, color as Number) as Void {
-        var kind = errorKind(code);
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(2);
-        if (kind == 0) {
-            dc.drawRoundedRectangle(x - 6, y - 10, 12, 20, 3);
-            dc.drawLine(x - 10, y + 9, x + 10, y - 9);
-        } else if (kind == 1) {
-            dc.drawArc(x, y - 3, 5, Graphics.ARC_COUNTER_CLOCKWISE, 0, 180);
-            dc.drawLine(x - 5, y - 3, x - 5, y);
-            dc.drawLine(x + 5, y - 3, x + 5, y);
-            dc.fillRoundedRectangle(x - 8, y, 16, 11, 2);
-        } else {
-            dc.fillPolygon([[x, y - 10], [x + 11, y + 9], [x - 11, y + 9]]);
-            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(x - 1, y - 3, 3, 7);
-            dc.fillRectangle(x - 1, y + 5, 3, 2);
-        }
-        dc.setPenWidth(1);
-    }
-
-    //! Umur data, mis. "now", "12m ago", "2h ago".
-    function agoText(sec as Number) as String {
-        return sec < 60 ? "now" : durationText(sec) + " ago";
     }
 
     function provider(snap as Dictionary?, key as String) as Dictionary? {
@@ -251,76 +239,6 @@ module Store {
     function pctText(w as Array?) as String {
         var p = pct(w);
         return p < 0 ? "--" : p.format("%d") + "%";
-    }
-
-    //! Sisa waktu sampai reset, ringkas: "45m", "4h38m", "3d".
-    function resetText(w as Array?) as String {
-        if (w == null || !(w[1] instanceof Number) || (w[1] as Number) <= 0) {
-            return "";
-        }
-        var left = (w[1] as Number) - Time.now().value();
-        return left <= 0 ? "" : durationText(left);
-    }
-
-    //! "<1m", "45m", "2h14m", "14h" (menit dibuang mulai 10 jam supaya muat di layar bulat), "3d".
-    function durationText(sec as Number) as String {
-        if (sec < 60) {
-            return "<1m";
-        }
-        if (sec < 3600) {
-            return (sec / 60).format("%d") + "m";
-        }
-        if (sec < 86400) {
-            var h = sec / 3600;
-            var m = (sec % 3600) / 60;
-            return h.format("%d") + "h" + (m > 0 && h < 10 ? m.format("%d") + "m" : "");
-        }
-        return (sec / 86400).format("%d") + "d";
-    }
-
-    function now() as Number {
-        return Time.now().value();
-    }
-
-    //! Jam reset absolut, waktu lokal: "16:40" kalau hari ini, "Fri 09:00" kalau dalam seminggu,
-    //! selebihnya "Dec 20". Nama hari/bulan dari Gregorian.info FORMAT_MEDIUM (ikut bahasa jam).
-    function whenText(t as Number) as String {
-        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_MEDIUM);
-        var today = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
-        var clock = Fetch.clockText(t);
-        if (i.day == today.day && i.month.equals(today.month) && t - now() < 86400) {
-            return clock;
-        }
-        if (t - now() < 6 * 86400) {
-            return (i.day_of_week as String) + " " + clock;
-        }
-        return dateText(t);
-    }
-
-    //! Tanggal pendek "Dec 20".
-    function dateText(t as Number) as String {
-        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_MEDIUM);
-        return (i.month as String) + " " + (i.day as Number).format("%d");
-    }
-
-    //! Kenapa data lama, dari dua jam berbeda di snapshot:
-    //! - `rx` (waktu server menerima snapshot) sudah > 15 menit padahal pusher mengirim heartbeat tiap
-    //!   10 menit -> laptop mati/tidur atau pusher nggak jalan ("Laptop off");
-    //! - `rx` masih baru tapi `t` (waktu T3 terakhir mengecek) lama -> pusher jalan, T3-nya yang nggak
-    //!   mengecek ("T3 closed").
-    //! Cuma dipakai kalau jam sendiri baru berhasil mengambil data (< 10 menit), supaya data lama di jam
-    //! karena HP putus nggak salah dituduhkan ke laptop. "" = nggak bisa dipastikan.
-    function staleReason(snap as Dictionary) as String {
-        var rx = snap.get("rx");
-        if (!(rx instanceof Number) || (rx as Number) <= 0 || Fetch.secondsSince("ok") > 600) {
-            return "";
-        }
-        if (now() - (rx as Number) > 900) {
-            return "Laptop off";
-        }
-        // `t` = cek terbaru di antara provider; kalau cuma satu provider yang lama (mis. probe
-        // Antigravity dibatasi T3), T3-nya tetap jalan.
-        return isStale(snap) ? "T3 closed" : "";
     }
 
 }
