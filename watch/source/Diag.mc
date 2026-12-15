@@ -25,7 +25,7 @@ import Toybox.Time;
 //! (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
 (:background :glance)
 module Diag {
-    const APP_VERSION = "0.3.0";
+    const APP_VERSION = "0.3.1";
     const MAX_EV = 16;
     const MAX_EC = 10;
 

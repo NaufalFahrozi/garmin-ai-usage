@@ -4,6 +4,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-15
+
 Hardening batch across the watch app, pusher, and endpoint (audit follow-up to 0.3.0).
 
 ### Watch
@@ -99,7 +101,8 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
-[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/NaufalFahrozi/t3-gauge/releases/tag/v0.1.0
