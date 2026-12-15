@@ -4,7 +4,16 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
-Hardening batch for the pusher and endpoint (audit follow-up to 0.3.0).
+Hardening batch across the watch app, pusher, and endpoint (audit follow-up to 0.3.0).
+
+### Watch
+- Notifications no longer wipe each other: `:dismissPrevious` (which clears *all* of the app's notifications and defaults to `true`) is only used when every notification that may still be on the watch belongs to the same provider, so an unread Claude alert survives a later Gemini alert. Notification code moved to a background-only `Alerts` module.
+- Alert state is saved only after `showNotification` actually succeeds (per provider, so one failure can't skip saving the other), preventing duplicate alerts five minutes later; warnings with an unknown reset time now require provider data checked within the last 30 minutes.
+- Fetch errors are ignored only when that request *started* before the last success (start time travels through `makeWebRequest`'s `:context`), so a failed START right after a refresh is shown; stale callbacks no longer stop the spinner of a newer request or log a fake latency. Snapshots with the same `t` but older `rx` are rejected.
+- `makeWebRequest` exceptions are caught (reported as local code `-9003`), and every background path ends in exactly one `Background.exit(null)`.
+- Battery/flash: spinner at 200 ms using a cached snapshot instead of reading Storage every frame, no auto-refresh when returning from the Settings menu, identical snapshots (`t` and `rx`) are not rewritten, background no longer writes `"at"`, and background skips the web request while the phone is disconnected (logged once as `-104`).
+- Error labels for `-200..-202`/`-102` (`Bad request`), `-401` (`Bad data`), `-402` (`Too large`), `-403` (`Low memory`) and `-1000` (`Storage full`) instead of `Offline`; negative data age is clamped to `now`; `k == 0` handled the same for staleness and age; `Claude & GPT in Antigravity` dims with stale data; the Recent events count only counts valid entries.
+- Glance-only code trimmed: app-only helpers moved from `Store` to a new `Fmt` module and `Prefs` is background-only (glance bytecode 9.96 KB to 6.14 KB).
 
 ### Pusher
 - `rpc.call()` now checks `readyState === OPEN` before `send()` and rejects pending calls when the socket errors or closes, so a closed T3 socket fails immediately instead of hanging for the full 30-45 s timeout.

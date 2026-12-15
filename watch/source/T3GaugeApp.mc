@@ -12,6 +12,8 @@ class T3GaugeApp extends Application.AppBase {
     // sana ("Permission for module 'Toybox.WatchUi' required"), padahal onStorageChanged juga
     // terpanggil di background kalau glance/app menulis Storage saat background jalan.
     private var _hasUi as Boolean = false;
+    // T3GaugeView.reload (cache snapshot app penuh); null di glance & background.
+    private var _reload as Method() as Void or Null = null;
 
     function initialize() {
         AppBase.initialize();
@@ -33,14 +35,20 @@ class T3GaugeApp extends Application.AppBase {
     //! Bisa jalan di konteks glance, jadi glance check tetap aktif.
     (:typecheck(disableBackgroundCheck))
     function onBackgroundData(data as Application.PersistableType) as Void {
-        if (_hasUi) {
-            WatchUi.requestUpdate();
-        }
+        redraw();
     }
 
     //! Dipanggil saat proses lain (background, glance, app) menulis Storage.
     (:typecheck(disableBackgroundCheck))
     function onStorageChanged() as Void {
+        redraw();
+    }
+
+    (:typecheck(disableBackgroundCheck))
+    private function redraw() as Void {
+        if (_reload != null) {
+            (_reload as Method() as Void).invoke();
+        }
         if (_hasUi) {
             WatchUi.requestUpdate();
         }
@@ -58,6 +66,7 @@ class T3GaugeApp extends Application.AppBase {
         _hasUi = true;
         Store.ensureTemporalEvent();
         var view = new T3GaugeView();
+        _reload = view.method(:reload);
         return [view, new T3GaugeDelegate(view)];
     }
 }

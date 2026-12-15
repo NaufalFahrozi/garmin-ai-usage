@@ -18,14 +18,21 @@ import Toybox.WatchUi;
 //!           ("Laptop off" / "T3 closed" / umur).
 //! Dibuka -> langsung ambil data baru (data lama tetap tampil). START = ambil lagi (sudah dites di jam
 //! asli), UP/DOWN = ganti halaman, tahan UP (menu) = setelan notifikasi.
+//! Snapshot & kode error di-cache (_snap/_err) supaya frame spinner nggak membaca Storage; cache
+//! dimuat ulang saat dibuka/kembali tampil, saat request selesai, dan saat proses lain menulis
+//! Storage (T3GaugeApp.onStorageChanged/onBackgroundData -> reload()).
 class T3GaugeView extends WatchUi.View {
     private var _loading as Boolean = false;
-    private var _loadStart as Number = 0;
+    private var _loadStart as Number = 0;  // System.getTimer() request yang sedang berjalan (juga id-nya)
     private var _spin as Number = 0;
     private var _timer as Timer.Timer?;
     private var _page as Number = 0;
+    private var _autoDone as Boolean = false;  // auto-refresh cuma sekali per app dibuka
+    private var _snap as Dictionary? = null;
+    private var _err as Number? = null;
 
     const PAGES = 3;
+    const SPIN_MS = 200;  // 5 frame/dtk: putaran 2,4 dtk tetap mulus, separuh beban gambar ulang 100 ms
 
     private var _logoClaude as WatchUi.BitmapResource;
     private var _logoGemini as WatchUi.BitmapResource;
@@ -76,14 +83,26 @@ class T3GaugeView extends WatchUi.View {
                 _footFont = foot;
             }
         }
+        reload();
+    }
+
+    //! Muat ulang cache snapshot & error dari Storage.
+    function reload() as Void {
+        _snap = Store.snapshot();
+        _err = Store.lastError();
     }
 
     //! Tiap app dibuka: ambil data baru, kecuali baru saja sukses (mis. glance barusan mengambil).
+    //! onShow juga terpanggil saat kembali dari menu Settings; itu nggak memicu request BLE lagi.
     function onShow() as Void {
+        reload();
         if (_loading) {
             startSpin();
-        } else if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
-            refresh();
+        } else if (!_autoDone) {
+            _autoDone = true;
+            if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
+                refresh();
+            }
         }
     }
 
@@ -101,14 +120,27 @@ class T3GaugeView extends WatchUi.View {
         _loadStart = System.getTimer();
         startSpin();
         WatchUi.requestUpdate();
-        Fetch.request("a", method(:onReceive));
+        try {
+            Fetch.request("a", _loadStart, method(:onReceive));
+        } catch (e) {
+            _loading = false;
+            stopSpin();
+            WatchUi.requestUpdate();
+        }
     }
 
-    function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
-        _loading = false;
-        stopSpin();
-        Fetch.persist(responseCode, data);
-        Diag.recordFetch("a", Fetch.resultCode(responseCode, data), System.getTimer() - _loadStart);
+    //! context = waktu mulai request itu. Callback request lama (mis. -2 BLE_HOST_TIMEOUT yang baru
+    //! pulang setelah spinner dilepas dan START ditekan lagi) tetap dicatat dengan latency-nya sendiri,
+    //! tapi nggak mematikan spinner request yang sedang berjalan.
+    function onReceive(responseCode as Number, data as Dictionary or String or Null, context as Object) as Void {
+        var start = Fetch.ctxStart(context);
+        if (start == _loadStart) {
+            _loading = false;
+            stopSpin();
+        }
+        Fetch.persist(responseCode, data, start);
+        Diag.recordFetch("a", Fetch.resultCode(responseCode, data), System.getTimer() - start);
+        reload();
         WatchUi.requestUpdate();
     }
 
@@ -116,7 +148,7 @@ class T3GaugeView extends WatchUi.View {
     private function startSpin() as Void {
         if (_timer == null) {
             _timer = new Timer.Timer();
-            (_timer as Timer.Timer).start(method(:onSpin), 100, true);
+            (_timer as Timer.Timer).start(method(:onSpin), SPIN_MS, true);
         }
     }
 
@@ -149,8 +181,8 @@ class T3GaugeView extends WatchUi.View {
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
-        var snap = Store.snapshot();
-        var err = Store.lastError();
+        var snap = _snap;
+        var err = _err;
 
         if (snap == null) {
             drawEmpty(dc, err);
@@ -185,7 +217,7 @@ class T3GaugeView extends WatchUi.View {
         gauge(dc, x, GY, ps, pw, stale, logo);
         labelled(dc, x, ROW_A, "5h", _lblFont, Store.pctText(s), _bigFont, sessionColor(ps, stale));
 
-        var rs = Store.resetText(s);
+        var rs = Fmt.resetText(s);
         if (rs.length() > 0) {
             var c = resetColor(ps, stale);
             var tw = dc.getTextWidthInPixels(rs, _numFont);
@@ -246,7 +278,7 @@ class T3GaugeView extends WatchUi.View {
                     var x = prov.get("x");
                     var t = "refills 5h & 7d";
                     if (x instanceof Number && (x as Number) > 0) {
-                        t += " · until " + Store.dateText(x as Number);
+                        t += " · until " + Fmt.dateText(x as Number);
                     }
                     dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(195, 303, _lblFont, t, center);
@@ -260,11 +292,12 @@ class T3GaugeView extends WatchUi.View {
                 var a = (o[0] instanceof Number) ? o[0] as Number : -1;
                 var b = (o[1] instanceof Number) ? o[1] as Number : -1;
                 if (a > 0 || b > 0) {
-                    dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+                    // Data lama: diredupkan seperti angka lain di halaman ini.
+                    dc.setColor(stale ? Store.COLOR_LABEL : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(195, 276, _lblFont, "Claude & GPT in Antigravity", center);
                     var t = "5h " + Store.pctText([a, 0]) + "  ·  7d " + Store.pctText([b, 0]);
                     var hi = (a > b) ? a : b;
-                    dc.setColor(hi >= 70 ? Store.levelColor(hi, stale) : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+                    dc.setColor(hi >= 70 ? Store.levelColor(hi, stale) : (stale ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
                     dc.drawText(195, 303, _numFont, t, center);
                 }
             }
@@ -294,9 +327,9 @@ class T3GaugeView extends WatchUi.View {
             line = "Reset done, waiting for update";
         } else {
             var at = Store.resetAt(w);
-            var left = Store.resetText(w);
-            if (at > 0 && left.length() > 0) {
-                line = "Resets " + Store.whenText(at) + " · in " + Fetch.shortDuration(at - Store.now());
+            var now = Fmt.now();
+            if (at > now) {
+                line = "Resets " + Fmt.whenText(at) + " · in " + Alerts.shortDuration(at - now);
             }
         }
         if (line.length() > 0) {
@@ -436,8 +469,8 @@ class T3GaugeView extends WatchUi.View {
         if (age < 0) {
             return;
         }
-        var why = stale ? Store.staleReason(snap) : "";
-        var agoText = (why.length() > 0 && age >= 60) ? Store.shortDuration(age) + " ago" : Store.agoText(age);
+        var why = stale ? Fmt.staleReason(snap) : "";
+        var agoText = (why.length() > 0 && age >= 60) ? Store.shortDuration(age) + " ago" : Fmt.agoText(age);
         var t = (why.length() > 0 ? why + " · " : (key != null && !stale ? "Checked " : "")) + agoText;
         var tw = dc.getTextWidthInPixels(t, _footFont);
         var left = 195 - (14 + 6 + tw) / 2;
@@ -467,7 +500,7 @@ class T3GaugeView extends WatchUi.View {
     private function iconText(dc as Graphics.Dc, x as Number, y as Number, err as Number, text as String, color as Number) as Void {
         var tw = dc.getTextWidthInPixels(text, _footFont);
         var left = x - (tw + 30) / 2;
-        Store.drawErrorIcon(dc, left + 11, y, err, color);
+        Fmt.drawErrorIcon(dc, left + 11, y, err, color);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 30, y, _footFont, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }

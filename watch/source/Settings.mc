@@ -5,8 +5,9 @@ import Toybox.WatchUi;
 
 //! Setelan di jam sendiri. App sideload nggak punya halaman setelan di Garmin Connect
 //! (docs/riset-connectiq.md 5.1), jadi setelan disimpan di Application.Storage lewat menu di app.
-//! Dibaca juga oleh background (notifikasi), makanya modul ini ikut ke background.
-(:background :glance)
+//! Dibaca juga oleh background (notifikasi), makanya modul ini ikut ke background; glance nggak
+//! memakainya, jadi nggak ikut dimuat di sana.
+(:background)
 module Prefs {
     const LEVELS = [80, 90, 95];
 
@@ -115,8 +116,7 @@ module DiagMenu {
             err = Store.errorText(code) + " (" + code + ") · " + ago(Diag.num(d, "let"));
         }
         var ram = "B:" + kb(Diag.num(d, "mb")) + " G:" + kb(Diag.num(d, "mg")) + " A:" + kb(Diag.num(d, "ma"));
-        var ev = d.get("ev");
-        var n = (ev instanceof Array) ? (ev as Array).size() : 0;
+        var n = validEvents(d).size();
         return [req, lat, err, ram, Diag.num(d, "nf").toString(), n == 0 ? "None" : n + " latest", "v" + Diag.APP_VERSION];
     }
 
@@ -136,26 +136,37 @@ module DiagMenu {
             return "?";
         }
         var d = Time.now().value() - t;
-        return d < 60 ? "just now" : Fetch.shortDuration(d) + " ago";
+        return d < 60 ? "just now" : Alerts.shortDuration(d) + " ago";
     }
 
     //! Daftar event terakhir, terbaru di atas (ring buffer Diag menyimpan terbaru di belakang).
     function openEvents() as Void {
         var m = new WatchUi.Menu2({:title => "Recent events"});
-        var ev = Diag.read().get("ev");
-        var list = (ev instanceof Array) ? ev as Array : [];
-        var added = 0;
+        var list = validEvents(Diag.read());
         for (var i = list.size() - 1; i >= 0; i--) {
-            var e = list[i];
-            if (e instanceof Array && e.size() >= 4 && e[0] instanceof Number && e[2] instanceof Number && e[3] instanceof Number) {
-                m.addItem(new WatchUi.MenuItem(eventText(e), ago(e[0] as Number), i, null));
-                added++;
-            }
+            var e = list[i] as Array;
+            m.addItem(new WatchUi.MenuItem(eventText(e), ago(e[0] as Number), i, null));
         }
-        if (added == 0) {
+        if (list.size() == 0) {
             m.addItem(new WatchUi.MenuItem("No events yet", null, -1, null));
         }
         WatchUi.pushView(m, new EventsDelegate(), WatchUi.SLIDE_LEFT);
+    }
+
+    //! Event ring buffer yang formatnya utuh ([ts, src, code, ms]); entri rusak dilewati, jadi jumlah di
+    //! sublabel "Recent events" sama dengan isi menunya.
+    function validEvents(d as Dictionary) as Array {
+        var ev = d.get("ev");
+        var out = [];
+        if (ev instanceof Array) {
+            for (var i = 0; i < (ev as Array).size(); i++) {
+                var e = (ev as Array)[i];
+                if (e instanceof Array && e.size() >= 4 && e[0] instanceof Number && e[2] instanceof Number && e[3] instanceof Number) {
+                    out.add(e);
+                }
+            }
+        }
+        return out;
     }
 
     //! "BG 200 · 612ms", "APP -104 · 1.2s", "Alert · 92%", "Reset · 40%".

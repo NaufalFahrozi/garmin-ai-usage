@@ -45,22 +45,29 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     function onShow() as Void {
         // Glance tetap hidup di fr165 (liveUpdates), jadi _loading yang nggak pernah dibalas callback
         // dilepas lagi setelah 40 dtk.
+        // Pembatas: percobaan glance/app terakhir ("at") ATAU sukses terakhir dari proses mana pun
+        // ("ok", termasuk background yang nggak menulis "at").
         var stuck = _loading && System.getTimer() - _loadStart >= 40000;
-        if ((!_loading || stuck) && Fetch.secondsSince("at") >= Fetch.GLANCE_MIN_SEC) {
+        if ((!_loading || stuck) && Fetch.secondsSince("at") >= Fetch.GLANCE_MIN_SEC
+                && Fetch.secondsSince("ok") >= Fetch.GLANCE_MIN_SEC) {
             _loading = true;
             _loadStart = System.getTimer();
             try {
-                Fetch.request("g", method(:onReceive));
+                Fetch.request("g", _loadStart, method(:onReceive));
             } catch (e) {
                 _loading = false;
             }
         }
     }
 
-    function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
-        _loading = false;
-        Fetch.persist(responseCode, data);
-        Diag.recordFetch("g", Fetch.resultCode(responseCode, data), System.getTimer() - _loadStart);
+    //! context = waktu mulai request itu; callback request lama nggak melepas _loading request baru.
+    function onReceive(responseCode as Number, data as Dictionary or String or Null, context as Object) as Void {
+        var start = Fetch.ctxStart(context);
+        if (start == _loadStart) {
+            _loading = false;
+        }
+        Fetch.persist(responseCode, data, start);
+        Diag.recordFetch("g", Fetch.resultCode(responseCode, data), System.getTimer() - start);
         WatchUi.requestUpdate();
     }
 
