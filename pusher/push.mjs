@@ -11,8 +11,12 @@
 //   node push.mjs --log out/pusher.log # log ke file (dirotasi di 1 MB), dipakai Task Scheduler
 //
 // Dirancang dipanggil tiap 1 menit. Biar ringan:
-// - T3 sendiri sudah memperbarui cache limit tiap 1-2 menit; pusher cuma minta refresh kalau cache
-//   lebih tua dari MAX_CACHE_AGE_SEC (default 180) DAN refresh terakhir >= 180 dtk lalu.
+// - T3 sendiri sudah memperbarui cache limit tiap 1-2 menit; pusher cuma minta refresh provider yang
+//   cache-nya lebih tua dari MAX_CACHE_AGE_SEC (default 180) DAN refresh terakhir >= 180 dtk lalu.
+//   Refresh per provider (`instanceId`), bukan semua sekaligus. Kalau refresh nggak menggerakkan
+//   `checkedAt` (T3 men-throttle probe provider itu) atau gagal, jedanya digandakan bertahap sampai
+//   REFRESH_MAX_COOLDOWN_SEC (default 1800). T3 tertutup = idle, bukan error: nggak ada refresh dan
+//   nggak ada token yang diminta.
 // - Snapshot cuma dikirim kalau angkanya berubah, atau sebagai heartbeat tiap HEARTBEAT_SEC
 //   (default 600) supaya umur data di jam tetap akurat. Hitungan kuota: docs/kuota-layanan.md.
 //
@@ -22,6 +26,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync, rmSync } from 'node:fs';
+import { connect as netConnect } from 'node:net';
 import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,6 +53,17 @@ const T3_CLI = process.env.T3_CLI || join(T3_HOME, 'bin', 't3.cmd');
 const MAX_CACHE_AGE_MS = Number(process.env.MAX_CACHE_AGE_SEC || 180) * 1000;
 // Jeda minimum antar refresh T3 (termasuk yang gagal), supaya provider nggak dipanggil tiap menit.
 const REFRESH_COOLDOWN_MS = Number(process.env.REFRESH_COOLDOWN_SEC || 180) * 1000;
+// Batas atas jeda setelah refresh yang gagal / nggak menggerakkan checkedAt (backoff berganda).
+const REFRESH_MAX_COOLDOWN_MS = Math.max(REFRESH_COOLDOWN_MS, Number(process.env.REFRESH_MAX_COOLDOWN_SEC || 1800) * 1000);
+// Retry PUT cuma kalau run baru berjalan < ini (task dibatasi 3 menit; refresh terburuk ~130 dtk).
+const PUT_RETRY_BUDGET_MS = 90 * 1000;
+const PUT_RETRY_DELAY_MS = 3000;
+// `t3.cmd` menjalankan Electron-sebagai-node (asar ~260 MB): startup CLI saja ~16 dtk di laptop ini, jadi 20 dtk
+// terlalu mepet dan sering timeout saat beban tinggi. Revoke boleh gagal (sesi kedaluwarsa sendiri dalam 5 menit).
+const T3_CLI_ISSUE_TIMEOUT_MS = 40 * 1000;
+const T3_CLI_REVOKE_TIMEOUT_MS = 25 * 1000;
+// Reset waktu dibulatkan segini (detik) HANYA untuk kunci dedupe; nilai yang dikirim tetap apa adanya.
+const DEDUPE_RESET_BUCKET_SEC = 300;
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_SEC || 600) * 1000;
 const OUT_FILE = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const EVENTS_FILE = process.env.EVENTS_FILE || join(HERE, 'out', 'events.jsonl');
@@ -66,14 +82,6 @@ const PROVIDERS = [
 // Secret yang sedang aktif di proses ini; redact() menyamarkan nilai literalnya di semua log.
 const SECRETS = new Set([PUSH_SECRET, process.env.READ_TOKEN].filter((s) => s && s.length >= 8));
 
-// Cuma jalan kalau dieksekusi langsung (bukan di-import untuk tes), supaya import nggak memicu PUT.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
-    log(`gagal: ${redact(err?.message ?? String(err))}`);
-    process.exitCode = 1;
-  });
-}
-
 async function main() {
   if (args.has('--help') || args.has('-h')) {
     console.log('Pakai: node pusher/push.mjs [--dry-run] [--no-refresh] [--force] [--verbose] [--log [file]]');
@@ -90,15 +98,17 @@ async function main() {
     cacheAgeSec: null,
     refreshed: false,
     refreshOk: null,
+    refreshSkip: null,
     refreshMs: null,
     putMs: null,
     httpStatus: null,
     bytes: null,
     err: null,
   };
+  const runStart = Date.now();
   let putFailed = false;
-  let didRefresh = false;
-  let didSend = false;
+  // Perubahan state yang harus dimasukkan ke state.json di akhir run (digabung dengan state terbaru).
+  const patch = {};
   const state = readState();
 
   try {
@@ -108,19 +118,28 @@ async function main() {
     const age = Date.now() - Math.min(...checked);
     ev.cacheAgeSec = !incomplete && Number.isFinite(age) ? Math.max(0, Math.round(age / 1000)) : null;
 
-    const sinceRefresh = Date.now() - (state.refreshAt || 0);
+    const targets = NO_REFRESH ? [] : pickRefreshTargets(limits, state, Date.now());
 
-    if (!NO_REFRESH && (incomplete || !(age <= MAX_CACHE_AGE_MS)) && sinceRefresh >= REFRESH_COOLDOWN_MS) {
-      log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit...`);
-      state.refreshAt = Date.now();
-      didRefresh = true;
-      if (!DRY_RUN) writeState({ ...readState(), refreshAt: state.refreshAt });
-      ev.refreshed = true;
+    if (targets.length > 0) {
+      const ids = targets.map((p) => p.instanceId);
+      const before = Object.fromEntries(ids.map((id) => [id, checkedAtMs(limits[id])]));
       const refreshStart = Date.now();
+      const markAttempt = () => {
+        // Cooldown dihitung dari awal percobaan (bukan hasilnya), supaya refresh yang menggantung pun tertahan.
+        const stamp = Date.now();
+        patch.refreshAt = stamp;
+        patch.refreshAtBy = { ...state.refreshAtBy, ...Object.fromEntries(ids.map((id) => [id, stamp])) };
+        ev.refreshed = true;
+        if (!DRY_RUN) writeState({ ...readState(), refreshAt: patch.refreshAt, refreshAtBy: patch.refreshAtBy });
+      };
       try {
-        const fresh = await refreshViaT3();
+        const origin = await findT3Origin(); // lempar T3ClosedError kalau T3 mati: bukan error, nggak ada token diminta
+        log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit (${ids.join(', ')})...`);
+        markAttempt();
+        const fresh = await refreshViaT3(origin, ids);
         ev.refreshMs = Math.max(0, Date.now() - refreshStart);
         ev.refreshOk = true;
+        const stuck = { ...state.stuck };
         for (const p of PROVIDERS) {
           const f = fresh[p.instanceId];
           // Hasil refresh yang gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
@@ -128,15 +147,31 @@ async function main() {
           if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) {
             limits[p.instanceId] = fresh[p.instanceId];
           }
+          if (ids.includes(p.instanceId)) {
+            // checkedAt yang nggak maju = T3 men-throttle probe provider ini: jangan refresh penuh tiap 3 menit.
+            const moved = usable && checkedAtMs(f) > before[p.instanceId];
+            stuck[p.instanceId] = moved ? 0 : (Number(stuck[p.instanceId]) || 0) + 1;
+            if (!moved) debug(`checkedAt ${p.instanceId} nggak maju setelah refresh (backoff ${fmtAge(backoffMs(stuck[p.instanceId]))})`);
+          }
         }
+        patch.stuck = stuck;
+        patch.refreshFail = 0;
       } catch (err) {
-        // T3 mati atau token gagal: tetap kirim isi cache. `t` snapshot = waktu cek T3 terbaru,
-        // jadi jam tetap bisa menilai datanya basi walau pusher terus mengirim.
-        ev.refreshMs = Math.max(0, Date.now() - refreshStart);
-        ev.refreshOk = false;
-        const msg = redact(err?.message ?? String(err));
-        ev.err = `refresh: ${msg}`;
-        log(`refresh gagal, pakai cache: ${msg}`);
+        if (err instanceof T3ClosedError) {
+          // T3 tertutup: idle, bukan kegagalan. Nggak ada cooldown, run berikutnya cek lagi (murah).
+          ev.refreshSkip = 't3-closed';
+          debug(`refresh dilewati: ${describeError(err)}`);
+        } else {
+          // T3 hidup tapi refresh gagal: tetap kirim isi cache. `t` snapshot = waktu cek T3 terbaru,
+          // jadi jam tetap bisa menilai datanya basi walau pusher terus mengirim.
+          if (!ev.refreshed) markAttempt();
+          ev.refreshMs = Math.max(0, Date.now() - refreshStart);
+          ev.refreshOk = false;
+          patch.refreshFail = (Number(state.refreshFail) || 0) + 1;
+          const msg = describeError(err);
+          ev.err = `refresh: ${msg}`;
+          log(`refresh gagal, pakai cache: ${msg}`);
+        }
       }
     }
 
@@ -169,8 +204,9 @@ async function main() {
       throw new Error('PUSH_URL harus https:// (http cuma untuk localhost)');
     }
     // Kirim cuma kalau angka berubah (abaikan waktu cek t/k), atau heartbeat sudah jatuh tempo.
+    // Jam sistem mundur (selisih negatif) dianggap kedaluwarsa, supaya heartbeat nggak tertahan.
     const key = contentKey(snap);
-    const sinceSent = Date.now() - (state.sentAt || 0);
+    const sinceSent = elapsedMs(Date.now(), state.sentAt);
     if (!FORCE && key === state.sentKey && sinceSent < HEARTBEAT_MS) {
       debug(`angka sama, kiriman terakhir ${fmtAge(sinceSent)} lalu: lewati`);
       ev.action = 'skipped';
@@ -179,12 +215,20 @@ async function main() {
     const putStart = Date.now();
     let res;
     try {
-      res = await fetch(PUSH_URL, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${PUSH_SECRET}` },
-        body,
-        signal: AbortSignal.timeout(15000),
-      });
+      // Jaringan sering belum siap sesaat setelah laptop bangun dari sleep: coba sekali lagi (PUT idempoten).
+      res = await fetchWithRetry(
+        () => fetch(PUSH_URL, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${PUSH_SECRET}` },
+          body,
+          signal: AbortSignal.timeout(15000),
+        }),
+        {
+          delayMs: PUT_RETRY_DELAY_MS,
+          canRetry: () => Date.now() - runStart < PUT_RETRY_BUDGET_MS,
+          onRetry: (err) => log(`PUT gagal (${describeError(err)}), coba sekali lagi...`),
+        },
+      );
       ev.putMs = Math.max(0, Date.now() - putStart);
       ev.httpStatus = res.status;
     } catch (err) {
@@ -199,12 +243,11 @@ async function main() {
     const isHeartbeat = key === state.sentKey;
     log(`terkirim (HTTP ${res.status})${isHeartbeat ? ', heartbeat' : ''}`);
     ev.action = isHeartbeat ? 'heartbeat' : 'sent';
-    state.sentKey = key;
-    state.sentAt = Date.now();
-    didSend = true;
+    patch.sentKey = key;
+    patch.sentAt = Date.now();
   } catch (err) {
     ev.action = 'error';
-    const msg = redact(err?.message ?? String(err));
+    const msg = describeError(err);
     ev.err = ev.err ? `${ev.err} | ${msg}` : msg;
     throw err;
   } finally {
@@ -213,11 +256,7 @@ async function main() {
       appendJsonl(EVENTS_FILE, record);
       // Baca ulang state supaya run manual & Task Scheduler yang bersamaan nggak saling menimpa.
       const latest = readState();
-      if (didRefresh) latest.refreshAt = state.refreshAt;
-      if (didSend) {
-        latest.sentKey = state.sentKey;
-        latest.sentAt = state.sentAt;
-      }
+      Object.assign(latest, patch);
       latest.stats = updateStats(latest.stats, record, { putFailed });
       writeState(latest);
     }
@@ -226,31 +265,111 @@ async function main() {
 
 // ---------- state antar-run (out/state.json, gitignored; isinya cuma waktu + ringkasan angka) ----------
 
-function readState() {
+// (function declaration, bukan const: main() jalan sebelum baris ini dievaluasi)
+function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function finiteNum(v) { return typeof v === 'number' && Number.isFinite(v) ? v : undefined; }
+
+// Isi state.json bisa rusak atau diedit tangan (`123`, `[]`, `"x"`, field bertipe salah): buang yang nggak valid
+// daripada crash tiap menit atau membuat cooldown NaN yang nggak pernah lewat.
+export function normalizeState(raw) {
+  if (!isPlainObject(raw)) return {};
+  const out = {};
+  for (const k of ['refreshAt', 'sentAt']) {
+    const n = finiteNum(raw[k]);
+    if (n !== undefined && n > 0) out[k] = n;
+  }
+  if (typeof raw.sentKey === 'string') out.sentKey = raw.sentKey;
+  const fail = finiteNum(raw.refreshFail);
+  out.refreshFail = fail !== undefined && fail > 0 ? Math.floor(fail) : 0;
+  for (const k of ['refreshAtBy', 'stuck']) {
+    out[k] = {};
+    if (!isPlainObject(raw[k])) continue;
+    for (const [id, v] of Object.entries(raw[k])) {
+      const n = finiteNum(v);
+      if (n !== undefined && n >= 0 && PROVIDERS.some((p) => p.instanceId === id)) out[k][id] = n;
+    }
+  }
+  if (isPlainObject(raw.stats)) out.stats = raw.stats;
+  return out;
+}
+
+export function readState(file = STATE_FILE) {
   try {
-    const parsed = JSON.parse(readFileSync(STATE_FILE, 'utf8'));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    return normalizeState(JSON.parse(readFileSync(file, 'utf8')));
   } catch {
-    return {};
+    return normalizeState({});
   }
 }
 
-function writeState(state) {
-  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+function writeState(state, file = STATE_FILE) {
+  const tmp = `${file}.${process.pid}.tmp`;
   try {
-    mkdirSync(dirname(STATE_FILE), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true });
     // Nama tmp per proses: run manual bisa bersamaan dengan run Task Scheduler.
     writeFileSync(tmp, JSON.stringify(state));
-    renameSync(tmp, STATE_FILE);
+    renameSync(tmp, file);
   } catch (err) {
     try { rmSync(tmp, { force: true }); } catch {}
-    log(`gagal tulis state: ${redact(err?.message ?? String(err))}`);
+    log(`gagal tulis state: ${describeError(err)}`);
+  }
+}
+
+// Selisih waktu yang tahan jam sistem mundur: belum pernah (0/hilang) atau selisih negatif = sudah kedaluwarsa.
+export function elapsedMs(now, then) {
+  if (!Number.isFinite(then) || then <= 0) return Infinity;
+  const d = now - then;
+  return Number.isFinite(d) && d >= 0 ? d : Infinity;
+}
+
+// Jeda refresh setelah n kegagalan/refresh-tanpa-hasil beruntun: base, base, 2x, 4x, ... sampai max.
+export function backoffMs(n, base = REFRESH_COOLDOWN_MS, max = REFRESH_MAX_COOLDOWN_MS) {
+  const k = Math.max(0, Math.floor(Number(n) || 0) - 1);
+  return Math.max(base, Math.min(max, base * 2 ** Math.min(k, 16)));
+}
+
+// Provider mana yang perlu di-refresh sekarang: cache-nya basi, jeda global (sesudah kegagalan) dan jeda
+// per provider (sesudah refresh yang nggak menggerakkan checkedAt) sudah lewat.
+export function pickRefreshTargets(limits, state, now = Date.now(), { maxAgeMs = MAX_CACHE_AGE_MS } = {}) {
+  if (elapsedMs(now, state.refreshAt) < backoffMs(state.refreshFail)) return [];
+  return PROVIDERS.filter((p) => {
+    const ck = checkedAtMs(limits[p.instanceId]);
+    const stale = ck === 0 || !(now - ck <= maxAgeMs);
+    return stale && elapsedMs(now, state.refreshAtBy?.[p.instanceId]) >= backoffMs(state.stuck?.[p.instanceId]);
+  });
+}
+
+// Coba ulang `doFetch` kalau gagal di level jaringan (fetch menolak: DNS, timeout, koneksi putus).
+// Respons HTTP apa pun (termasuk 5xx) dikembalikan apa adanya.
+export async function fetchWithRetry(doFetch, { retries = 1, delayMs = 3000, canRetry = () => true, onRetry, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await doFetch();
+    } catch (err) {
+      if (attempt >= retries || !canRetry()) throw err;
+      onRetry?.(err);
+      await sleep(delayMs);
+    }
   }
 }
 
 //! Isi snapshot tanpa waktu cek (t, k): dipakai untuk mendeteksi angka yang berubah.
-export function contentKey(snap) {
-  return JSON.stringify(snap, (k, v) => (k === 't' || k === 'k' ? undefined : v));
+// Waktu reset dibulatkan ke DEDUPE_RESET_BUCKET_SEC supaya jitter detik di `resetsAt` nggak dianggap perubahan;
+// snapshot yang dikirim sendiri nggak diubah.
+export function contentKey(snap, bucketSec = DEDUPE_RESET_BUCKET_SEC) {
+  const bucket = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v / bucketSec) * bucketSec : v);
+  const pair = (a) => (Array.isArray(a) ? [a[0], bucket(a[1]), ...a.slice(2)] : a);
+  const norm = (prov) => {
+    if (!prov || typeof prov !== 'object') return prov;
+    const out = { ...prov };
+    delete out.k;
+    if ('s' in out) out.s = pair(out.s);
+    if ('w' in out) out.w = pair(out.w);
+    if ('x' in out) out.x = bucket(out.x);
+    return out;
+  };
+  const { t, ...rest } = snap; // eslint-disable-line no-unused-vars
+  for (const key of Object.keys(rest)) rest[key] = norm(rest[key]);
+  return JSON.stringify(rest);
 }
 
 // ---------- baca data ----------
@@ -268,17 +387,53 @@ function readCaches() {
   return out;
 }
 
-async function refreshViaT3() {
-  if (!existsSync(T3_CLI)) throw new Error(`t3 CLI nggak ketemu di ${T3_CLI}`);
-  const origin = JSON.parse(readFileSync(join(T3_HOME, 'userdata', 'server-runtime.json'), 'utf8')).origin;
-  if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
+// T3 nggak jalan (atau belum siap menerima koneksi): kondisi idle yang normal, bukan error refresh.
+export class T3ClosedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'T3ClosedError';
+  }
+}
+
+// Cek TCP loopback murah (tanpa spawn CLI) supaya T3 yang tertutup nggak memicu `t3 auth session issue`.
+export function canConnect(origin, timeoutMs = 2000) {
+  return new Promise((resolveConnect) => {
+    let u;
+    try { u = new URL(origin); } catch { resolveConnect(false); return; }
+    const sock = netConnect({ host: u.hostname, port: Number(u.port) || 80 });
+    const done = (ok) => { sock.destroy(); resolveConnect(ok); };
+    sock.setTimeout(timeoutMs, () => done(false));
+    sock.once('connect', () => done(true));
+    sock.once('error', () => done(false));
+  });
+}
+
+async function findT3Origin() {
+  let raw;
+  try {
+    raw = readFileSync(join(T3_HOME, 'userdata', 'server-runtime.json'), 'utf8');
+  } catch (err) {
+    if (err?.code === 'ENOENT') throw new T3ClosedError('server-runtime.json nggak ada (T3 tertutup)');
+    throw err;
+  }
+  let origin;
+  try { origin = JSON.parse(raw).origin; } catch { throw new Error('server-runtime.json rusak'); }
+  if (typeof origin !== 'string' || !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {
     throw new Error('origin T3 bukan loopback, batal demi aman');
   }
+  if (!existsSync(T3_CLI)) throw new Error(`t3 CLI nggak ketemu di ${T3_CLI}`);
+  if (!(await canConnect(origin))) throw new T3ClosedError('T3 nggak menjawab di origin-nya (tertutup)');
+  return origin;
+}
 
+// Refresh limit per provider (`instanceId`): server T3 hanya menjalankan refresh limit provider itu, nggak ikut
+// me-refresh status semua provider (dicek di bundle server T3 terpasang: limitsOnly + instanceId).
+// Kalau server menolak payload itu, jatuh ke refresh limit global satu kali.
+async function refreshViaT3(origin, instanceIds) {
   let issued;
   try {
     issued = JSON.parse(await t3(['auth', 'session', 'issue', '--scope', 'orchestration:read',
-      '--ttl', '5m', '--label', 't3-gauge-pusher', '--json']));
+      '--ttl', '5m', '--label', 't3-gauge-pusher', '--json'], T3_CLI_ISSUE_TIMEOUT_MS));
   } catch {
     // Pesan asli bisa memuat potongan output CLI (berisi token), jadi diganti pesan generik.
     throw new Error('t3 auth session issue gagal atau outputnya bukan JSON');
@@ -292,9 +447,16 @@ async function refreshViaT3() {
   try {
     const rpc = await openRpc(`${origin.replace(/^http/, 'ws')}/ws?orchestrationProtocol=2`, token);
     try {
-      // Total terburuk ~125 dtk (CLI 20+20, connect 10, refresh 45, config 30): di bawah batas task 3 menit.
-      await rpc.call('server.refreshProviders', { limitsOnly: true }, 45000);
-      const config = await rpc.call('server.getConfig', {}, 30000);
+      // Total terburuk ~140 dtk (CLI issue 40 + revoke 25, connect 10, refresh 2x20, config 25): di bawah batas task 3 menit.
+      try {
+        for (const instanceId of instanceIds) {
+          await rpc.call('server.refreshProviders', { limitsOnly: true, instanceId }, 20000);
+        }
+      } catch (err) {
+        if (!/^RPC gagal/.test(err?.message ?? '')) throw err;
+        await rpc.call('server.refreshProviders', { limitsOnly: true }, 20000);
+      }
+      const config = await rpc.call('server.getConfig', {}, 25000);
       const result = {};
       for (const prov of config.providers ?? []) result[prov.instanceId] = prov.usageLimits ?? null;
       return result;
@@ -303,28 +465,35 @@ async function refreshViaT3() {
     }
   } finally {
     try {
-      await t3(['auth', 'session', 'revoke', sessionId]);
+      await t3(['auth', 'session', 'revoke', sessionId], T3_CLI_REVOKE_TIMEOUT_MS);
     } catch (err) {
       log(`peringatan: revoke sesi gagal (sesi tetap kedaluwarsa sendiri dalam 5 menit)`);
     }
   }
 }
 
-async function t3(cliArgs) {
+async function t3(cliArgs, timeoutMs = T3_CLI_ISSUE_TIMEOUT_MS) {
   // Output CLI bisa berisi token, jadi jangan pernah di-log.
   const { stdout } = await execFileP('cmd.exe', ['/d', '/s', '/c', T3_CLI, ...cliArgs], {
-    windowsHide: true, timeout: 20000, maxBuffer: 1 << 20,
+    windowsHide: true, timeout: timeoutMs, maxBuffer: 1 << 20,
   });
   return stdout;
 }
 
-function openRpc(url, token, connectTimeoutMs = 10000) {
+// `WS` bisa diganti (tes) dengan kelas WebSocket palsu.
+export function openRpc(url, token, connectTimeoutMs = 10000, WS = WebSocket) {
   return new Promise((resolveOpen, rejectOpen) => {
-    const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${token}` } });
+    const ws = new WS(url, { headers: { Authorization: `Bearer ${token}` } });
     ws.binaryType = 'arraybuffer';
+    const OPEN = WS.OPEN ?? 1;
     const pending = new Map();
     let nextId = 0;
     let opened = false;
+    let closed = false;
+    const rejectAll = (message) => {
+      for (const { rej, timer } of pending.values()) { clearTimeout(timer); rej(new Error(message)); }
+      pending.clear();
+    };
     const connectTimer = setTimeout(() => {
       try { ws.close(); } catch {}
       rejectOpen(new Error('timeout konek WebSocket T3'));
@@ -349,11 +518,12 @@ function openRpc(url, token, connectTimeoutMs = 10000) {
     };
     ws.onerror = () => {
       if (!opened) { clearTimeout(connectTimer); rejectOpen(new Error('koneksi WebSocket ke T3 gagal')); }
+      else rejectAll('error di socket T3');
     };
     ws.onclose = () => {
+      closed = true;
       if (!opened) { clearTimeout(connectTimer); rejectOpen(new Error('socket T3 tertutup sebelum terbuka')); }
-      for (const { rej, timer } of pending.values()) { clearTimeout(timer); rej(new Error('socket T3 tertutup')); }
-      pending.clear();
+      rejectAll('socket T3 tertutup');
     };
     ws.onopen = () => {
       opened = true;
@@ -361,6 +531,12 @@ function openRpc(url, token, connectTimeoutMs = 10000) {
       resolveOpen({
         call(tag, payload, timeoutMs) {
           return new Promise((res, rej) => {
+            // send() ke socket yang sudah CLOSING/CLOSED nggak melempar apa-apa, jadi tanpa cek ini
+            // panggilan menggantung sampai timeout.
+            if (closed || ws.readyState !== OPEN) {
+              rej(new Error('socket T3 tertutup'));
+              return;
+            }
             const id = String(nextId++);
             const timer = setTimeout(() => { pending.delete(id); rej(new Error(`timeout ${tag}`)); }, timeoutMs);
             pending.set(id, { res, rej, timer });
@@ -442,6 +618,18 @@ function log(msg) {
 }
 function debug(msg) { if (VERBOSE) log(msg); }
 
+// Pesan error + penyebabnya: `fetch failed` dari undici menyembunyikan alasan aslinya (ENOTFOUND, ECONNRESET, ...)
+// di `err.cause`. Hasil selalu lewat redact().
+export function describeError(err) {
+  const base = String(err?.message ?? err);
+  const c = err?.cause;
+  let cause;
+  if (c && typeof c === 'object') cause = c.code || c.message || c.errors?.[0]?.code || c.errors?.[0]?.message;
+  else if (typeof c === 'string') cause = c;
+  const text = cause && !base.includes(String(cause)) ? `${base} (${cause})` : base;
+  return redact(text);
+}
+
 export function redact(s, extraSecrets) {
   let out = String(s);
   for (const secret of SECRETS) out = out.split(secret).join('[REDACTED]');
@@ -456,6 +644,7 @@ export function redact(s, extraSecrets) {
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/Basic\s+[A-Za-z0-9._~+/=-]+/gi, 'Basic [REDACTED]')
     .replace(/([?&](?:t|token|key)=)[^&\s#"]+/gi, '$1[REDACTED]')
+    .replace(/(x-read-token["']?\s*[:=]\s*["']?)[^"'\s,&}]+/gi, '$1[REDACTED]')
     .replace(/("?(?:token|secret|authorization|api[_-]?key|password)"?\s*[:=]\s*"?)[^"\s,&}]+/gi, '$1[REDACTED]');
 }
 
@@ -473,6 +662,8 @@ export function formatEvent(input, extraSecrets) {
     cacheAgeSec: Number.isFinite(input?.cacheAgeSec) ? Math.max(0, Math.round(input.cacheAgeSec)) : null,
     refreshed: Boolean(input?.refreshed),
     refreshOk: typeof input?.refreshOk === 'boolean' ? input.refreshOk : null,
+    // Alasan refresh dilewati tanpa jadi error: 't3-closed' (T3 tertutup / belum menjawab).
+    refreshSkip: input?.refreshSkip === 't3-closed' ? 't3-closed' : null,
     refreshMs: Number.isFinite(input?.refreshMs) ? Math.max(0, Math.round(input.refreshMs)) : null,
     putMs: Number.isFinite(input?.putMs) ? Math.max(0, Math.round(input.putMs)) : null,
     httpStatus: Number.isFinite(input?.httpStatus) ? Math.trunc(input.httpStatus) : null,
@@ -489,6 +680,7 @@ export function updateStats(prev, event, { putFailed = false } = {}) {
     skipped: Number(prev?.skipped) || 0,
     refreshOk: Number(prev?.refreshOk) || 0,
     refreshErr: Number(prev?.refreshErr) || 0,
+    t3Closed: Number(prev?.t3Closed) || 0,
     putErr: Number(prev?.putErr) || 0,
     lastErr: typeof prev?.lastErr === 'string' ? prev.lastErr : null,
     lastErrAt: Number.isFinite(prev?.lastErrAt) ? prev.lastErrAt : null,
@@ -501,6 +693,7 @@ export function updateStats(prev, event, { putFailed = false } = {}) {
     if (event.refreshOk === true) s.refreshOk += 1;
     else if (event.refreshOk === false) s.refreshErr += 1;
   }
+  if (event?.refreshSkip === 't3-closed') s.t3Closed += 1;
   if (putFailed) s.putErr += 1;
   if (event?.err) {
     s.lastErr = event.err;
@@ -531,4 +724,12 @@ function loadDotEnv(file) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
   }
+}
+
+// Cuma jalan kalau dieksekusi langsung (bukan di-import untuk tes), supaya import nggak memicu PUT.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    log(`gagal: ${describeError(err)}`);
+    process.exitCode = 1;
+  });
 }

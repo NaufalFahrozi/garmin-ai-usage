@@ -102,6 +102,18 @@ function validateValue(value: unknown, depth: number): boolean {
   return false;
 }
 
+/** Snapshot format version the pusher sends and the watch understands. */
+export const SNAPSHOT_VERSION = 1;
+
+/** A snapshot must at least declare `v: 1` and carry a finite numeric `t` (T3 check time); anything else would blank the watch. */
+function hasSnapshotShape(obj: Record<string, unknown>): boolean {
+  return (
+    obj.v === SNAPSHOT_VERSION &&
+    typeof obj.t === 'number' &&
+    Number.isFinite(obj.t)
+  );
+}
+
 export function parseSnapshotJson(text: string): JsonParseResult {
   let parsed: unknown;
   try {
@@ -116,6 +128,10 @@ export function parseSnapshotJson(text: string): JsonParseResult {
 
   if (!validateValue(parsed, 0)) {
     return { ok: false, status: 400, error: 'invalid_snapshot_structure' };
+  }
+
+  if (!hasSnapshotShape(parsed as Record<string, unknown>)) {
+    return { ok: false, status: 400, error: 'invalid_snapshot_schema' };
   }
 
   const sanitized: Record<string, unknown> = {};

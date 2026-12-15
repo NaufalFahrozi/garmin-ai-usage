@@ -24,24 +24,25 @@ export function extractBearerToken(headerValue: string | null): string | null {
 
 /**
  * Extracts READ_TOKEN from (in priority order):
- * 1. Query string `?t=<token>` (simplest for Garmin Connect IQ makeWebRequest)
- * 2. Header `Authorization: Bearer <token>`
- * 3. Header `X-Read-Token: <token>`
+ * 1. Header `Authorization: Bearer <token>` (what the watch sends; never ends up in URL logs)
+ * 2. Header `X-Read-Token: <token>`
+ * 3. Query string `?t=<token>`, kept only for backwards compatibility and quick manual checks:
+ *    URLs are routinely logged by proxies, CDNs and phones, so don't use it for anything permanent.
  */
 export function extractReadToken(request: Request): string | null {
-  try {
-    const url = new URL(request.url);
-    const queryToken = url.searchParams.get('t')?.trim();
-    if (queryToken) return queryToken;
-  } catch {
-    // Ignore malformed URL; fall back to headers.
-  }
-
   const bearer = extractBearerToken(request.headers.get('authorization'));
   if (bearer) return bearer;
 
   const headerToken = request.headers.get('x-read-token')?.trim();
   if (headerToken) return headerToken;
+
+  try {
+    const url = new URL(request.url);
+    const queryToken = url.searchParams.get('t')?.trim();
+    if (queryToken) return queryToken;
+  } catch {
+    // Ignore malformed URL.
+  }
 
   return null;
 }

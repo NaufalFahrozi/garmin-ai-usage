@@ -12,6 +12,8 @@ import {
   readWatchUsbLogs,
   parseCliArgs,
   formatHealthReport,
+  redact,
+  describeError,
 } from './health.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -286,6 +288,54 @@ test('health.mjs --help and --local-only --json smoke checks exit 0', () => {
     assert.equal(parsed.remote.skipped, true);
     assert.equal(parsed.pusher.window.total, 0);
     assert.equal(parsed.usbLogs.present, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('health redact scrubs ?t= / &t= tokens and X-Read-Token headers', () => {
+  assert.ok(!redact('https://x/api/usage?t=abcSECRET123 failed').includes('abcSECRET123'));
+  assert.ok(!redact('https://x/api/usage?v=1&t=zzTOKEN987').includes('zzTOKEN987'));
+  assert.ok(!redact('X-Read-Token: hdrTOKEN555').includes('hdrTOKEN555'));
+  assert.ok(!redact('{"x-read-token":"jsonTOKEN444"}').includes('jsonTOKEN444'));
+});
+
+test('health describeError keeps the cause of "fetch failed" and redacts it', () => {
+  const err = new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }) });
+  assert.equal(describeError(err), 'fetch failed (ECONNRESET)');
+  assert.ok(!describeError(new Error('a', { cause: new Error('?t=SECRETVALUE99') })).includes('SECRETVALUE99'));
+});
+
+test('summarizeEvents counts T3-closed idle runs separately from refresh errors', () => {
+  const sum = summarizeEvents([
+    { ts: 1797324900, action: 'skipped', refreshed: false, refreshOk: null, refreshSkip: 't3-closed', err: null },
+    { ts: 1797324960, action: 'skipped', refreshed: false, refreshOk: null, refreshSkip: 't3-closed', err: null },
+    { ts: 1797325020, action: 'sent', refreshed: true, refreshOk: true, refreshMs: 1500, err: null },
+  ], 0, 1797325030);
+  assert.equal(sum.refresh.t3Closed, 2);
+  assert.equal(sum.refresh.attempts, 1);
+  assert.equal(sum.refresh.err, 0);
+  assert.equal(sum.lastError, null);
+  const text = formatHealthReport({
+    generatedAt: 1797325030, windowHours: 24,
+    pusher: { eventsFileExists: true, window: sum, state: { sentAt: 1797325020, refreshAt: null, stats: { runs: 3, sent: 1, heartbeat: 0, skipped: 2, refreshOk: 1, refreshErr: 0, t3Closed: 2, putErr: 0 } } },
+    remote: { skipped: true, reason: '--local-only' }, usbLogs: { present: false, path: 'x' },
+  });
+  assert.match(text, /T3 closed\s+: 2 run/);
+  assert.match(text, /2 t3-closed/);
+});
+
+test('health.mjs tolerates a state.json that is valid JSON but not an object', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-health-state-'));
+  try {
+    for (const raw of ['123', '[]', '"x"', 'null']) {
+      writeFileSync(join(dir, 'state.json'), raw);
+      const out = execFileSync(process.execPath, [join(HERE, 'health.mjs'), '--local-only', '--json'], {
+        encoding: 'utf8',
+        env: { ...process.env, EVENTS_FILE: join(dir, 'e.jsonl'), STATE_FILE: join(dir, 'state.json'), WATCH_LOGS_DIR: join(dir, 'logs') },
+      });
+      assert.equal(JSON.parse(out).pusher.state, null, raw);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

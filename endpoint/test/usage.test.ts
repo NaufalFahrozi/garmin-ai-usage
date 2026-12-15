@@ -166,8 +166,9 @@ describe('POST/PUT/GET /api/usage', () => {
   it('rejects payloads larger than 2 KB (2048 bytes) and accepts exact 2048 bytes', async () => {
     const store = createMemoryStore();
 
-    // Exact 2048 bytes: {"p":"..."} -> overhead 8 bytes, string length 2040
-    const exact2048 = JSON.stringify({ p: 'a'.repeat(2040) });
+    // Exact 2048 bytes: a valid snapshot header ({"v":1,"t":..}) padded with a filler string
+    const header = Buffer.byteLength(JSON.stringify({ v: 1, t: 1797252106, p: '' }));
+    const exact2048 = JSON.stringify({ v: 1, t: 1797252106, p: 'a'.repeat(2048 - header) });
     assert.equal(Buffer.byteLength(exact2048), 2048);
 
     const okRes = await handleUsageRequest(
@@ -181,7 +182,7 @@ describe('POST/PUT/GET /api/usage', () => {
     assert.equal(okRes.status, 200);
 
     // 2049 bytes without Content-Length (streaming body)
-    const tooBig = JSON.stringify({ p: 'a'.repeat(2041) });
+    const tooBig = JSON.stringify({ v: 1, t: 1797252106, p: 'a'.repeat(2049 - header) });
     assert.equal(Buffer.byteLength(tooBig), 2049);
 
     const stream = new ReadableStream({
@@ -217,6 +218,16 @@ describe('POST/PUT/GET /api/usage', () => {
       ['"hello"', 'expected_json_object'],
       ['null', 'expected_json_object'],
       ['{"__proto__":{"polluted":true}}', 'invalid_snapshot_structure'],
+      ['{}', 'invalid_snapshot_schema'],
+      ['{"a":1}', 'invalid_snapshot_schema'],
+      ['{"t":1797252106}', 'invalid_snapshot_schema'],
+      ['{"v":1}', 'invalid_snapshot_schema'],
+      ['{"v":2,"t":1797252106}', 'invalid_snapshot_schema'],
+      ['{"v":"1","t":1797252106}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":"1797252106"}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":null}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":[1]}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":1e999}', 'invalid_snapshot_structure'],
       ['{"a":{"b":{"c":{"d":{"e":{"f":{"g":1}}}}}}}', 'invalid_snapshot_structure'],
     ];
 
@@ -238,7 +249,7 @@ describe('POST/PUT/GET /api/usage', () => {
       new Request('https://example.vercel.app/api/usage', {
         method: 'POST',
         headers: authHeader,
-        body: JSON.stringify({ v: 1, rx: 1, age: 999999 }),
+        body: JSON.stringify({ v: 1, t: 1797252106, rx: 1, age: 999999 }),
       }),
       { store, env: TEST_ENV, nowSec: () => 5000 },
     );
@@ -248,7 +259,23 @@ describe('POST/PUT/GET /api/usage', () => {
       new Request(`https://example.vercel.app/api/usage?t=${TEST_ENV.READ_TOKEN}`),
       { store, env: TEST_ENV, nowSec: () => 5005 },
     );
-    assert.deepEqual(await getRes.json(), { v: 1, rx: 5000, age: 5 });
+    assert.deepEqual(await getRes.json(), { v: 1, t: 1797252106, rx: 5000, age: 5 });
+
+    // A rejected body must not overwrite the snapshot that is already stored
+    const rejected = await handleUsageRequest(
+      new Request('https://example.vercel.app/api/usage', {
+        method: 'POST',
+        headers: authHeader,
+        body: '{}',
+      }),
+      { store, env: TEST_ENV, nowSec: () => 6000 },
+    );
+    assert.equal(rejected.status, 400);
+    const stillThere = await handleUsageRequest(
+      new Request(`https://example.vercel.app/api/usage?t=${TEST_ENV.READ_TOKEN}`),
+      { store, env: TEST_ENV, nowSec: () => 6001 },
+    );
+    assert.deepEqual(await stillThere.json(), { v: 1, t: 1797252106, rx: 5000, age: 1001 });
   });
 
   it('fails closed when server secrets are missing or storage fails', async () => {
@@ -286,14 +313,75 @@ describe('POST/PUT/GET /api/usage', () => {
     assert.deepEqual(await storeErr.json(), { error: 'storage_error' });
   });
 
-  it('returns 405 for unsupported HTTP methods', async () => {
+  it('returns JSON 405 + Allow for unsupported HTTP methods', async () => {
     const store = createMemoryStore();
-    const res = await handleUsageRequest(
-      new Request('https://example.vercel.app/api/usage', { method: 'DELETE' }),
-      { store, env: TEST_ENV },
+    for (const method of ['DELETE', 'PATCH', 'OPTIONS']) {
+      const res = await handleUsageRequest(
+        new Request('https://example.vercel.app/api/usage', { method }),
+        { store, env: TEST_ENV },
+      );
+      assert.equal(res.status, 405, method);
+      assert.equal(res.headers.get('allow'), 'GET, POST, PUT', method);
+      assert.equal(res.headers.get('content-type'), 'application/json', method);
+      assert.deepEqual(await res.json(), { error: 'method_not_allowed' }, method);
+    }
+  });
+
+  it('api/usage.ts and api/diag.ts export PATCH/DELETE so Vercel routes them to the JSON 405', async () => {
+    const usage = await import('../api/usage.ts');
+    const diag = await import('../api/diag.ts');
+    for (const [name, mod, allow] of [
+      ['usage', usage, 'GET, POST, PUT'],
+      ['diag', diag, 'GET'],
+    ] as const) {
+      for (const method of ['PATCH', 'DELETE'] as const) {
+        assert.equal(typeof mod[method], 'function', `${name} exports ${method}`);
+        const res = await mod[method](
+          new Request(`https://example.vercel.app/api/${name}`, { method }),
+        );
+        assert.equal(res.status, 405, `${name} ${method}`);
+        assert.equal(res.headers.get('allow'), allow, `${name} ${method}`);
+        assert.deepEqual(await res.json(), { error: 'method_not_allowed' });
+      }
+    }
+  });
+
+  it('prefers the Authorization: Bearer header over X-Read-Token and ?t= (query kept only for compatibility)', async () => {
+    const store = createMemoryStore({ data: SAMPLE_SNAPSHOT, rx: 1797252109 });
+    const url = 'https://example.vercel.app/api/usage';
+    const get = (headers: Record<string, string>, query = '') =>
+      handleUsageRequest(new Request(`${url}${query}`, { headers }), {
+        store,
+        env: TEST_ENV,
+        nowSec: () => 1797252110,
+      });
+
+    // Bearer wins even if the other carriers hold a wrong token
+    assert.equal(
+      (await get({ authorization: `Bearer ${TEST_ENV.READ_TOKEN}`, 'x-read-token': 'nope' }, '?t=nope')).status,
+      200,
     );
-    assert.equal(res.status, 405);
-    assert.equal(res.headers.get('allow'), 'GET, POST, PUT');
+    // ...and a wrong Bearer is not rescued by a correct query token
+    assert.equal(
+      (await get({ authorization: 'Bearer nope' }, `?t=${TEST_ENV.READ_TOKEN}`)).status,
+      401,
+    );
+    assert.equal(
+      (await get({ authorization: 'Bearer nope', 'x-read-token': TEST_ENV.READ_TOKEN })).status,
+      401,
+    );
+    // X-Read-Token beats ?t=
+    assert.equal(
+      (await get({ 'x-read-token': TEST_ENV.READ_TOKEN }, '?t=nope')).status,
+      200,
+    );
+    assert.equal(
+      (await get({ 'x-read-token': 'nope' }, `?t=${TEST_ENV.READ_TOKEN}`)).status,
+      401,
+    );
+    // Query token still works on its own (compat)
+    assert.equal((await get({}, `?t=${TEST_ENV.READ_TOKEN}`)).status, 200);
+    assert.equal((await get({})).status, 401);
   });
 
   it('works end-to-end over a local HTTP server', async () => {

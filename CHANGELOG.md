@@ -4,6 +4,24 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+Hardening batch for the pusher and endpoint (audit follow-up to 0.3.0).
+
+### Pusher
+- `rpc.call()` now checks `readyState === OPEN` before `send()` and rejects pending calls when the socket errors or closes, so a closed T3 socket fails immediately instead of hanging for the full 30-45 s timeout.
+- `state.json` is validated field by field (`normalizeState`): non-object JSON, non-finite timestamps and wrongly typed fields are dropped instead of producing `NaN` cooldowns that never expire.
+- A backwards system clock no longer freezes the refresh cooldown or the 10-minute heartbeat: negative elapsed time counts as expired.
+- Error messages keep the cause of `fetch failed` (`ENOTFOUND`, `ECONNRESET`, ...) in the log, `events.jsonl` and `health.mjs`, via `describeError()` which still goes through `redact()`. `redact()` in both `push.mjs` and `health.mjs` explicitly covers `?t=`/`&t=` and `X-Read-Token`.
+- T3 refresh is now per provider (`server.refreshProviders {limitsOnly, instanceId}`; the full-provider refresh only runs when `instanceId` is omitted) and backs off 3, 6, 12, 24, 30 min when a refresh fails or does not advance `checkedAt` (T3 throttling its Antigravity probe). Genuinely stale data is still sent as-is, so the watch keeps seeing it as stale. New `REFRESH_MAX_COOLDOWN_SEC` (default 1800).
+- T3 closed (`server-runtime.json` missing or the port not answering) is recorded as an idle skip (`refreshSkip: "t3-closed"`, stat `t3Closed`) instead of `refreshErr`, and no `t3 auth session issue` is spawned. `health.mjs` reports it separately.
+- The dedupe key rounds reset times to 5 minutes (only for the key; the payload is unchanged), so second-level jitter in `resetsAt` no longer defeats the 10-minute heartbeat dedupe. The first run after upgrading sends one extra snapshot because the key format changed.
+- A network-level PUT failure (for example right after the laptop wakes up) is retried once after 3 s, within the first 90 s of the run.
+
+### Endpoint
+- `PUT`/`POST /api/usage` now requires `"v": 1` and a finite numeric `"t"`; anything else is rejected with `400 invalid_snapshot_schema` (a body such as `{}` can no longer overwrite the stored snapshot).
+- The snapshot store and the diag store share one Upstash `Redis` client (`getDefaultRedis()`); both stores accept an injected client for tests.
+- `api/usage.ts` exports `PATCH` and `DELETE`, so they get the JSON `405` + `Allow` like `api/diag.ts`.
+- `GET /api/usage` reads the token from `Authorization: Bearer` first, then `X-Read-Token`, and only then `?t=` (kept for compatibility). The README example now uses the header.
+
 ## [0.3.0] - 2026-12-15
 
 Renamed the project to **T3 Gauge** and added end-to-end diagnostics, piggybacked remote watch telemetry, and USB log tooling.

@@ -40,7 +40,10 @@ function isValidStoredSnapshot(value: unknown): value is StoredSnapshot {
   );
 }
 
-function createRedis(env: Record<string, string | undefined>): Redis {
+/** The subset of the Upstash client the stores use; tests inject a fake. */
+export type RedisClient = Pick<Redis, 'get' | 'set' | 'pipeline' | 'lrange'>;
+
+export function createRedis(env: Record<string, string | undefined>): Redis {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
 
@@ -55,8 +58,8 @@ function createRedis(env: Record<string, string | undefined>): Redis {
 
 export function createUpstashStore(
   env: Record<string, string | undefined> = process.env,
+  redis: RedisClient = getDefaultRedis(env),
 ): UsageStore {
-  const redis = createRedis(env);
   const key = env.USAGE_STORAGE_KEY || DEFAULT_STORAGE_KEY;
 
   return {
@@ -94,8 +97,8 @@ function parseStoredDiag(raw: unknown): DiagEntry | null {
 
 export function createUpstashDiagStore(
   env: Record<string, string | undefined> = process.env,
+  redis: RedisClient = getDefaultRedis(env),
 ): DiagStore {
-  const redis = createRedis(env);
   const key = env.DIAG_STORAGE_KEY || DEFAULT_DIAG_STORAGE_KEY;
 
   return {
@@ -119,8 +122,22 @@ export function createUpstashDiagStore(
   };
 }
 
+let cachedRedis: Redis | null = null;
 let cachedStore: UsageStore | null = null;
 let cachedDiagStore: DiagStore | null = null;
+
+/**
+ * One shared Upstash client for the snapshot store and the diag store, created
+ * lazily so module import / build time never throws when env vars are missing.
+ */
+export function getDefaultRedis(
+  env: Record<string, string | undefined> = process.env,
+): Redis {
+  if (!cachedRedis) {
+    cachedRedis = createRedis(env);
+  }
+  return cachedRedis;
+}
 
 /**
  * Lazy singleton so module import / build time never throws when env vars
@@ -128,14 +145,14 @@ let cachedDiagStore: DiagStore | null = null;
  */
 export function getDefaultStore(): UsageStore {
   if (!cachedStore) {
-    cachedStore = createUpstashStore(process.env);
+    cachedStore = createUpstashStore(process.env, getDefaultRedis());
   }
   return cachedStore;
 }
 
 export function getDefaultDiagStore(): DiagStore {
   if (!cachedDiagStore) {
-    cachedDiagStore = createUpstashDiagStore(process.env);
+    cachedDiagStore = createUpstashDiagStore(process.env, getDefaultRedis());
   }
   return cachedDiagStore;
 }
