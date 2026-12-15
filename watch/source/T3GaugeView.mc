@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.Notifications;
 import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
@@ -173,6 +174,28 @@ class T3GaugeView extends WatchUi.View {
         _page = (_page + step + PAGES) % PAGES;
         WatchUi.requestUpdate();
         return true;
+    }
+
+    function setPage(page as Number) as Void {
+        if (page >= 0 && page < PAGES) {
+            _page = page;
+            WatchUi.requestUpdate();
+        }
+    }
+
+    //! Dipanggil saat user menekan aksi "Open" di notifikasi: langsung buka halaman detail
+    //! provider terkait (1 = Claude, 2 = Gemini). Didaftarkan di T3GaugeApp.getInitialView().
+    function onNotifMessage(message as Notifications.NotificationMessage) as Void {
+        if (message.type == Notifications.NOTIFICATION_MESSAGE_TYPE_SELECTED) {
+            var key = (message.data instanceof String) ? message.data : message.action;
+            if (key instanceof String) {
+                if ((key as String).equals("c")) {
+                    setPage(1);
+                } else if ((key as String).equals("g")) {
+                    setPage(2);
+                }
+            }
+        }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

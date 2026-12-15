@@ -4,6 +4,17 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-15
+
+Notification overhaul for Forerunner 165 after real-watch testing (icons, anti-stale copy, edge-case hardening, and deep-link `Open` action).
+
+### Watch
+- Regenerated all 10 notification icons at native `56×56` RGBA (`watch/tools/make-notif-icons.py`, `automaticPalette="false" dithering="none" compress="true"`, compiled as 16-bpp + alpha plane `flags=0x001f`) to prevent cropping and black square halos on Garmin OS notification gradients; updated track `#4A4A4A`, `crit` sweep to `86%` (clearer gap vs `full`), `28 px`/`24 px` logo scale, and `54°` reset arrow gap.
+- Replaced stale countdowns in notifications with absolute local clock/date times: 2-line alert title (`Claude 5h · 93%` / `Resets 8:12 PM`, or `Limit reached` / `Limit high` when reset is unknown) and compact 3-line body (dropped duplicate `Back at ...`; `7d` shows absolute reset time only at `≥ 70%`; Claude shows `No reset credits` when `0`; Gemini shows the governing `Claude/GPT 5h`/`7d` window on a single line; backup provider switches to `7d <pw>%` at `≥ 90%` unless `5h` is higher, so no line wraps awkwardly on the round screen). Shared `whenText`/`dateText` moved to `Alerts` and delegated from `Fmt`.
+- Hardened reset notifications: suppresses false `Ready to use` when a shifted window (`≥ 10 min` later) is already at `50%..at-1%` (e.g., reset credit or offline rollover); shows `Waiting for update` when snapshot is not yet refreshed (`pFresh < 0`), and omits redundant `5h 0%` when `pFresh == 0` (with a `5h 0%` fallback if body would otherwise be empty).
+- Added native `"Open"` notification action (`:data` + `:actions` with 3-tier fallback in `Alerts.post`) and foreground `Notifications.registerForNotificationMessages` handler (`T3GaugeView.onNotifMessage`) that jumps straight to the matching provider's detail page (Claude page 2, Gemini page 3).
+- Bumped watch diagnostics version (`Diag.APP_VERSION`) to `0.3.2` and refreshed `docs/screenshots/notifikasi*.png` and `docs/desain.md`.
+
 ## [0.3.1] - 2026-12-15
 
 Hardening batch across the watch app, pusher, and endpoint (audit follow-up to 0.3.0).
@@ -101,7 +112,8 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
-[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.1.0...v0.2.0

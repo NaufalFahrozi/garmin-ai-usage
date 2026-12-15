@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Background;
 import Toybox.Lang;
+import Toybox.Notifications;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
@@ -67,6 +68,12 @@ class T3GaugeApp extends Application.AppBase {
         Store.ensureTemporalEvent();
         var view = new T3GaugeView();
         _reload = view.method(:reload);
+        if (Toybox has :Notifications) {
+            try {
+                Notifications.registerForNotificationMessages(view.method(:onNotifMessage));
+            } catch (e) {
+            }
+        }
         return [view, new T3GaugeDelegate(view)];
     }
 }

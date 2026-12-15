@@ -6,15 +6,15 @@
     <!-- Versi 48x48 untuk tengah gauge di tampilan penuh (nggak dimuat di glance). -->
     <bitmap id="LogoClaudeBig" filename="logo_claude_48.png" />
     <bitmap id="LogoGeminiBig" filename="logo_gemini_48.png" />
-    <!-- Ikon notifikasi 85x85 (preview notifikasi fr165), dibuat watch/tools/make-notif-icons.py. -->
-    <bitmap id="NotifClaudeWarn" filename="notif_claude_warn.png" scope="background" dithering="none" />
-    <bitmap id="NotifClaudeCrit" filename="notif_claude_crit.png" scope="background" dithering="none" />
-    <bitmap id="NotifClaudeFull" filename="notif_claude_full.png" scope="background" dithering="none" />
-    <bitmap id="NotifClaudeReset" filename="notif_claude_reset.png" scope="background" dithering="none" />
-    <bitmap id="NotifClaudeResetW" filename="notif_claude_resetw.png" scope="background" dithering="none" />
-    <bitmap id="NotifGeminiWarn" filename="notif_gemini_warn.png" scope="background" dithering="none" />
-    <bitmap id="NotifGeminiCrit" filename="notif_gemini_crit.png" scope="background" dithering="none" />
-    <bitmap id="NotifGeminiFull" filename="notif_gemini_full.png" scope="background" dithering="none" />
-    <bitmap id="NotifGeminiReset" filename="notif_gemini_reset.png" scope="background" dithering="none" />
-    <bitmap id="NotifGeminiResetW" filename="notif_gemini_resetw.png" scope="background" dithering="none" />
+    <!-- Ikon notifikasi 56x56 RGBA (ukuran native 1:1 fr165, 16-bpp + alpha plane), dibuat watch/tools/make-notif-icons.py. -->
+    <bitmap id="NotifClaudeWarn" filename="notif_claude_warn.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifClaudeCrit" filename="notif_claude_crit.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifClaudeFull" filename="notif_claude_full.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifClaudeReset" filename="notif_claude_reset.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifClaudeResetW" filename="notif_claude_resetw.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifGeminiWarn" filename="notif_gemini_warn.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifGeminiCrit" filename="notif_gemini_crit.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifGeminiFull" filename="notif_gemini_full.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifGeminiReset" filename="notif_gemini_reset.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifGeminiResetW" filename="notif_gemini_resetw.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
 </drawables>

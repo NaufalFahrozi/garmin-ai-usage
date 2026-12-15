@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Buat ikon notifikasi 85x85 (ukuran preview notifikasi fr165, simulator.json `notification.icon`).
+"""Buat ikon notifikasi 56x56 RGBA (ukuran native 1:1 slot `notification.icon` fr165).
+
+Di hardware asli Forerunner 165, ikon notifikasi berukuran lebih besar (mis. 85x85) bisa
+terpotong/ter-crop, bukan diskalakan OS. Jadi ikon dibuat tepat 56x56 dengan latar transparan
+(RGBA, dikompilasi `automaticPalette="false" dithering="none" compress="true"` -> 16-bpp + alpha)
+supaya menyatu mulus di atas gradien latar notifikasi Garmin OS.
 
 Notifikasi dikirim dari background (memori 64 KB), jadi ikonnya bitmap jadi, bukan digambar saat jalan.
 Komposisi mengikuti tampilan app: logo provider resmi di tengah cincin.
   - warn: cincin sesi 5 jam amber 82% di atas jalur abu (80-89%, saat ambang alert diset 80%).
-  - crit: cincin sesi 5 jam merah 92% di atas jalur abu (90-99%: beda 92 vs 95% nggak terbaca sekilas).
+  - crit: cincin sesi 5 jam merah 86% di atas jalur abu (90-99%: celah ~15 px agar jelas beda dari full).
   - full: cincin merah tertutup penuh (100%, habis total).
   - reset: cincin hijau dengan kepala panah (simbol "terisi lagi").
   - resetw: sama tapi kuning, untuk reset saat limit mingguan masih >= 90%.
 
-  python watch/tools/make-notif-icons.py <logo_claude_hires.png> <logo_gemini_hires.png> [out_dir]
+  python watch/tools/make-notif-icons.py [logo_claude.png logo_gemini.png [out_dir]]
 
 Logo hi-res: sumber resmi di watch/resources/drawables/LOGOS.md (claude.com/icon.png, ikon Gemini gstatic).
+Tanpa argumen, fallback memakai watch/resources/drawables/logo_{claude,gemini}_48.png.
 """
 import math
 import sys
@@ -19,15 +25,15 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-SIZE = 85           # preview notifikasi fr165; versi buka (56x56) diskalakan sistem
-SS = 8              # supersampling
-TRACK = (0x38, 0x38, 0x38, 255)
+SIZE = 56           # native 1:1 slot notifikasi fr165 (anti-crop di hardware asli)
+SS = 8              # supersampling untuk cincin & kepala panah
+TRACK = (0x4A, 0x4A, 0x4A, 255)
 CRIT = (0xFF, 0x40, 0x40, 255)
 OK = (0x33, 0xDD, 0x77, 255)
 WARN = (0xFF, 0xAA, 0x00, 255)
-RING_W = 10         # tebal cincin (px di 85x85), ~6,6 px saat diperkecil ke 56
-LOGO = 40           # sisi logo (px) untuk warn/crit/full
-LOGO_RESET = 36     # sedikit lebih kecil untuk reset/resetw supaya nggak mepet ujung dalam kepala panah
+RING_W = 6          # tebal cincin (px di 56x56); diameter luar 54 px, lubang dalam 42 px
+LOGO = 28           # sisi logo (px) untuk warn/crit/full (tajam seperti glance, moat 7 px/sisi)
+LOGO_RESET = 24     # jarak aman dari sayap dalam kepala panah (moat 9 px/sisi)
 
 
 def ring(draw, box, width, color, start_deg, sweep_deg):
@@ -57,8 +63,8 @@ def arrow_head(draw, cx, cy, r, ang_deg, width, color):
     # arah tangen searah jarum jam (koordinat layar: y ke bawah)
     tx, ty = -math.sin(a), math.cos(a)
     nx, ny = math.cos(a), math.sin(a)
-    L = width * 1.85
-    Wd = width * 1.2
+    L = width * 1.75
+    Wd = width * 1.1
     tip = (px + tx * L * 0.9, py + ty * L * 0.9)
     b1 = (px + nx * Wd - tx * L * 0.25, py + ny * Wd - ty * L * 0.25)
     b2 = (px - nx * Wd - tx * L * 0.25, py - ny * Wd - ty * L * 0.25)
@@ -79,42 +85,48 @@ def make(logo, kind):
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     w = RING_W * SS
-    pad = 2 * SS  # 2 px margin supaya tepi nggak terpotong saat diskalakan
+    pad = 1 * SS  # margin 1 px -> diameter luar 54 px
     box = (pad, pad, S - pad - 1, S - pad - 1)
-    cx = cy = S / 2
+    cx = cy = (S - 1) / 2
     r = (box[2] - box[0]) / 2 - w / 2
     if kind in ('warn', 'crit', 'full'):
         d.ellipse(box, outline=TRACK, width=w)
         if kind == 'warn':
             ring(d, box, w, WARN, 0, 360 * 0.82)
         else:
-            ring(d, box, w, CRIT, 0, 360 * 0.92 if kind == 'crit' else 360)
+            ring(d, box, w, CRIT, 0, 360 * 0.86 if kind == 'crit' else 360)
         logo_sz = LOGO
     else:
         color = OK if kind == 'reset' else WARN
         # Cincin hampir penuh dengan celah + kepala panah: simbol refresh yang tetap terbaca kecil.
-        gap = 52
+        gap = 54
         ring(d, box, w, color, gap / 2, 360 - gap - 14)
         arrow_head(d, cx, cy, r, -90 + 360 - gap / 2 - 14, w, color)
         logo_sz = LOGO_RESET
-    lg = logo.resize((logo_sz * SS, logo_sz * SS), Image.LANCZOS)
-    img.alpha_composite(lg, ((S - logo_sz * SS) // 2, (S - logo_sz * SS) // 2))
+    # Downscale cincin terlebih dulu ke ukuran target, lalu composite logo langsung pada skala target
+    # 28/24 px supaya logo tetap tajam (tidak pernah di-upscale 8x lalu di-downscale) dan presisi.
     small = img.resize((SIZE, SIZE), Image.LANCZOS)
-    # Diratakan ke latar hitam (latar notifikasi fr165): alpha parsial dari PNG RGBA jadi bergerigi
-    # di simulator (terlihat dibulatkan ke transparan/tidak), sedangkan tepi yang sudah dicampur ke
-    # hitam tetap halus.
-    flat = Image.new('RGB', (SIZE, SIZE), (0, 0, 0))
-    flat.paste(small, (0, 0), small)
-    return flat
+    lg = logo.resize((logo_sz, logo_sz), Image.LANCZOS)
+    off = (SIZE - logo_sz) // 2
+    small.alpha_composite(lg, (off, off))
+    return small
 
 
 def main():
-    if len(sys.argv) < 3:
+    drawables = Path(__file__).resolve().parent.parent / 'resources' / 'drawables'
+    if len(sys.argv) == 1:
+        c_src = drawables / 'logo_claude_48.png'
+        g_src = drawables / 'logo_gemini_48.png'
+        out = drawables
+    elif len(sys.argv) >= 3:
+        c_src = Path(sys.argv[1])
+        g_src = Path(sys.argv[2])
+        out = Path(sys.argv[3]) if len(sys.argv) > 3 else drawables
+    else:
         print(__doc__)
         sys.exit(1)
-    out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).resolve().parent.parent / 'resources' / 'drawables'
     out.mkdir(parents=True, exist_ok=True)
-    for name, src in (('claude', sys.argv[1]), ('gemini', sys.argv[2])):
+    for name, src in (('claude', c_src), ('gemini', g_src)):
         logo = logo_layer(src)
         for kind in ('warn', 'crit', 'full', 'reset', 'resetw'):
             make(logo, kind).save(out / f'notif_{name}_{kind}.png')

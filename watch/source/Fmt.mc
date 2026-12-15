@@ -1,7 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Time;
-import Toybox.Time.Gregorian;
 
 //! Helper format & gambar yang cuma dipakai app penuh (halaman 1-3, footer, menu). Sengaja tanpa
 //! :glance (beda dengan Store) supaya nggak ikut dimuat di glance yang memorinya 64 KB.
@@ -62,25 +61,14 @@ module Fmt {
         return Time.now().value();
     }
 
-    //! Jam reset absolut, waktu lokal: "16:40" kalau hari ini, "Fri 09:00" kalau dalam seminggu,
-    //! selebihnya "Dec 20". Nama hari/bulan dari Gregorian.info FORMAT_MEDIUM (ikut bahasa jam).
+    //! Jam reset absolut, waktu lokal (delegasi ke Alerts agar zero duplikasi bytecode).
     function whenText(t as Number) as String {
-        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_MEDIUM);
-        var today = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
-        var clock = Alerts.clockText(t);
-        if (i.day == today.day && i.month.equals(today.month) && t - now() < 86400) {
-            return clock;
-        }
-        if (t - now() < 6 * 86400) {
-            return (i.day_of_week as String) + " " + clock;
-        }
-        return dateText(t);
+        return Alerts.whenText(t);
     }
 
-    //! Tanggal pendek "Dec 20".
+    //! Tanggal pendek "Dec 20" (delegasi ke Alerts agar zero duplikasi bytecode).
     function dateText(t as Number) as String {
-        var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_MEDIUM);
-        return (i.month as String) + " " + (i.day as Number).format("%d");
+        return Alerts.dateText(t);
     }
 
     //! Kenapa data lama, dari dua jam berbeda di snapshot:
