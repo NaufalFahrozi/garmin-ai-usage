@@ -98,4 +98,6 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - **Aksi START `"Open"` (`Alerts.mc`, `T3GaugeApp.mc`, `T3GaugeView.mc`):** fallback 3 lapis di `Alerts.post`, `registerForNotificationMessages` di foreground (0 B di background/glance) langsung melompat ke halaman detail Claude (hal 2) / Gemini (hal 3).
 - Lolos uji simulator (background ~19,1/59,9 KB, glance ~24,6/59,9 KB, app ~38,8/763,6 KB), cross-review Hydrogen, build produksi 0 warning, dan disideload ke Forerunner 165.
 
-**Langkah berikutnya:** verifikasi visual & OTA `v0.3.2` di Forerunner 165 asli setelah kabel USB dicabut, lalu terbitkan GitHub Release `v0.3.2`. `v0.4.0` (proyeksi kuota) ditunda sesuai keputusan Nopal.
+- **Verifikasi OTA `v0.3.2` (16 Des 2026):** app di-uninstall dari jam lalu dipasang ulang bersih; `health.mjs` → `Watch: v0.3.2`, 13 ok / 0 err; `T3Gauge.TXT` terisi println. Rilis source-only `v0.3.2`. Belum dicek di jam asli: tampilan notifikasi baru + aksi `Open` (tunggu notif asli berikutnya).
+
+**Langkah berikutnya:** `v0.3.3` telemetri & logger lebih lengkap (sedang dikerjakan orkestrator di worktree: notifikasi terakhir, counter pemakaian UI, setelan, skew jam, firmware, skip BLE, `pusher/out/history.jsonl`, rincian waktu refresh). `v0.4.0` (proyeksi kuota) ditunda sesuai keputusan Nopal.

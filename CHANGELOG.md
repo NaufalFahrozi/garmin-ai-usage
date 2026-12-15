@@ -15,6 +15,9 @@ Notification overhaul for Forerunner 165 after real-watch testing (icons, anti-s
 - Added native `"Open"` notification action (`:data` + `:actions` with 3-tier fallback in `Alerts.post`) and foreground `Notifications.registerForNotificationMessages` handler (`T3GaugeView.onNotifMessage`) that jumps straight to the matching provider's detail page (Claude page 2, Gemini page 3).
 - Bumped watch diagnostics version (`Diag.APP_VERSION`) to `0.3.2` and refreshed `docs/screenshots/notifikasi*.png` and `docs/desain.md`.
 
+### Notes
+- The watch names an app's Storage and `System.println` log after the PRG file name used at its *first* install (per app UUID), and deleting the `.prg` over USB does not uninstall it. A watch that first got this app as `AiUsage.prg` keeps writing `AiUsage.DAT`/`AiUsage.TXT`. For a clean `T3Gauge` name, remove the app on the watch ("Delete from device") and sideload again; this resets on-watch settings and diagnostics.
+
 ## [0.3.1] - 2026-12-15
 
 Hardening batch across the watch app, pusher, and endpoint (audit follow-up to 0.3.0).
