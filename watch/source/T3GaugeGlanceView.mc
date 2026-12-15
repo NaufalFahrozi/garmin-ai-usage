@@ -50,7 +50,7 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
             _loading = true;
             _loadStart = System.getTimer();
             try {
-                Fetch.request(method(:onReceive));
+                Fetch.request("g", method(:onReceive));
             } catch (e) {
                 _loading = false;
             }
@@ -60,6 +60,7 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
         _loading = false;
         Fetch.persist(responseCode, data);
+        Diag.recordFetch("g", Fetch.resultCode(responseCode, data), System.getTimer() - _loadStart);
         WatchUi.requestUpdate();
     }
 

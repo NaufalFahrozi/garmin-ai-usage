@@ -42,14 +42,16 @@ jobs:
         run: for f in pusher/*.mjs watch/*.mjs; do node --check "$f"; done
       - name: Python syntax check
         run: python3 -m py_compile watch/tools/*.py
-      - name: Pusher snapshot unit tests
-        run: node --test pusher/push.test.mjs
+      - name: Pusher & health unit tests
+        run: node --test pusher/*.test.mjs
       - name: CLI help smoke checks
         run: |
           node pusher/push.mjs --help > /dev/null
+          node pusher/health.mjs --help > /dev/null
           node pusher/sample-snapshot.mjs --help > /dev/null
           node watch/build.mjs --help > /dev/null
           node watch/install.mjs --help > /dev/null
+          node watch/logs.mjs --help > /dev/null
       - name: Sample snapshots (normal, critical, stale)
         run: |
           for flags in "" "--kritis" "--stale" "--laptop-off" "--t3-closed"; do

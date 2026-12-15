@@ -30,7 +30,9 @@ module Fetch {
         return d < 0 ? 999999 : d;
     }
 
-    function request(callback as Method(responseCode as Number, data as Dictionary or String or Null) as Void) as Void {
+    //! src = sumber request untuk diagnostik ("b" background, "g" glance, "a" app); ikut terkirim di
+    //! header X-T3G-Diag (Diag.headerValue) pada GET yang sama, tanpa request tambahan.
+    function request(src as String, callback as Method(responseCode as Number, data as Dictionary or String or Null) as Void) as Void {
         try {
             Application.Storage.setValue("at", Time.now().value());
         } catch (e) {
@@ -47,11 +49,42 @@ module Fetch {
         if (token.length() > 0) {
             headers.put("Authorization", "Bearer " + token);
         }
+        if (shouldSendDiag()) {
+            headers.put("X-T3G-Diag", Diag.headerValue(src));
+        }
         Communications.makeWebRequest(url, null, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
             :headers => headers,
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         }, callback);
+    }
+
+    //! Fallback aman: kalau sebelumnya ditolak karena header (-200 INVALID_HTTP_HEADER_FIELDS) atau
+    //! ukuran request (-102 BLE_REQUEST_TOO_LARGE), lewati header X-T3G-Diag selama 24 jam (atau
+    //! sampai Reset stats) supaya jam nggak pernah gagal baca snapshot gara-gara telemetri.
+    function shouldSendDiag() as Boolean {
+        try {
+            var err = Application.Storage.getValue("err");
+            if (err instanceof Number && ((err as Number) == -200 || (err as Number) == -102)) {
+                return false;
+            }
+            var d = Diag.read();
+            var le = d.get("le");
+            if (le instanceof Number && ((le as Number) == -200 || (le as Number) == -102)) {
+                var letTs = Diag.num(d, "let");
+                var age = Time.now().value() - letTs;
+                if (letTs > 0 && age >= 0 && age < 86400) {
+                    return false;
+                }
+            }
+        } catch (e) {
+        }
+        return true;
+    }
+
+    //! Kode hasil untuk diagnostik: HTTP 200 tapi bukan snapshot (nggak ada "v") = ERR_BAD_PAYLOAD.
+    function resultCode(responseCode as Number, data as Dictionary or String or Null) as Number {
+        return (responseCode == 200 && !(data instanceof Dictionary && data.hasKey("v"))) ? ERR_BAD_PAYLOAD : responseCode;
     }
 
     //! Simpan snapshot kalau sukses. Kalau gagal, snapshot lama DIBIARKAN dan cuma kode error yang dicatat.
@@ -167,6 +200,7 @@ module Fetch {
                 showNotif(
                     name + " · " + p.format("%d") + "%\n" + (reset > now ? "5h resets " + shortDuration(reset - now) : "5h limit high"),
                     "5h limit", alertIcon(key, p), body, dismiss);
+                Diag.recordNotif(1, p);
                 state.put(key, mark);
                 return 3;
             }
@@ -195,6 +229,7 @@ module Fetch {
             showNotif(
                 name + " 5h reset\n" + (weekHigh ? "7d still " + pw.format("%d") + "%" : "Ready to use"),
                 weekHigh ? "7d limit high" : "5h reset", resetIcon(key, weekHigh), info, dismiss);
+            Diag.recordNotif(2, pFresh);
             state.remove(key);
             return 3;
         }

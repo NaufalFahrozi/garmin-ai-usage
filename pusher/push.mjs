@@ -21,7 +21,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +50,9 @@ const MAX_CACHE_AGE_MS = Number(process.env.MAX_CACHE_AGE_SEC || 180) * 1000;
 const REFRESH_COOLDOWN_MS = Number(process.env.REFRESH_COOLDOWN_SEC || 180) * 1000;
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_SEC || 600) * 1000;
 const OUT_FILE = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
-const STATE_FILE = join(HERE, 'out', 'state.json');
+const EVENTS_FILE = process.env.EVENTS_FILE || join(HERE, 'out', 'events.jsonl');
+const STATE_FILE = process.env.STATE_FILE || join(HERE, 'out', 'state.json');
+const ERR_MAX_LEN = 200;
 const PUSH_URL = process.env.PUSH_URL || '';
 const PUSH_SECRET = process.env.PUSH_SECRET || '';
 
@@ -62,7 +64,7 @@ const PROVIDERS = [
 ];
 
 // Secret yang sedang aktif di proses ini; redact() menyamarkan nilai literalnya di semua log.
-const SECRETS = new Set([PUSH_SECRET].filter((s) => s && s.length >= 8));
+const SECRETS = new Set([PUSH_SECRET, process.env.READ_TOKEN].filter((s) => s && s.length >= 8));
 
 // Cuma jalan kalau dieksekusi langsung (bukan di-import untuk tes), supaya import nggak memicu PUT.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -83,98 +85,165 @@ async function main() {
     return;
   }
 
-  let limits = readCaches();
-  const checked = PROVIDERS.map((p) => checkedAtMs(limits[p.instanceId]));
-  const incomplete = checked.some((ms) => ms === 0);
-  const age = Date.now() - Math.min(...checked);
-
+  const ev = {
+    action: 'error',
+    cacheAgeSec: null,
+    refreshed: false,
+    refreshOk: null,
+    refreshMs: null,
+    putMs: null,
+    httpStatus: null,
+    bytes: null,
+    err: null,
+  };
+  let putFailed = false;
+  let didRefresh = false;
+  let didSend = false;
   const state = readState();
-  const sinceRefresh = Date.now() - (state.refreshAt || 0);
 
-  if (!NO_REFRESH && (incomplete || !(age <= MAX_CACHE_AGE_MS)) && sinceRefresh >= REFRESH_COOLDOWN_MS) {
-    log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit...`);
-    state.refreshAt = Date.now();
-    writeState(state);
-    try {
-      const fresh = await refreshViaT3();
-      for (const p of PROVIDERS) {
-        const f = fresh[p.instanceId];
-        // Hasil refresh yang gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
-        const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
-        if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) {
-          limits[p.instanceId] = fresh[p.instanceId];
+  try {
+    let limits = readCaches();
+    const checked = PROVIDERS.map((p) => checkedAtMs(limits[p.instanceId]));
+    const incomplete = checked.some((ms) => ms === 0);
+    const age = Date.now() - Math.min(...checked);
+    ev.cacheAgeSec = !incomplete && Number.isFinite(age) ? Math.max(0, Math.round(age / 1000)) : null;
+
+    const sinceRefresh = Date.now() - (state.refreshAt || 0);
+
+    if (!NO_REFRESH && (incomplete || !(age <= MAX_CACHE_AGE_MS)) && sinceRefresh >= REFRESH_COOLDOWN_MS) {
+      log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit...`);
+      state.refreshAt = Date.now();
+      didRefresh = true;
+      if (!DRY_RUN) writeState({ ...readState(), refreshAt: state.refreshAt });
+      ev.refreshed = true;
+      const refreshStart = Date.now();
+      try {
+        const fresh = await refreshViaT3();
+        ev.refreshMs = Math.max(0, Date.now() - refreshStart);
+        ev.refreshOk = true;
+        for (const p of PROVIDERS) {
+          const f = fresh[p.instanceId];
+          // Hasil refresh yang gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
+          const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
+          if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) {
+            limits[p.instanceId] = fresh[p.instanceId];
+          }
         }
+      } catch (err) {
+        // T3 mati atau token gagal: tetap kirim isi cache. `t` snapshot = waktu cek T3 terbaru,
+        // jadi jam tetap bisa menilai datanya basi walau pusher terus mengirim.
+        ev.refreshMs = Math.max(0, Date.now() - refreshStart);
+        ev.refreshOk = false;
+        const msg = redact(err?.message ?? String(err));
+        ev.err = `refresh: ${msg}`;
+        log(`refresh gagal, pakai cache: ${msg}`);
       }
+    }
+
+    const snap = buildSnapshot(limits);
+    if (PROVIDERS.every((p) => snap[p.key] === null)) {
+      // Jangan timpa snapshot bagus terakhir di endpoint dengan data kosong.
+      throw new Error('nggak ada data limit sama sekali (cache T3 kosong/rusak), batal kirim');
+    }
+    const body = JSON.stringify(snap);
+    const bytes = Buffer.byteLength(body);
+    ev.bytes = bytes;
+    (DRY_RUN ? log : debug)(`snapshot ${bytes} byte`);
+    debug(body);
+
+    if (DRY_RUN) {
+      mkdirSync(dirname(OUT_FILE), { recursive: true });
+      const tmp = `${OUT_FILE}.${process.pid}.tmp`;
+      writeFileSync(tmp, body);
+      renameSync(tmp, OUT_FILE);
+      log(`dry-run: ditulis ke ${OUT_FILE}`);
+      ev.action = 'dry-run';
+      return;
+    }
+
+    if (!PUSH_URL || !PUSH_SECRET) {
+      throw new Error('PUSH_URL dan PUSH_SECRET belum diisi (lihat .env.example). Pakai --dry-run dulu.');
+    }
+    // https wajib; http cuma boleh ke loopback untuk tes lokal endpoint (vercel dev).
+    if (!/^https:\/\//i.test(PUSH_URL) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(PUSH_URL)) {
+      throw new Error('PUSH_URL harus https:// (http cuma untuk localhost)');
+    }
+    // Kirim cuma kalau angka berubah (abaikan waktu cek t/k), atau heartbeat sudah jatuh tempo.
+    const key = contentKey(snap);
+    const sinceSent = Date.now() - (state.sentAt || 0);
+    if (!FORCE && key === state.sentKey && sinceSent < HEARTBEAT_MS) {
+      debug(`angka sama, kiriman terakhir ${fmtAge(sinceSent)} lalu: lewati`);
+      ev.action = 'skipped';
+      return;
+    }
+    const putStart = Date.now();
+    let res;
+    try {
+      res = await fetch(PUSH_URL, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${PUSH_SECRET}` },
+        body,
+        signal: AbortSignal.timeout(15000),
+      });
+      ev.putMs = Math.max(0, Date.now() - putStart);
+      ev.httpStatus = res.status;
     } catch (err) {
-      // T3 mati atau token gagal: tetap kirim isi cache. `t` snapshot = waktu cek T3 terbaru,
-      // jadi jam tetap bisa menilai datanya basi walau pusher terus mengirim.
-      log(`refresh gagal, pakai cache: ${redact(err?.message ?? String(err))}`);
+      ev.putMs = Math.max(0, Date.now() - putStart);
+      putFailed = true;
+      throw err;
+    }
+    if (!res.ok) {
+      putFailed = true;
+      throw new Error(`endpoint balas HTTP ${res.status}`);
+    }
+    const isHeartbeat = key === state.sentKey;
+    log(`terkirim (HTTP ${res.status})${isHeartbeat ? ', heartbeat' : ''}`);
+    ev.action = isHeartbeat ? 'heartbeat' : 'sent';
+    state.sentKey = key;
+    state.sentAt = Date.now();
+    didSend = true;
+  } catch (err) {
+    ev.action = 'error';
+    const msg = redact(err?.message ?? String(err));
+    ev.err = ev.err ? `${ev.err} | ${msg}` : msg;
+    throw err;
+  } finally {
+    if (!DRY_RUN) {
+      const record = formatEvent({ ts: sec(Date.now()), ...ev });
+      appendJsonl(EVENTS_FILE, record);
+      // Baca ulang state supaya run manual & Task Scheduler yang bersamaan nggak saling menimpa.
+      const latest = readState();
+      if (didRefresh) latest.refreshAt = state.refreshAt;
+      if (didSend) {
+        latest.sentKey = state.sentKey;
+        latest.sentAt = state.sentAt;
+      }
+      latest.stats = updateStats(latest.stats, record, { putFailed });
+      writeState(latest);
     }
   }
-
-  const snap = buildSnapshot(limits);
-  if (PROVIDERS.every((p) => snap[p.key] === null)) {
-    // Jangan timpa snapshot bagus terakhir di endpoint dengan data kosong.
-    throw new Error('nggak ada data limit sama sekali (cache T3 kosong/rusak), batal kirim');
-  }
-  const body = JSON.stringify(snap);
-  (DRY_RUN ? log : debug)(`snapshot ${Buffer.byteLength(body)} byte`);
-  debug(body);
-
-  if (DRY_RUN) {
-    mkdirSync(dirname(OUT_FILE), { recursive: true });
-    const tmp = `${OUT_FILE}.${process.pid}.tmp`;
-    writeFileSync(tmp, body);
-    renameSync(tmp, OUT_FILE);
-    log(`dry-run: ditulis ke ${OUT_FILE}`);
-    return;
-  }
-
-  if (!PUSH_URL || !PUSH_SECRET) {
-    throw new Error('PUSH_URL dan PUSH_SECRET belum diisi (lihat .env.example). Pakai --dry-run dulu.');
-  }
-  // https wajib; http cuma boleh ke loopback untuk tes lokal endpoint (vercel dev).
-  if (!/^https:\/\//i.test(PUSH_URL) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(PUSH_URL)) {
-    throw new Error('PUSH_URL harus https:// (http cuma untuk localhost)');
-  }
-  // Kirim cuma kalau angka berubah (abaikan waktu cek t/k), atau heartbeat sudah jatuh tempo.
-  const key = contentKey(snap);
-  const sinceSent = Date.now() - (state.sentAt || 0);
-  if (!FORCE && key === state.sentKey && sinceSent < HEARTBEAT_MS) {
-    debug(`angka sama, kiriman terakhir ${fmtAge(sinceSent)} lalu: lewati`);
-    return;
-  }
-  const res = await fetch(PUSH_URL, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${PUSH_SECRET}` },
-    body,
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`endpoint balas HTTP ${res.status}`);
-  log(`terkirim (HTTP ${res.status})${key === state.sentKey ? ', heartbeat' : ''}`);
-  state.sentKey = key;
-  state.sentAt = Date.now();
-  writeState(state);
 }
 
 // ---------- state antar-run (out/state.json, gitignored; isinya cuma waktu + ringkasan angka) ----------
 
 function readState() {
   try {
-    return JSON.parse(readFileSync(STATE_FILE, 'utf8')) || {};
+    const parsed = JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
 }
 
 function writeState(state) {
+  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
   try {
     mkdirSync(dirname(STATE_FILE), { recursive: true });
     // Nama tmp per proses: run manual bisa bersamaan dengan run Task Scheduler.
-    const tmp = `${STATE_FILE}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(state));
     renameSync(tmp, STATE_FILE);
   } catch (err) {
+    try { rmSync(tmp, { force: true }); } catch {}
     log(`gagal tulis state: ${redact(err?.message ?? String(err))}`);
   }
 }
@@ -372,12 +441,88 @@ function log(msg) {
   }
 }
 function debug(msg) { if (VERBOSE) log(msg); }
-function redact(s) {
+
+export function redact(s, extraSecrets) {
   let out = String(s);
   for (const secret of SECRETS) out = out.split(secret).join('[REDACTED]');
+  if (extraSecrets) {
+    for (const secret of extraSecrets) {
+      if (typeof secret === 'string' && secret.length >= 4) {
+        out = out.split(secret).join('[REDACTED]');
+      }
+    }
+  }
   return out
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/g, 'Bearer [REDACTED]')
-    .replace(/("?(?:token|secret|authorization)"?\s*[:=]\s*"?)[^"\s,}]+/gi, '$1[REDACTED]');
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+    .replace(/Basic\s+[A-Za-z0-9._~+/=-]+/gi, 'Basic [REDACTED]')
+    .replace(/([?&](?:t|token|key)=)[^&\s#"]+/gi, '$1[REDACTED]')
+    .replace(/("?(?:token|secret|authorization|api[_-]?key|password)"?\s*[:=]\s*"?)[^"\s,&}]+/gi, '$1[REDACTED]');
+}
+
+export function formatEvent(input, extraSecrets) {
+  const rawErr = input?.err == null || input.err === '' ? null : String(input.err);
+  const home = homedir();
+  const cleanErr = rawErr === null
+    ? null
+    : redact(rawErr, extraSecrets)
+      .split(home).join('~')
+      .replace(/[\r\n]+/g, ' ').trim().slice(0, ERR_MAX_LEN);
+  return {
+    ts: Number.isFinite(input?.ts) ? Math.floor(input.ts) : sec(Date.now()),
+    action: typeof input?.action === 'string' && input.action ? input.action : 'error',
+    cacheAgeSec: Number.isFinite(input?.cacheAgeSec) ? Math.max(0, Math.round(input.cacheAgeSec)) : null,
+    refreshed: Boolean(input?.refreshed),
+    refreshOk: typeof input?.refreshOk === 'boolean' ? input.refreshOk : null,
+    refreshMs: Number.isFinite(input?.refreshMs) ? Math.max(0, Math.round(input.refreshMs)) : null,
+    putMs: Number.isFinite(input?.putMs) ? Math.max(0, Math.round(input.putMs)) : null,
+    httpStatus: Number.isFinite(input?.httpStatus) ? Math.trunc(input.httpStatus) : null,
+    bytes: Number.isFinite(input?.bytes) ? Math.max(0, Math.trunc(input.bytes)) : null,
+    err: cleanErr,
+  };
+}
+
+export function updateStats(prev, event, { putFailed = false } = {}) {
+  const s = {
+    runs: Number(prev?.runs) || 0,
+    sent: Number(prev?.sent) || 0,
+    heartbeat: Number(prev?.heartbeat) || 0,
+    skipped: Number(prev?.skipped) || 0,
+    refreshOk: Number(prev?.refreshOk) || 0,
+    refreshErr: Number(prev?.refreshErr) || 0,
+    putErr: Number(prev?.putErr) || 0,
+    lastErr: typeof prev?.lastErr === 'string' ? prev.lastErr : null,
+    lastErrAt: Number.isFinite(prev?.lastErrAt) ? prev.lastErrAt : null,
+  };
+  s.runs += 1;
+  if (event?.action === 'sent') s.sent += 1;
+  else if (event?.action === 'heartbeat') s.heartbeat += 1;
+  else if (event?.action === 'skipped') s.skipped += 1;
+  if (event?.refreshed) {
+    if (event.refreshOk === true) s.refreshOk += 1;
+    else if (event.refreshOk === false) s.refreshErr += 1;
+  }
+  if (putFailed) s.putErr += 1;
+  if (event?.err) {
+    s.lastErr = event.err;
+    s.lastErrAt = Number.isFinite(event.ts) ? event.ts : sec(Date.now());
+  }
+  return s;
+}
+
+export function appendJsonl(file, obj, maxBytes = LOG_MAX_BYTES) {
+  if (!file) return false;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    try {
+      if (existsSync(file) && statSync(file).size > maxBytes) renameSync(file, `${file}.1`);
+    } catch {
+      // File sedang dibuka proses lain (Windows mengunci rename): rotasi dicoba lagi run berikutnya.
+    }
+    appendFileSync(file, JSON.stringify(obj) + '\n');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function loadDotEnv(file) {

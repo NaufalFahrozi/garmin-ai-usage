@@ -99,6 +99,83 @@ Syarat Connect IQ yang sudah dipenuhi endpoint ini:
 - Payload JSON datar dan sangat kecil (~184 byte), aman untuk memori widget/glance Connect IQ.
 - `READ_TOKEN` di-generate dengan `base64url` (`[A-Za-z0-9_-]`), bebas karakter khusus URL.
 
+### 3. Telemetri jam — header `X-T3G-Diag` di `GET /api/usage`
+
+Jam bisa menitipkan diagnostik ringkas di request baca yang memang sudah jalan, jadi **tanpa request HTTP tambahan**:
+
+```
+X-T3G-Diag: v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;mb=14208;mg=11200;ma=18400;bat=98;nf=1;le=-104;let=1797324000;ver=0.3.0
+```
+
+- Format: pasangan `key=value` dipisah `;`, ASCII printable saja, maks **256 byte**. Header yang kepanjangan, berisi non-ASCII, atau tanpa `v=1` dibuang seluruhnya.
+- Header baru diproses **setelah `READ_TOKEN` valid**. Gagal parse diabaikan diam-diam; gagal tulis Redis cuma di-log (`console.error`). Respons `GET /api/usage` tetap sama persis (200 + snapshot, atau 404 kalau belum ada snapshot; diag tetap dicatat di kasus 404).
+- Key yang dikenal (key lain diabaikan supaya forward-compatible, nilai yang tidak valid dibuang per key, key dobel: yang pertama menang):
+
+| Key | Tipe | Arti |
+|---|---|---|
+| `v` | wajib `1` | versi format |
+| `src` | `b` / `g` / `a` | proses pengirim: background, glance, app |
+| `ok`, `er` | int 0..1e9 | jumlah kumulatif request sukses / gagal sejak install atau reset |
+| `ms`, `mx` | int 0..1e9 | latensi request (ms) dan maksimumnya (`> 0` masuk agregasi) |
+| `mem` | int 0..1e9 | memori terpakai saat ini (byte) |
+| `mb`, `mg`, `ma` | int 0..1e9 | puncak memori background / glance / app (byte) |
+| `nf` | int 0..1e9 | jumlah notifikasi |
+| `bat` | int 0..100 | baterai (%) |
+| `le` | int -99999..99999 | kode error terakhir (`0` = `UNKNOWN_ERROR` bila disertai `let`, lainnya dianggap kosong) |
+| `let` | int > 0 | waktu error terakhir (Unix detik) |
+| `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
+
+- Server menambahkan `rx` (waktu terima, Unix detik) lalu `LPUSH` + `LTRIM 0 199` (pipeline) ke list Redis `t3-gauge:diag:watch` (bisa diganti lewat env `DIAG_STORAGE_KEY`). Hanya **200 entri terakhir** yang disimpan.
+- Biaya kuota: +2 command Upstash per `GET /api/usage` ber-header (total 3 command per GET: `GET` snapshot + pipeline `LPUSH`/`LTRIM`), dengan **0 invocation Vercel tambahan**. Memperhitungkan background 5 menit + glance + app, tambahannya ~21.500–26.300 command/bulan (lihat `docs/kuota-layanan.md`).
+
+---
+
+### 4. Baca telemetri — `GET /api/diag`
+
+Untuk debugging dari laptop, bukan untuk jam.
+
+**Autentikasi:** `Authorization: Bearer <PUSH_SECRET>` (wajib, perbandingan timing-safe). `READ_TOKEN` dan `?t=` ditolak `401`.
+
+**Query:** `?limit=N` = jumlah `events` yang dikembalikan, default 50, di-clamp ke 1..200 (nilai bukan bilangan bulat jatuh ke default).
+
+**Response `200 OK`** (`Content-Type: application/json`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`):
+
+```json
+{
+  "v": 1,
+  "now": 1797252130,
+  "snapshot": { "rx": 1797252109, "age": 21, "t": 1797252106 },
+  "watch": {
+    "latest": { "v": 1, "src": "b", "ok": 12, "ms": 612, "bat": 98, "rx": 1797252120 },
+    "lastSeenAgeSec": 10,
+    "count": 120,
+    "summary": {
+      "bySrc": { "b": 60, "g": 60, "a": 0 },
+      "latencyMs": { "avg": 61, "p95": 114, "max": 1840 },
+      "peakMemBytes": { "b": 14208, "g": 11200, "a": 18400 },
+      "battery": { "latest": 98, "min": 50, "max": 99 },
+      "lastError": { "code": -104, "at": 1797324000 }
+    },
+    "events": [ { "v": 1, "src": "b", "rx": 1797252120 } ]
+  }
+}
+```
+*(angka contoh karangan)*
+
+- `snapshot`: info snapshot usage terakhir (`null` kalau belum ada atau gagal dibaca).
+- `watch.latest` / `lastSeenAgeSec`: entri terbaru dan umurnya (`null` kalau belum ada).
+- `watch.count` dan `summary` dihitung dari **semua entri tersimpan (maks 200)**; `events` (terbaru dulu) dipotong sesuai `limit`.
+  - `latencyMs.avg`/`p95` (nearest-rank) dari `ms > 0`; `max` dari `ms > 0` dan `mx > 0`.
+  - `peakMemBytes.<src>` = maksimum `mb`/`mg`/`ma` serta `mem` (`> 0`) yang dikirim proses itu.
+  - `battery.latest` dari entri terbaru yang punya `bat`.
+  - `lastError` = entri terbaru dengan `le != 0`, atau `le == 0` yang disertai `let` (`UNKNOWN_ERROR`), atau `null`.
+
+**Error:** `401 unauthorized`, `405 method_not_allowed` (header `Allow: GET`), `500 server_misconfigured` (env `PUSH_SECRET` kosong) atau `storage_error`.
+
+```bash
+curl -s -H "Authorization: Bearer $PUSH_SECRET" "https://t3-gauge.vercel.app/api/diag?limit=10"
+```
+
 ---
 
 ## Pilihan Storage & Verifikasi Limit Gratis
@@ -140,7 +217,7 @@ Untuk compute-nya sendiri, Vercel Hobby plan menyediakan **1.000.000 Function In
 cd endpoint
 npm install
 npm run typecheck
-npm test
+npm test          # menjalankan semua test/*.test.ts
 ```
 
 Suite `test/usage.test.ts` menguji:
@@ -153,6 +230,11 @@ Suite `test/usage.test.ts` menguji:
 - Validasi JSON rusak, non-object, key terlarang (`__proto__`), nesting dalam, serta pencegahan spoofing `rx`/`age`
 - Fail-closed saat env secret kosong / storage error (`500`) dan `405` untuk method lain
 - End-to-end HTTP `fetch()` ke server lokal
+
+Suite `test/diag.test.ts` menguji:
+- Parser `X-T3G-Diag`: semua key valid, wajib `v=1`, key asing & nilai di luar batas dibuang, header > 256 byte / non-ASCII ditolak, key dobel dan `__proto__` tidak bisa menimpa apa pun
+- Piggyback di `GET /api/usage`: entri tersimpan dengan `rx` server, respons tidak berubah, tetap dicatat saat 404, tidak dicatat saat token salah, `GET` tetap 200 saat diag store error, list dipotong ke 200 entri
+- `GET /api/diag`: tolak `READ_TOKEN`/`?t=`/tanpa auth, terima `PUSH_SECRET`, `405` + `Allow: GET`, kondisi kosong, agregasi summary (avg, p95 nearest-rank, max, memori puncak, baterai, error terakhir), clamp `limit`, dan `storage_error`
 
 ---
 

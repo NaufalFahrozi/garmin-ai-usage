@@ -11,17 +11,21 @@ import Toybox.System;
 //! (https://developer.garmin.com/connect-iq/core-topics/persisting-data/).
 (:background)
 class T3GaugeServiceDelegate extends System.ServiceDelegate {
+    private var _start as Number = 0;
 
     function initialize() {
         ServiceDelegate.initialize();
     }
 
     function onTemporalEvent() as Void {
-        Fetch.request(method(:onReceive));
+        _start = System.getTimer();
+        Fetch.request("b", method(:onReceive));
     }
 
     function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
-        if (Fetch.persist(responseCode, data) && data instanceof Dictionary) {
+        var fresh = Fetch.persist(responseCode, data);
+        Diag.recordFetch("b", Fetch.resultCode(responseCode, data), System.getTimer() - _start);
+        if (fresh && data instanceof Dictionary) {
             Fetch.checkAlerts(data);
         }
         Background.exit(null);

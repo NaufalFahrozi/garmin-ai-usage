@@ -1,4 +1,9 @@
 import { Redis } from '@upstash/redis';
+import {
+  MAX_DIAG_ENTRIES,
+  sanitizeDiagEntry,
+  type DiagEntry,
+} from './diag.ts';
 
 export interface StoredSnapshot {
   data: Record<string, unknown>;
@@ -11,7 +16,15 @@ export interface UsageStore {
   set(record: StoredSnapshot): Promise<void>;
 }
 
+export interface DiagStore {
+  /** Prepends an entry and keeps only the newest MAX_DIAG_ENTRIES. */
+  pushDiag(entry: DiagEntry): Promise<void>;
+  /** Newest first; invalid entries are skipped. */
+  getDiags(limit: number): Promise<DiagEntry[]>;
+}
+
 const DEFAULT_STORAGE_KEY = 't3-gauge:latest';
+const DEFAULT_DIAG_STORAGE_KEY = 't3-gauge:diag:watch';
 
 function isValidStoredSnapshot(value: unknown): value is StoredSnapshot {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -27,12 +40,9 @@ function isValidStoredSnapshot(value: unknown): value is StoredSnapshot {
   );
 }
 
-export function createUpstashStore(
-  env: Record<string, string | undefined> = process.env,
-): UsageStore {
+function createRedis(env: Record<string, string | undefined>): Redis {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
-  const key = env.USAGE_STORAGE_KEY || DEFAULT_STORAGE_KEY;
 
   if (!url || !token) {
     throw new Error(
@@ -40,7 +50,14 @@ export function createUpstashStore(
     );
   }
 
-  const redis = new Redis({ url, token });
+  return new Redis({ url, token });
+}
+
+export function createUpstashStore(
+  env: Record<string, string | undefined> = process.env,
+): UsageStore {
+  const redis = createRedis(env);
+  const key = env.USAGE_STORAGE_KEY || DEFAULT_STORAGE_KEY;
 
   return {
     async get(): Promise<StoredSnapshot | null> {
@@ -63,7 +80,47 @@ export function createUpstashStore(
   };
 }
 
+function parseStoredDiag(raw: unknown): DiagEntry | null {
+  // @upstash/redis deserializes JSON automatically; plain strings are handled too.
+  if (typeof raw === 'string') {
+    try {
+      return sanitizeDiagEntry(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+  return sanitizeDiagEntry(raw);
+}
+
+export function createUpstashDiagStore(
+  env: Record<string, string | undefined> = process.env,
+): DiagStore {
+  const redis = createRedis(env);
+  const key = env.DIAG_STORAGE_KEY || DEFAULT_DIAG_STORAGE_KEY;
+
+  return {
+    async pushDiag(entry: DiagEntry): Promise<void> {
+      const pipeline = redis.pipeline();
+      pipeline.lpush(key, JSON.stringify(entry));
+      pipeline.ltrim(key, 0, MAX_DIAG_ENTRIES - 1);
+      await pipeline.exec();
+    },
+
+    async getDiags(limit: number): Promise<DiagEntry[]> {
+      const count = Math.min(MAX_DIAG_ENTRIES, Math.max(1, Math.floor(limit)));
+      const raw = await redis.lrange<unknown>(key, 0, count - 1);
+      const entries: DiagEntry[] = [];
+      for (const item of raw) {
+        const entry = parseStoredDiag(item);
+        if (entry) entries.push(entry);
+      }
+      return entries;
+    },
+  };
+}
+
 let cachedStore: UsageStore | null = null;
+let cachedDiagStore: DiagStore | null = null;
 
 /**
  * Lazy singleton so module import / build time never throws when env vars
@@ -74,4 +131,11 @@ export function getDefaultStore(): UsageStore {
     cachedStore = createUpstashStore(process.env);
   }
   return cachedStore;
+}
+
+export function getDefaultDiagStore(): DiagStore {
+  if (!cachedDiagStore) {
+    cachedDiagStore = createUpstashDiagStore(process.env);
+  }
+  return cachedDiagStore;
 }

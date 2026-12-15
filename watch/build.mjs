@@ -10,6 +10,8 @@
 //
 //   node watch/build.mjs            # build watch/bin/T3Gauge.prg
 //   node watch/build.mjs --run      # build lalu jalankan di simulator (simulator harus sudah terbuka)
+//   node watch/build.mjs --profile  # build dengan profiling (-k): jam asli menulis GARMIN/APPS/LOGS/T3GAUGE.PRF
+//                                   # (buka di simulator File > View Profiler > Load; SDK docs Core_Topics/Profiling)
 //
 // Env (atau isi watch/.env):
 //   SNAPSHOT_URL   https://<endpoint>/api/usage
@@ -26,8 +28,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log('Pakai: node watch/build.mjs [--run]');
-  console.log('  --run   Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
+  console.log('Pakai: node watch/build.mjs [--run] [--profile]');
+  console.log('  --run       Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
+  console.log('  --profile   Build dengan profiling (monkeyc -k); di jam asli menghasilkan GARMIN/APPS/LOGS/T3GAUGE.PRF');
+  console.log('              (tarik pakai node watch/logs.mjs, buka di simulator: File > View Profiler > Load)');
   console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
   process.exit(0);
 }
@@ -69,8 +73,10 @@ if (url || token || process.env.NOTIFY === '0') {
 
 const out = join(HERE, 'bin', 'T3Gauge.prg');
 mkdirSync(dirname(out), { recursive: true });
+const profile = process.argv.includes('--profile');
 execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
-  '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2'], { stdio: 'inherit' });
+  '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(profile ? ['-k'] : [])], { stdio: 'inherit' });
+if (profile) console.log('build profiling (-k): pasang ke jam, jalankan app, lalu tarik T3GAUGE.PRF pakai node watch/logs.mjs');
 
 if (process.argv.includes('--run')) {
   spawn('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), out, device], { stdio: 'ignore', detached: true }).unref();

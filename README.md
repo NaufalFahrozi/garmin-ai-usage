@@ -58,7 +58,7 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 |---|---|
 | <kbd>START</kbd> | Refresh immediately (shows footer spinner) |
 | <kbd>UP</kbd> / <kbd>DOWN</kbd> | Cycle Page 1 (Overview), Page 2 (Claude), and Page 3 (Gemini) |
-| <kbd>Hold UP</kbd> | Open **Settings** (`Alerts` on/off, `Alert at` `80%` / `90%` / `95%`) |
+| <kbd>Hold UP</kbd> | Open **Settings** (`Alerts` on/off, `Alert at` `80%` / `90%` / `95%`, **Diagnostics**) |
 | <kbd>BACK</kbd> | Exit Settings or return to the glance list |
 
 ## How it works
@@ -73,7 +73,7 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 2. **`endpoint/`** (Vercel Function + Upstash Redis) stores the latest snapshot under one key (`~200 B` response with `rx` and `age`). Writes use `PUSH_SECRET`; watch reads use `READ_TOKEN` ([endpoint/README.md](endpoint/README.md)).
 3. **`watch/`** (Monkey C) fetches over HTTPS via Garmin Connect on the phone, persists snapshots to `Application.Storage`, and renders all views from storage.
 
-Connect IQ glances and background services have no direct internet access (phone-relayed HTTPS only), run inside a `64 KB` memory budget, and T3 Code has no standalone usage HTTP API yet. At 1-minute laptop polling, worst-case load stays around ~56K Redis commands/month out of Upstash's 500K free tier ([math](docs/kuota-layanan.md)).
+Connect IQ glances and background services have no direct internet access (phone-relayed HTTPS only), run inside a `64 KB` memory budget, and T3 Code has no standalone usage HTTP API yet. At 1-minute laptop polling plus piggybacked watch telemetry (`X-T3G-Diag`), worst-case load stays around ~83K Redis commands/month (~42K typical) out of Upstash's 500K free tier with zero extra Vercel invocations ([math](docs/kuota-layanan.md)).
 
 ## Requirements
 
@@ -123,6 +123,17 @@ Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 2. Start the local server: `node pusher/dev-server.mjs` (`127.0.0.1:8787`).
 3. Open `simulator.exe` (in your SDK `bin` folder) and turn off *Settings &gt; Use Device HTTPS Requirements* for local HTTP.
 4. Build and launch: `node watch/build.mjs --run`. The simulator opens in glance mode; to preview full-screen pages directly, build a temp copy without `getGlanceView()`.
+
+</details>
+
+<br>
+
+<details>
+<summary>Diagnostics, health CLI &amp; USB logs</summary>
+
+- **On watch:** hold <kbd>UP</kbd> → **Diagnostics** for request counts, last/max latency, last error, peak RAM per process, alerts sent, 16 recent events, and reset stats.
+- **End-to-end health (laptop):** `node pusher/health.mjs` (`--json`, `--local-only`, `--hours 24`) combines local pusher JSONL stats (`pusher/out/events.jsonl`), remote watch telemetry (`GET /api/diag` via `PUSH_SECRET`), and pulled USB logs.
+- **Watch USB logs (Windows MTP):** `node watch/logs.mjs` pulls and summarizes `CIQ_LOG.YAML`/`.BAK`, `ERR_LOG.txt`, `T3Gauge.TXT`, and `.PRF` into `watch/out/logs/`. Run `--enable` / `--disable` to toggle on-device `System.println` logging, or build with `node watch/build.mjs --profile` (`monkeyc -k`) for hardware profiling.
 
 </details>
 

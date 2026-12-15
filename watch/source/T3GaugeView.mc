@@ -101,13 +101,14 @@ class T3GaugeView extends WatchUi.View {
         _loadStart = System.getTimer();
         startSpin();
         WatchUi.requestUpdate();
-        Fetch.request(method(:onReceive));
+        Fetch.request("a", method(:onReceive));
     }
 
     function onReceive(responseCode as Number, data as Dictionary or String or Null) as Void {
         _loading = false;
         stopSpin();
         Fetch.persist(responseCode, data);
+        Diag.recordFetch("a", Fetch.resultCode(responseCode, data), System.getTimer() - _loadStart);
         WatchUi.requestUpdate();
     }
 

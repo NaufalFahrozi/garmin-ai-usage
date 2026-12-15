@@ -3,7 +3,18 @@ import {
   extractReadToken,
   timingSafeTokenEqual,
 } from './auth.ts';
-import { getDefaultStore, type UsageStore } from './store.ts';
+import {
+  DIAG_HEADER,
+  MAX_DIAG_ENTRIES,
+  parseDiagHeader,
+  summarizeDiags,
+} from './diag.ts';
+import {
+  getDefaultDiagStore,
+  getDefaultStore,
+  type DiagStore,
+  type UsageStore,
+} from './store.ts';
 import {
   MAX_BODY_BYTES,
   parseSnapshotJson,
@@ -12,9 +23,14 @@ import {
 
 export interface HandlerDeps {
   store?: UsageStore;
+  diagStore?: DiagStore;
   env?: Record<string, string | undefined>;
   nowSec?: () => number;
+  /** Max ms GET /api/usage waits for the piggybacked diag write (default 250). */
+  diagWaitMs?: number;
 }
+
+const DEFAULT_DIAG_WAIT_MS = 250;
 
 const BASE_HEADERS = {
   'content-type': 'application/json',
@@ -37,9 +53,61 @@ function defaultNowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+type ResolvedDeps = Required<Pick<HandlerDeps, 'env' | 'nowSec' | 'diagWaitMs'>> &
+  Pick<HandlerDeps, 'store' | 'diagStore'>;
+
+/** Waits for `promise` at most `ms` milliseconds so a slow diag write never stalls the watch. */
+function waitBounded(promise: Promise<void>, ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    }, ms);
+    if (typeof (timer as { unref?: () => void }).unref === 'function') {
+      (timer as { unref: () => void }).unref();
+    }
+    promise.finally(() => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+}
+
+/**
+ * Stores the piggybacked `X-T3G-Diag` header, if any. Never rejects: a bad
+ * header is ignored silently and a storage failure is only logged, so the
+ * usage read is never affected.
+ */
+async function recordDiag(request: Request, deps: ResolvedDeps): Promise<void> {
+  let payload;
+  try {
+    payload = parseDiagHeader(request.headers.get(DIAG_HEADER));
+  } catch {
+    return;
+  }
+  if (!payload) return;
+
+  try {
+    const diagStore = deps.diagStore ?? getDefaultDiagStore();
+    await diagStore.pushDiag({ ...payload, rx: deps.nowSec() });
+  } catch (err) {
+    console.error(
+      '[api/usage] failed to store diag:',
+      err instanceof Error ? err.message : 'unknown error',
+    );
+  }
+}
+
 async function handleGet(
   request: Request,
-  deps: Required<Pick<HandlerDeps, 'env' | 'nowSec'>> & { store?: UsageStore },
+  deps: ResolvedDeps,
 ): Promise<Response> {
   const expectedToken = deps.env.READ_TOKEN?.trim();
   if (!expectedToken) {
@@ -52,6 +120,10 @@ async function handleGet(
     return jsonResponse({ error: 'unauthorized' }, 401);
   }
 
+  // Runs alongside the snapshot read; bounded so a slow Redis write never stalls the watch,
+  // and never awaited if the snapshot read itself fails.
+  const diagDone = recordDiag(request, deps);
+
   let record;
   try {
     const store = deps.store ?? getDefaultStore();
@@ -63,6 +135,7 @@ async function handleGet(
     );
     return jsonResponse({ error: 'storage_error' }, 500);
   }
+  await waitBounded(diagDone, deps.diagWaitMs);
 
   if (!record) {
     return jsonResponse({ error: 'no_snapshot' }, 404);
@@ -84,7 +157,7 @@ async function handleGet(
 
 async function handleWrite(
   request: Request,
-  deps: Required<Pick<HandlerDeps, 'env' | 'nowSec'>> & { store?: UsageStore },
+  deps: ResolvedDeps,
 ): Promise<Response> {
   const expectedSecret = deps.env.PUSH_SECRET?.trim();
   if (!expectedSecret) {
@@ -130,10 +203,12 @@ export async function handleUsageRequest(
   request: Request,
   deps: HandlerDeps = {},
 ): Promise<Response> {
-  const resolved = {
+  const resolved: ResolvedDeps = {
     store: deps.store,
+    diagStore: deps.diagStore,
     env: deps.env ?? process.env,
     nowSec: deps.nowSec ?? defaultNowSec,
+    diagWaitMs: deps.diagWaitMs ?? DEFAULT_DIAG_WAIT_MS,
   };
 
   switch (request.method.toUpperCase()) {
@@ -147,4 +222,110 @@ export async function handleUsageRequest(
         allow: 'GET, POST, PUT',
       });
   }
+}
+
+export const DEFAULT_DIAG_LIMIT = 50;
+
+/** `?limit=N`: default 50, clamped to 1..200; non-integers fall back to default. */
+export function parseDiagLimit(request: Request): number {
+  let raw: string | null = null;
+  try {
+    raw = new URL(request.url).searchParams.get('limit');
+  } catch {
+    return DEFAULT_DIAG_LIMIT;
+  }
+  if (raw === null || !/^-?\d{1,9}$/.test(raw.trim())) return DEFAULT_DIAG_LIMIT;
+  const n = Number(raw.trim());
+  return Math.min(MAX_DIAG_ENTRIES, Math.max(1, n));
+}
+
+async function handleDiagGet(
+  request: Request,
+  deps: ResolvedDeps,
+): Promise<Response> {
+  const expectedSecret = deps.env.PUSH_SECRET?.trim();
+  if (!expectedSecret) {
+    console.error('[api/diag] PUSH_SECRET is not configured');
+    return jsonResponse({ error: 'server_misconfigured' }, 500);
+  }
+
+  const providedSecret = extractBearerToken(
+    request.headers.get('authorization'),
+  );
+  if (!timingSafeTokenEqual(providedSecret, expectedSecret)) {
+    return jsonResponse({ error: 'unauthorized' }, 401);
+  }
+
+  const limit = parseDiagLimit(request);
+  const now = deps.nowSec();
+
+  const snapshotPromise = (async () => {
+    try {
+      const store = deps.store ?? getDefaultStore();
+      const record = await store.get();
+      if (!record) return null;
+      const t = record.data.t;
+      return {
+        rx: record.rx,
+        age: Math.max(0, now - record.rx),
+        t: typeof t === 'number' && Number.isFinite(t) ? t : null,
+      };
+    } catch (err) {
+      console.error(
+        '[api/diag] failed to read snapshot:',
+        err instanceof Error ? err.message : 'unknown error',
+      );
+      return null;
+    }
+  })();
+
+  let entries;
+  try {
+    const diagStore = deps.diagStore ?? getDefaultDiagStore();
+    // Summary always covers everything kept (up to 200); events are sliced.
+    entries = await diagStore.getDiags(MAX_DIAG_ENTRIES);
+  } catch (err) {
+    await snapshotPromise;
+    console.error(
+      '[api/diag] failed to read diags:',
+      err instanceof Error ? err.message : 'unknown error',
+    );
+    return jsonResponse({ error: 'storage_error' }, 500);
+  }
+  const snapshot = await snapshotPromise;
+
+  const latest = entries[0] ?? null;
+  return jsonResponse(
+    {
+      v: 1,
+      now,
+      snapshot,
+      watch: {
+        latest,
+        lastSeenAgeSec: latest ? Math.max(0, now - latest.rx) : null,
+        count: entries.length,
+        summary: summarizeDiags(entries),
+        events: entries.slice(0, limit),
+      },
+    },
+    200,
+  );
+}
+
+export async function handleDiagRequest(
+  request: Request,
+  deps: HandlerDeps = {},
+): Promise<Response> {
+  const resolved: ResolvedDeps = {
+    store: deps.store,
+    diagStore: deps.diagStore,
+    env: deps.env ?? process.env,
+    nowSec: deps.nowSec ?? defaultNowSec,
+    diagWaitMs: deps.diagWaitMs ?? DEFAULT_DIAG_WAIT_MS,
+  };
+
+  if (request.method.toUpperCase() !== 'GET') {
+    return jsonResponse({ error: 'method_not_allowed' }, 405, { allow: 'GET' });
+  }
+  return handleDiagGet(request, resolved);
 }

@@ -29,12 +29,14 @@ Format snapshot `v:1` (detik Unix UTC; `t` = waktu cek T3 terbaru di antara prov
 
 ```bash
 node pusher/push.mjs --dry-run --verbose        # snapshot asli ke pusher/out/ (di-gitignore)
+node pusher/health.mjs                          # laporan kesehatan end-to-end (pusher + /api/diag + USB logs)
 node pusher/sample-snapshot.mjs                 # snapshot contoh untuk simulator/screenshot
 node pusher/dev-server.mjs                      # server lokal untuk simulator
 # build watch: isi watch/.env (lihat .env.example; CIQ_DEV_KEY = developer key .der di LUAR repo)
-node watch/build.mjs            # -> watch/bin/T3Gauge.prg (monkeyc -d fr165 -w -l 2)
+node watch/build.mjs            # -> watch/bin/T3Gauge.prg (monkeyc -d fr165 -w -l 2; opsi --profile untuk -k)
 node watch/build.mjs --run      # build + monkeydo ke simulator yang sudah terbuka (simulator.exe di folder bin SDK)
 node watch/install.mjs          # sideload bin/T3Gauge.prg ke jam via MTP (opsi --build, --device "<nama>", --prg <path>)
+node watch/logs.mjs             # tarik & ringkas CIQ_LOG.YAML / T3Gauge.TXT / ERR_LOG.txt via MTP (--enable / --disable)
 ```
 
 SDK yang dipakai saat ini: Connect IQ SDK 9.2.0 (`%APPDATA%\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.2.0-...`).
@@ -53,7 +55,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - `makeWebRequest` kode `-1001` = `SECURE_CONNECTION_REQUIRED` (wajib https). https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html
 - Bitmap boleh diberi `scope="glance"` (`bin/resources.xsd` SDK).
 - Tes di simulator: build dengan config lokal (URL lain + token dummy) -> request sampai ke dev-server dengan header Authorization.
-- Memori di simulator (v0.1.0): glance ~9,3/59,9 KB, app penuh ~11,8/763,6 KB.
+- Memori di simulator (v0.3.0, dengan `Diag.mc`): background ~14,8/60 KB, glance ~21,9/60 KB, app penuh ~33/764 KB.
 - T3: lihat `docs/riset-t3-usage.md` (nggak ada endpoint HTTP/MCP resmi untuk usage; data dari cache atau RPC WebSocket).
 - Riset docs Connect IQ yang lebih lengkap: `docs/riset-connectiq.md`.
 
@@ -93,4 +95,9 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 
 **15 Des 2026 — ganti nama jadi T3 Gauge (keputusan Nopal, dieksekusi agent):** repo GitHub `t3-gauge` (URL lama redirect 301), deskripsi baru + homepage 404 dikosongkan; nama app di jam `T3 Gauge`; `watch/source/T3Gauge*.mc`, output `T3Gauge.prg`; `watch/install.mjs` ikut menghapus `AiUsage.prg` lama (UUID sama, jadi jangan sampai terpasang dobel); project Vercel `t3-gauge` + domain `t3-gauge.vercel.app`; key Redis `t3-gauge:latest`; label token pusher & Task Scheduler `t3-gauge-pusher`; folder lokal pindah ke `projects\t3-gauge` (disalin lalu diverifikasi identik, Task Scheduler didaftarkan ulang dari folder baru, proyek T3 diganti nama + path; folder lama dibersihkan). `.prg` baru sudah dites di simulator: background job mengambil data asli dari domain baru. **Tetap:** UUID app (setelan di jam ikut terbawa) dan riwayat git/rilis lama. Sudah dipasang ke jam asli lewat `watch/install.mjs`: glance + hal 1–3 tampil dengan data live dari domain baru (foto Nopal), lalu domain lama dicabut. Catatan: `.prg` menyimpan path folder build sebagai info debug, jadi build ulang setelah pindah folder.
 
-**Langkah berikutnya:** pasang ulang build bersih (`node watch/install.mjs`; isinya sama, cuma path debug yang beda) saat jam terbaca MTP lagi. Belum dicek di jam asli: tahan UP menu Settings dan notifikasi background. Setelah Nopal konfirmasi OK, pertimbangkan rilis `v1.0.0` (source saja).
+**15 Des 2026 — diagnostics, telemetry & logging (`v0.3.0`, thread "T3 Gauge: diagnostics & logging v0.3.0"):**
+- **Watch (`Diag.mc`, `Fetch.mc`, `Settings.mc`, `build.mjs`, `logs.mjs`):** diagnostik ringan di Storage key `"dg"` (< 2 KB, counter fetch, latency, peak RAM per proses, baterai live, error terakhir, ring buffer 16 event, `System.println`); header piggyback `X-T3G-Diag` pada `GET /api/usage` (0 request ekstra, fallback otomatis 24 jam jika ditolak `-200`/`-102`); menu `Settings > Diagnostics` di jam; `build.mjs --profile` (`monkeyc -k`); skrip MTP `watch/logs.mjs [--enable|--disable]` (tarik ke `watch/out/logs/`, gitignored).
+- **Endpoint (`lib/diag.ts`, `api/diag.ts`, `lib/store.ts`, `lib/handler.ts`, `test/diag.test.ts`):** parser ketat `X-T3G-Diag` (<= 256 B), tulis Redis pipeline `LPUSH`/`LTRIM 0 199` ke `t3-gauge:diag:watch` dengan bounded wait 250 ms (tidak menghambat jam & tidak di-await jika snapshot gagal), route `GET /api/diag` (`PUSH_SECRET` only).
+- **Pusher (`push.mjs`, `health.mjs`, `health.test.mjs`):** structured JSONL `pusher/out/events.jsonl` + counter di `state.json` (skip `--dry-run`, read-merge-write), CLI `node pusher/health.mjs` end-to-end (pusher + `/api/diag` + USB logs terfilter T3 Gauge + `.BAK` + `ERR_LOG.txt`). CI & `docs/kuota-layanan.md` diperbarui.
+
+**Langkah berikutnya:** sideload & uji nyata header `X-T3G-Diag` di Forerunner 165 asli, verifikasi `/api/diag` live setelah push ke `main`, tunggu lampu hijau review orkestrator (`2bea2331-1a1c-4971-b8df-af7ade912c55`), lalu terbitkan rilis source-only `v0.3.0`. Antrean berikutnya setelah v0.3.0: proyeksi laju pemakaian + batch hardening terpisah.

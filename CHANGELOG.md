@@ -4,8 +4,28 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+Renamed the project to **T3 Gauge** and added end-to-end diagnostics, piggybacked remote watch telemetry, and USB log tooling.
+
 ### Changed
 - Renamed the project to **T3 Gauge**: repo `t3-gauge`, app name on the watch, endpoint `t3-gauge.vercel.app`, Redis key `t3-gauge:latest`, source files `T3Gauge*.mc` and build output `T3Gauge.prg`. The app UUID is unchanged, so on-watch settings carry over, and `watch/install.mjs` also removes the old `AiUsage.prg` so the app is never installed twice.
+
+### Watch
+- Added lightweight diagnostics module (`Diag.mc`, stored under Storage key `"dg"`, < 2 KB) tracking cumulative request ok/error counts, fetch latency (last/max), peak RAM per process (`bg`/`glance`/`app`), live battery, notification count, last error + error histogram, 16-event ring buffer, and compact `System.println` lines.
+- Piggybacked compact ASCII telemetry (`X-T3G-Diag`) on existing `GET /api/usage` requests (zero extra BLE calls), with an automatic 24-hour fallback disabling the header if Garmin Connect ever rejects it (`-200` / `-102`).
+- Added **Settings > Diagnostics** on-watch menu (Requests, Latency, Last error, Peak RAM, Alerts sent, Recent events, Reset stats with native confirmation).
+- Added `--profile` flag (`monkeyc -k`) to `watch/build.mjs` for on-device `.PRF` hardware profiling.
+- Added Windows MTP log utility (`node watch/logs.mjs [--enable|--disable]`) to pull and summarize `CIQ_LOG.YAML`/`.BAK`, `ERR_LOG.txt`, `T3Gauge.TXT`, and `.PRF` into `watch/out/logs/`.
+
+### Endpoint
+- Added strict `X-T3G-Diag` header ingestion on authenticated `GET /api/usage` (`endpoint/lib/diag.ts`, `endpoint/lib/store.ts`): bounded wait so a slow Redis write never stalls the watch, stored in a 200-entry Redis ring buffer (`t3-gauge:diag:watch`).
+- Added `GET /api/diag` (`endpoint/api/diag.ts`, `PUSH_SECRET` required) returning snapshot metadata, latest watch telemetry, aggregated summary (avg/p95/max latency, peak RAM, battery range, last error), and recent events, plus 22 unit tests (`endpoint/test/diag.test.ts`).
+
+### Pusher & CI
+- Added structured JSONL event logging (`pusher/out/events.jsonl`, 1 MB rotation) and cumulative counters in `state.json` to `pusher/push.mjs` (skipping `--dry-run` so tests never pollute production telemetry, with atomic read-merge-write).
+- Added end-to-end health CLI (`node pusher/health.mjs [--json] [--local-only] [--hours N]`) combining local pusher stats, remote `/api/diag`, and pulled watch USB logs, with unit tests (`pusher/health.test.mjs`).
+- Updated CI to run all `pusher/*.test.mjs` tests and `--help` smoke checks for `health.mjs` and `logs.mjs`; updated Upstash/Vercel quota math in `docs/kuota-layanan.md`.
 
 ## [0.2.0] - 2026-12-15
 
@@ -52,6 +72,7 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
-[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/NaufalFahrozi/t3-gauge/releases/tag/v0.1.0

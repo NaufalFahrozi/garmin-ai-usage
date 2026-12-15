@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 //! Setelan di jam sendiri. App sideload nggak punya halaman setelan di Garmin Connect
@@ -29,6 +30,7 @@ module SettingsMenu {
         var m = new WatchUi.Menu2({:title => "Settings"});
         m.addItem(new WatchUi.ToggleMenuItem("Alerts", "5h limit & reset", :alerts, Prefs.alertsOn(), null));
         m.addItem(new WatchUi.MenuItem("Alert at", atText(Prefs.alertAt()), :at, null));
+        m.addItem(new WatchUi.MenuItem("Diagnostics", DiagMenu.summary(Diag.read()), :diag, null));
         WatchUi.pushView(m, new SettingsDelegate(), WatchUi.SLIDE_UP);
     }
 
@@ -53,6 +55,8 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
                     // memicu notifikasi "5h reset" basi dari sesi lama.
                     Application.Storage.deleteValue("al");
                 }
+            } else if (id == :diag) {
+                DiagMenu.open(item);
             } else if (id == :at) {
                 // Putar 80 -> 90 -> 95 -> 80.
                 var cur = Prefs.alertAt();
@@ -71,5 +75,166 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
         } catch (e) {
             // Storage gagal: biarkan setelan sebelumnya.
         }
+    }
+}
+
+//! Menu Diagnostics (Settings > Diagnostics): ringkasan isi Storage "dg" dari modul Diag.
+//! Sengaja di luar (:background :glance) supaya nggak menambah memori background/glance.
+module DiagMenu {
+    //! Sublabel item "Diagnostics" di Settings: "14 ok · 2 err" atau "No data yet".
+    function summary(d as Dictionary) as String {
+        var ok = Diag.num(d, "ok");
+        var er = Diag.num(d, "er");
+        return (ok + er == 0) ? "No data yet" : ok + " ok · " + er + " err";
+    }
+
+    function open(parent as WatchUi.MenuItem) as Void {
+        var m = new WatchUi.Menu2({:title => "Diagnostics"});
+        var ids = [:req, :lat, :err, :ram, :nf, :events, :reset];
+        var names = ["Requests", "Latency", "Last error", "Peak RAM", "Alerts sent", "Recent events", "Reset stats"];
+        var subs = subLabels(Diag.read());
+        for (var i = 0; i < ids.size(); i++) {
+            m.addItem(new WatchUi.MenuItem(names[i] as String, subs[i] as String, ids[i] as Symbol, null));
+        }
+        WatchUi.pushView(m, new DiagDelegate(m, parent), WatchUi.SLIDE_LEFT);
+    }
+
+    //! Sublabel tiap item, urutannya sama dengan open().
+    function subLabels(d as Dictionary) as Array<String> {
+        var ok = Diag.num(d, "ok");
+        var er = Diag.num(d, "er");
+        var total = ok + er;
+        var req = ok + " ok · " + er + " err";
+        if (total > 0) {
+            req += " · " + (ok * 100 / total) + "%";
+        }
+        var lat = total > 0 ? msText(Diag.num(d, "ms")) + " · max " + msText(Diag.num(d, "mx")) : "--";
+        var err = "None";
+        if (d.get("le") instanceof Number) {
+            var code = Diag.num(d, "le");
+            err = Store.errorText(code) + " (" + code + ") · " + ago(Diag.num(d, "let"));
+        }
+        var ram = "B:" + kb(Diag.num(d, "mb")) + " G:" + kb(Diag.num(d, "mg")) + " A:" + kb(Diag.num(d, "ma"));
+        var ev = d.get("ev");
+        var n = (ev instanceof Array) ? (ev as Array).size() : 0;
+        return [req, lat, err, ram, Diag.num(d, "nf").toString(), n == 0 ? "None" : n + " latest", "v" + Diag.APP_VERSION];
+    }
+
+    //! "612ms" atau "1.2s" (supaya muat di layar bulat).
+    function msText(ms as Number) as String {
+        return ms < 1000 ? ms + "ms" : (ms / 1000) + "." + ((ms % 1000) / 100) + "s";
+    }
+
+    //! "12K" (byte -> KB dibulatkan), atau "--" kalau belum pernah tercatat.
+    function kb(b as Number) as String {
+        return b <= 0 ? "--" : ((b + 512) / 1024) + "K";
+    }
+
+    //! "2m ago" / "just now".
+    function ago(t as Number) as String {
+        if (t <= 0) {
+            return "?";
+        }
+        var d = Time.now().value() - t;
+        return d < 60 ? "just now" : Fetch.shortDuration(d) + " ago";
+    }
+
+    //! Daftar event terakhir, terbaru di atas (ring buffer Diag menyimpan terbaru di belakang).
+    function openEvents() as Void {
+        var m = new WatchUi.Menu2({:title => "Recent events"});
+        var ev = Diag.read().get("ev");
+        var list = (ev instanceof Array) ? ev as Array : [];
+        var added = 0;
+        for (var i = list.size() - 1; i >= 0; i--) {
+            var e = list[i];
+            if (e instanceof Array && e.size() >= 4 && e[0] instanceof Number && e[2] instanceof Number && e[3] instanceof Number) {
+                m.addItem(new WatchUi.MenuItem(eventText(e), ago(e[0] as Number), i, null));
+                added++;
+            }
+        }
+        if (added == 0) {
+            m.addItem(new WatchUi.MenuItem("No events yet", null, -1, null));
+        }
+        WatchUi.pushView(m, new EventsDelegate(), WatchUi.SLIDE_LEFT);
+    }
+
+    //! "BG 200 · 612ms", "APP -104 · 1.2s", "Alert · 92%", "Reset · 40%".
+    function eventText(e as Array) as String {
+        var src = (e[1] instanceof String) ? e[1] as String : "";
+        var code = e[2] as Number;
+        var v = e[3] as Number;
+        if (src.equals("n")) {
+            return (code == 2 ? "Reset" : "Alert") + (v >= 0 ? " · " + v + "%" : "");
+        }
+        var tag = src.equals("b") ? "BG" : (src.equals("g") ? "GL" : "APP");
+        return tag + " " + code + " · " + msText(v);
+    }
+}
+
+class DiagDelegate extends WatchUi.Menu2InputDelegate {
+    private var _menu as WatchUi.Menu2;
+    private var _parent as WatchUi.MenuItem;
+
+    function initialize(menu as WatchUi.Menu2, parent as WatchUi.MenuItem) {
+        Menu2InputDelegate.initialize();
+        _menu = menu;
+        _parent = parent;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        try {
+            var id = item.getId();
+            if (id == :events) {
+                DiagMenu.openEvents();
+            } else if (id == :reset) {
+                WatchUi.pushView(new WatchUi.Confirmation("Reset stats?"), new DiagResetDelegate(self), WatchUi.SLIDE_IMMEDIATE);
+            }
+        } catch (e) {
+        }
+    }
+
+    //! Isi ulang sublabel menu ini dan item "Diagnostics" di Settings (setelah reset).
+    function refresh() as Void {
+        var d = Diag.read();
+        var subs = DiagMenu.subLabels(d);
+        for (var i = 0; i < subs.size(); i++) {
+            var it = _menu.getItem(i);
+            if (it != null) {
+                it.setSubLabel(subs[i]);
+            }
+        }
+        _parent.setSubLabel(DiagMenu.summary(d));
+        WatchUi.requestUpdate();
+    }
+}
+
+class DiagResetDelegate extends WatchUi.ConfirmationDelegate {
+    private var _owner as DiagDelegate;
+
+    function initialize(owner as DiagDelegate) {
+        ConfirmationDelegate.initialize();
+        _owner = owner;
+    }
+
+    //! Confirmation menutup dirinya sendiri setelah dijawab; menu Diagnostics di bawahnya
+    //! cukup diperbarui di tempat.
+    function onResponse(response as WatchUi.Confirm) as Boolean {
+        if (response == WatchUi.CONFIRM_YES) {
+            try {
+                Diag.reset();
+                _owner.refresh();
+            } catch (e) {
+            }
+        }
+        return true;
+    }
+}
+
+class EventsDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
     }
 }
