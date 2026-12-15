@@ -26,7 +26,7 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 
 | Page 2 · Claude | Page 3 · Gemini | Settings (hold UP) | Alert notification |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/app-claude.png" width="185" alt="Page 2 Claude detail bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-gemini.png" width="185" alt="Page 3 Gemini detail bars and Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu for toggling alerts and cycling 80/90/95% threshold"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with Claude logo inside a red ring, Claude 93%, 5h resets 1h19m"> |
+| <img src="docs/screenshots/app-claude.png" width="185" alt="Page 2 Claude detail bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-gemini.png" width="185" alt="Page 3 Gemini detail bars and Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu for toggling alerts, cycling 80/90/95% threshold, and opening Diagnostics"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with Claude logo inside a red ring, Claude 5h 93%, Resets 8:12 PM"> |
 
 <details>
 <summary>More states: stale data, errors &amp; reset notifications</summary>
@@ -50,7 +50,7 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 - **Glance:** logo, 5-hour bar (`8 px`), weekly bar (`6 px`), and a permanent percentage. At `≥ 70%`, the readout switches to the fullest window with its compact reset countdown (`93% ↻1h`, `72% ↻3d`); stale data adds a dimmed clock icon.
 - **Pages 2 &amp; 3:** `5-hour` and `Weekly` bars with local reset clock times (`Resets 4:27 AM · in 1h19m`), Claude reset credits with expiry (`refills 5h & 7d · until Dec 20`), and `Claude & GPT in Antigravity` only when `> 0%`.
 - **Stale footer:** after 30 minutes without a fresh check, rings dim and the footer distinguishes `Laptop off` (no push received in `> 15m`) from `T3 closed` (pusher active, T3 Code not checking).
-- **Sync &amp; alerts:** fetches on open (if `≥ 10s` old), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts fire once at your watch threshold (`80%` / `90%` / `95%`, default `90%`) and again on reset (amber arrow if weekly is still `≥ 90%`).
+- **Sync &amp; alerts:** fetches on open (if `≥ 10s` old), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts use stale-proof local reset times, fire once at your watch threshold (`80%` / `90%` / `95%`, default `90%`) and again on reset (amber arrow if weekly is still `≥ 90%`), and include a <kbd>START</kbd> → **Open** action that jumps straight to the matching provider's detail page.
 
 ## Controls
 
@@ -131,8 +131,8 @@ Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 <details>
 <summary>Diagnostics, health CLI &amp; USB logs</summary>
 
-- **On watch:** hold <kbd>UP</kbd> → **Diagnostics** for request counts, last/max latency, last error, peak RAM per process, alerts sent, 16 recent events, and reset stats.
-- **End-to-end health (laptop):** `node pusher/health.mjs` (`--json`, `--local-only`, `--hours 24`) combines local pusher JSONL stats (`pusher/out/events.jsonl`), remote watch telemetry (`GET /api/diag` via `PUSH_SECRET`), and pulled USB logs.
+- **On watch:** hold <kbd>UP</kbd> → **Diagnostics** for request counts, last/max latency, last error, peak RAM per process, alerts sent, last alert, UI usage counters, 16 recent events, and reset stats.
+- **End-to-end health (laptop):** `node pusher/health.mjs` (`--json`, `--local-only`, `--hours 24`, `--history [hours]`) combines local pusher JSONL stats (`pusher/out/events.jsonl`), snapshot history (`pusher/out/history.jsonl`), remote watch telemetry (`GET /api/diag` via `PUSH_SECRET`), and pulled USB logs.
 - **Watch USB logs (Windows MTP):** `node watch/logs.mjs` pulls and summarizes `CIQ_LOG.YAML`/`.BAK`, `ERR_LOG.txt`, `T3Gauge.TXT`, and `.PRF` into `watch/out/logs/`. Run `--enable` / `--disable` to toggle on-device `System.println` logging, or build with `node watch/build.mjs --profile` (`monkeyc -k`) for hardware profiling.
 
 </details>
@@ -146,7 +146,7 @@ Each provider sits under its own snapshot key (`c`, `g`) with `{ k, s: [pct, res
 
 1. Add an entry to `PROVIDERS` in `pusher/push.mjs` with the snapshot key, T3 provider instance ID, and window IDs from `~/.t3/caches/<instance>.json`.
 2. Read the provider with `Store.provider(snap, "<key>")`, extract windows via `Store.window(prov, "s" | "w")`, and feed percentages/windows into the existing gauge, bar, and countdown helpers.
-3. Wire it into glance rows (`T3GaugeGlanceView.mc`), page routing (`T3GaugeView.mc`), and background alerts (`Fetch.mc`).
+3. Wire it into glance rows (`T3GaugeGlanceView.mc`), page routing (`T3GaugeView.mc`), and background alerts (`Alerts.mc`).
 
 </details>
 
