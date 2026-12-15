@@ -67,9 +67,8 @@ function waitBounded(promise: Promise<void>, ms: number): Promise<void> {
         resolve();
       }
     }, ms);
-    if (typeof (timer as { unref?: () => void }).unref === 'function') {
-      (timer as { unref: () => void }).unref();
-    }
+    // Not unref'd on purpose: the timer is short and cleared on settle, and an
+    // unref'd timer lets Node 22 treat the loop as idle while a store hangs.
     promise.finally(() => {
       if (!settled) {
         settled = true;
