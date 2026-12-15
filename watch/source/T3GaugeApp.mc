@@ -15,6 +15,9 @@ class T3GaugeApp extends Application.AppBase {
     private var _hasUi as Boolean = false;
     // T3GaugeView.reload (cache snapshot app penuh); null di glance & background.
     private var _reload as Method() as Void or Null = null;
+    // Simpan counter telemetri UI yang masih di memori saat proses UI berhenti (app: UiStats lewat
+    // T3GaugeView.flushStats, glance: T3GaugeGlanceView.flushShows); null di background.
+    private var _flush as Method() as Void or Null = null;
 
     function initialize() {
         AppBase.initialize();
@@ -24,6 +27,9 @@ class T3GaugeApp extends Application.AppBase {
     }
 
     function onStop(state as Dictionary?) as Void {
+        if (_flush != null) {
+            (_flush as Method() as Void).invoke();
+        }
     }
 
     //! Background service: ambil snapshot tiap 5 menit. Cuma dipanggil di konteks background.
@@ -59,7 +65,9 @@ class T3GaugeApp extends Application.AppBase {
     function getGlanceView() as [WatchUi.GlanceView] or [WatchUi.GlanceView, WatchUi.GlanceViewDelegate] or Null {
         _hasUi = true;
         Store.ensureTemporalEvent();
-        return [new T3GaugeGlanceView()];
+        var gv = new T3GaugeGlanceView();
+        _flush = gv.method(:flushShows);
+        return [gv];
     }
 
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
@@ -68,6 +76,7 @@ class T3GaugeApp extends Application.AppBase {
         Store.ensureTemporalEvent();
         var view = new T3GaugeView();
         _reload = view.method(:reload);
+        _flush = view.method(:flushStats);
         if (Toybox has :Notifications) {
             try {
                 Notifications.registerForNotificationMessages(view.method(:onNotifMessage));

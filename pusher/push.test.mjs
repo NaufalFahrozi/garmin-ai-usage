@@ -571,3 +571,50 @@ test('push.mjs appends history.jsonl only when snapshot content changes, and log
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('history.jsonl: --dry-run writes nothing, failed PUT and --force add no duplicate lines', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-push-hist2-'));
+  const caches = join(dir, 't3', 'caches');
+  mkdirSync(caches, { recursive: true });
+  const resetIso = new Date(Date.now() + 3 * 3600_000).toISOString();
+  writeFileSync(join(caches, 'claudeAgent.json'), JSON.stringify({
+    usageLimits: { checkedAt: new Date().toISOString(), windows: [{ id: 'five_hour', usedPercent: 33, resetsAt: resetIso }] },
+  }));
+  let status = 500;
+  const server = createHttpServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const env = {
+    ...process.env,
+    T3CODE_HOME: join(dir, 't3'),
+    PUSH_URL: `http://127.0.0.1:${server.address().port}/api/usage`,
+    PUSH_SECRET: 'test-secret-value-123',
+    EVENTS_FILE: join(dir, 'events.jsonl'),
+    STATE_FILE: join(dir, 'state.json'),
+    HISTORY_FILE: join(dir, 'history.jsonl'),
+    SNAPSHOT_FILE: join(dir, 'snapshot.json'),
+  };
+  const run = (...extra) => promisify(execFile)(process.execPath, [join(HERE, 'push.mjs'), '--no-refresh', ...extra], { env })
+    .catch((err) => err); // PUT 500 -> exit code 1, expected here
+  const count = () => (existsSync(env.HISTORY_FILE) ? readFileSync(env.HISTORY_FILE, 'utf8').trim().split('\n').filter(Boolean).length : 0);
+  try {
+    await run('--dry-run');
+    assert.equal(existsSync(env.HISTORY_FILE), false, '--dry-run must not write history');
+    assert.ok(existsSync(env.SNAPSHOT_FILE));
+    await run(); // PUT fails (HTTP 500), history still records the new content once
+    await run(); // PUT fails again, same content -> no duplicate
+    assert.equal(count(), 1);
+    status = 200;
+    await run('--force'); // forced PUT, same content -> no duplicate
+    await run('--force');
+    assert.equal(count(), 1);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

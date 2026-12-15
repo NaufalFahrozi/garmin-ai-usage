@@ -114,6 +114,12 @@ class T3GaugeView extends WatchUi.View {
         UiStats.flush();
     }
 
+    //! Dipanggil T3GaugeApp.onStop: app bisa keluar langsung dari menu (Settings/Diagnostics) tanpa
+    //! onHide view ini terpanggil lagi.
+    function flushStats() as Void {
+        UiStats.flush();
+    }
+
     //! Request foreground. Kalau callback nggak pernah datang (mestinya selalu datang, minimal
     //! dengan kode timeout), setelah 40 dtk tombol START boleh mencoba lagi.
     function refresh() as Void {
@@ -143,7 +149,7 @@ class T3GaugeView extends WatchUi.View {
             stopSpin();
         }
         Fetch.persist(responseCode, data, start);
-        Diag.recordFetch("a", Fetch.resultCode(responseCode, data), System.getTimer() - start);
+        Diag.recordFetch("a", Fetch.resultCode(responseCode, data), System.getTimer() - start, false);
         reload();
         WatchUi.requestUpdate();
     }
@@ -182,7 +188,9 @@ class T3GaugeView extends WatchUi.View {
 
     function setPage(page as Number) as Void {
         if (page >= 0 && page < PAGES) {
-            if (page != _page) {
+            // Dibuka lewat "Open": onShow belum jalan (_autoDone false) dan akan menghitung halaman ini
+            // sendiri, jadi jangan dihitung dua kali.
+            if (page != _page && _autoDone) {
                 UiStats.bump(UiStats.PAGE + page);
             }
             _page = page;

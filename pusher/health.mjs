@@ -352,13 +352,41 @@ function windowOf(prov, key) {
 }
 
 /**
- * New window between two samples: the reset time moved later by >= 10 min (both known), or, when a
- * reset time is unknown, usage dropped by >= 30 points.
+ * Stateful reset detector for one window series (call `step(sample)` per sample, oldest first).
+ *
+ * A sample `{pct, reset}` counts as a reset when either:
+ * - the reset time moved later by >= 10 min compared with the last KNOWN reset time (idle samples
+ *   with reset 0, e.g. `[0,0]` between windows, are skipped as anchors, so `[20,10h] -> [0,0] -> [5,17h]`
+ *   counts once), or
+ * - usage dropped by >= 30 points from the previous sample even though the reset time did not move
+ *   (reset credit / early reset, e.g. `[95,10h] -> [0,10h]`).
+ * No double count: a drop seen while the reset time was unknown (`[95,10h] -> [0,0]`) "uses up" the
+ * next reset-time shift; once a known reset time confirms the old window is still running, that
+ * pending state is cleared, so a later real rollover is counted again.
  */
-export function isWindowReset(prev, cur) {
-  if (!prev || !cur) return false;
-  if (prev.reset > 0 && cur.reset > 0) return cur.reset - prev.reset >= RESET_SHIFT_SEC;
-  return prev.pct - cur.pct >= 30;
+export function createResetTracker() {
+  let prev = null;
+  let anchor = 0;
+  let pending = false;
+  return {
+    step(cur) {
+      let reset = false;
+      const shifted = cur.reset > 0 && anchor > 0 && cur.reset - anchor >= RESET_SHIFT_SEC;
+      const dropped = prev !== null && prev.pct - cur.pct >= 30;
+      if (shifted) {
+        reset = !pending;
+        pending = false;
+      } else if (dropped) {
+        reset = true;
+        pending = cur.reset <= 0;
+      } else if (cur.reset > 0) {
+        pending = false;
+      }
+      if (cur.reset > 0) anchor = cur.reset;
+      prev = cur;
+      return reset;
+    },
+  };
 }
 
 /**
@@ -378,11 +406,12 @@ export function summarizeHistory(records, sinceSec = -Infinity, nowSec = Math.fl
       let peakAt = null;
       let touches90 = 0;
       let resets = 0;
+      const tracker = createResetTracker();
       for (const rec of list) {
         const cur = windowOf(rec[key], wk);
         if (!cur) continue;
+        const reset = tracker.step(cur);
         if (rec.ts >= sinceSec) {
-          const reset = isWindowReset(prev, cur);
           if (reset) resets += 1;
           if (cur.pct >= 90 && (!prev || prev.pct < 90 || reset)) touches90 += 1;
           if (peak === null || cur.pct > peak) {

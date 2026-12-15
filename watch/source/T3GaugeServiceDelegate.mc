@@ -23,15 +23,16 @@ class T3GaugeServiceDelegate extends System.ServiceDelegate {
             // HP nggak tersambung (dan nggak ada jalur lain, DeviceSettings.connectionAvailable API 3.0):
             // lewati makeWebRequest (pasti gagal -104) supaya radio nggak dipakai sia-sia. Error -104 dicatat
             // sekali per putus; counter skip ("bs" di Diag) tiap skip, sama seringnya dengan recordFetch saat
-            // HP tersambung.
+            // HP tersambung. Tiap tick cuma SATU tulisan "dg" (skip pertama: recordFetch dengan skip=true).
             var ds = System.getDeviceSettings();
             if (!ds.phoneConnected && !((ds has :connectionAvailable) && ds.connectionAvailable)) {
-                Diag.recordSkip();
                 var err = Application.Storage.getValue("err");
                 if (!(err instanceof Number) || (err as Number) != Fetch.ERR_NO_LINK) {
                     var t = System.getTimer();
                     Fetch.persist(Fetch.ERR_NO_LINK, null, t);
-                    Diag.recordFetch("b", Fetch.ERR_NO_LINK, 0);
+                    Diag.recordFetch("b", Fetch.ERR_NO_LINK, 0, true);
+                } else {
+                    Diag.recordSkip();
                 }
                 finish();
                 return;
@@ -46,7 +47,7 @@ class T3GaugeServiceDelegate extends System.ServiceDelegate {
         try {
             var start = Fetch.ctxStart(context);
             var fresh = Fetch.persist(responseCode, data, start);
-            Diag.recordFetch("b", Fetch.resultCode(responseCode, data), System.getTimer() - start);
+            Diag.recordFetch("b", Fetch.resultCode(responseCode, data), System.getTimer() - start, false);
             if (fresh && data instanceof Dictionary) {
                 Alerts.check(data);
             }

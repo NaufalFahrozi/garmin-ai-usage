@@ -13,6 +13,7 @@ import {
   parseCliArgs,
   formatHealthReport,
   summarizeHistory,
+  createResetTracker,
   parseHistoryLines,
   formatHistoryReport,
   redact,
@@ -504,6 +505,71 @@ test('health.mjs --history --json summarizes a local history file without networ
       env: { ...process.env, HISTORY_FILE: file },
     }));
     assert.equal(raw.records.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('createResetTracker counts resets across idle [0,0] samples, early drops, without double counting', () => {
+  const H = 3600;
+  const count = (seq) => {
+    const t = createResetTracker();
+    return seq.map(([pct, reset]) => t.step({ pct, reset })).filter(Boolean).length;
+  };
+  // (A) idle phase between windows: last known reset time is kept as anchor.
+  assert.equal(count([[20, 10 * H], [0, 0], [5, 17 * H]]), 1);
+  // (B) reset credit / early reset: reset time did not move but usage dropped >= 30 points.
+  assert.equal(count([[95, 10 * H], [0, 10 * H]]), 1);
+  // Drop with unknown reset time then the new reset time appears: one reset, not two.
+  assert.equal(count([[95, 10 * H], [0, 0], [5, 15 * H]]), 1);
+  // Drop and shift on the same sample: one reset.
+  assert.equal(count([[95, 10 * H], [3, 15 * H]]), 1);
+  // Early reset (old window still running), then the real rollover later: two resets.
+  assert.equal(count([[95, 10 * H], [0, 10 * H], [20, 10 * H], [25, 15 * H]]), 2);
+  // Jitter (< 10 min) and small drops are not resets.
+  assert.equal(count([[40, 10 * H], [41, 10 * H + 120], [20, 10 * H + 120]]), 0);
+});
+
+test('formatHealthReport warns when watch clock skew is large', () => {
+  const base = {
+    generatedAt: 1797325000,
+    windowHours: 24,
+    pusher: { eventsFileExists: false, window: summarizeEvents([], 0, 1797325000), state: null },
+    usbLogs: { present: false },
+  };
+  const withSkew = (latest) => formatHealthReport({
+    ...base,
+    remote: {
+      ok: true, status: 200, url: 'https://example.vercel.app/api/diag',
+      data: { v: 1, now: 1797325000, snapshot: null, watch: { latest: { rx: 1797324990 }, lastSeenAgeSec: 10, count: 1,
+        summary: { clockSkewSec: { latest, min: latest, max: latest, count: 1 } }, events: [] } },
+    },
+  });
+  assert.match(withSkew(-300), /Clock Skew {2}: -300s .*WARN \(reset times on the watch may be off\)/);
+  assert.doesNotMatch(withSkew(3), /WARN/);
+});
+
+test('health.mjs --history --raw prints raw lines and reads the rotated history.jsonl.1 too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-health-raw-'));
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const file = join(dir, 'history.jsonl');
+    writeFileSync(`${file}.1`, JSON.stringify({ ts: now - 600, t: now - 600, c: { s: [10, now + 3600] }, g: null }) + '\n');
+    writeFileSync(file, JSON.stringify({ ts: now - 60, t: now - 60, c: { s: [55, now + 3600] }, g: null }) + '\n');
+    const env = { ...process.env, HISTORY_FILE: file };
+    const text = execFileSync(process.execPath, [join(HERE, 'health.mjs'), '--history', '--raw'], { encoding: 'utf8', env });
+    assert.match(text, /2 of 2 lines/);
+    assert.match(text, /\[Raw lines\]/);
+    assert.match(text, /"s":\[10,/);
+    assert.match(text, /"s":\[55,/);
+    const plain = execFileSync(process.execPath, [join(HERE, 'health.mjs'), '--history'], { encoding: 'utf8', env });
+    assert.doesNotMatch(plain, /Raw lines/);
+    assert.match(plain, /Claude {6}: 5h peak 55%/);
+    const report = JSON.parse(execFileSync(process.execPath, [join(HERE, 'health.mjs'), '--local-only', '--json'], {
+      encoding: 'utf8',
+      env: { ...env, EVENTS_FILE: join(dir, 'events.jsonl'), STATE_FILE: join(dir, 'state.json'), WATCH_LOGS_DIR: join(dir, 'logs') },
+    }));
+    assert.equal(report.pusher.historyLines, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -168,7 +168,6 @@ describe('parseDiagHeader', () => {
 
   it('parses every 0.3.3 field (longest realistic header fits the 256-byte cap)', () => {
     assert.ok(HEADER_033.length <= 240, `length ${HEADER_033.length}`);
-    const withExtras = `${HEADER_033};ec=-104x12,-2x3;fw=27.12;cq=5.2.0`.slice(0, MAX_DIAG_HEADER_BYTES);
     assert.deepEqual(parseDiagHeader(HEADER_033), {
       v: 1,
       src: 'g',
@@ -194,7 +193,11 @@ describe('parseDiagHeader', () => {
       pv: '9999.999.999',
       ux: '999.99.99.99.9999',
     });
-    assert.equal(parseDiagHeader(withExtras)?.pv, '9999.999.999');
+    // Extra pairs within the 256-byte cap are parsed too; a header over the cap is dropped whole.
+    const withEc = `${HEADER_033};ec=-104x12`;
+    assert.ok(withEc.length <= MAX_DIAG_HEADER_BYTES);
+    assert.equal(parseDiagHeader(withEc)?.ec, '-104x12');
+    assert.equal(parseDiagHeader(`${HEADER_033};ec=-104x12,-2x3;fw=27.12;cq=5.2.0`), null);
     assert.deepEqual(parseDiagHeader('v=1;ec=-104x12,-2x3,0x1;fw=27.12;cq=5.2.0'), {
       v: 1,
       ec: '-104x12,-2x3,0x1',
@@ -215,6 +218,19 @@ describe('parseDiagHeader', () => {
     assert.deepEqual(parseDiagHeader('v=1;nk=cw0'), { v: 1, nk: 'cw0' });
   });
 
+  it('checks extreme wt and 9-digit pv/ux values', () => {
+    assert.deepEqual(parseDiagHeader('v=1;wt=1;nt=9999999999'), { v: 1, wt: 1, nt: 9999999999 });
+    assert.deepEqual(parseDiagHeader('v=1;wt=10000000000;nt=0'), { v: 1 });
+    assert.deepEqual(parseDiagHeader('v=1;wt=-1797324000'), { v: 1 });
+    assert.deepEqual(parseDiagHeader('v=1;pv=999999999.999999999.0;ux=999999999.0.0.0.999999999'), {
+      v: 1,
+      pv: '999999999.999999999.0',
+      ux: '999999999.0.0.0.999999999',
+    });
+    assert.deepEqual(parseDiagHeader('v=1;pv=1000000000.1.1;ux=1.1.1.1.1000000000'), { v: 1 });
+    assert.deepEqual(parseDiagHeader('v=1;pv=-1.2.3;ux=1..2.3.4'), { v: 1 });
+  });
+
   it('still accepts headers from older watches (0.3.0-0.3.2)', () => {
     const parsed = parseDiagHeader(FULL_HEADER);
     assert.equal(parsed?.ver, '0.3.0');
@@ -230,6 +246,29 @@ describe('sanitizeDiagEntry', () => {
       { v: 1, rx: 100, ok: 2, ver: 'x' },
     );
     assert.equal(sanitizeDiagEntry({ v: 1 }), null);
+    // v0.3.3 fields are re-validated when read back from Redis.
+    assert.deepEqual(
+      sanitizeDiagEntry({
+        v: 1,
+        rx: 100,
+        wt: 98,
+        nk: 'gw40',
+        nt: 90,
+        bs: 3,
+        al: 0,
+        at: 95,
+        pv: '1.2.3',
+        ux: '1.2.3.4.5',
+        ec: '-104x2',
+        fw: '27.12',
+        cq: '5.2.0',
+      }),
+      { v: 1, rx: 100, wt: 98, nk: 'gw40', nt: 90, bs: 3, al: 0, at: 95, pv: '1.2.3', ux: '1.2.3.4.5', ec: '-104x2', fw: '27.12', cq: '5.2.0' },
+    );
+    assert.deepEqual(
+      sanitizeDiagEntry({ v: 1, rx: 100, wt: '98', nk: 'ca101', al: 2, at: 40, pv: '1.2', ux: 5, ec: 'x', fw: 27.12, cq: '5.2' }),
+      { v: 1, rx: 100 },
+    );
     assert.equal(sanitizeDiagEntry({ v: 2, rx: 1 }), null);
     assert.equal(sanitizeDiagEntry('nope'), null);
     assert.equal(sanitizeDiagEntry([1]), null);

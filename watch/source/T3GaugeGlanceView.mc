@@ -18,6 +18,12 @@ import Toybox.WatchUi;
 (:glance)
 class T3GaugeGlanceView extends WatchUi.GlanceView {
     private var _loading as Boolean = false;
+    // Counter "glance tampil" ditahan di memori lalu ditambahkan ke Storage "gs" (key kecil, cuma ditulis
+    // glance): saat glance request (onReceive), saat disembunyikan (maks sekali per 60 dtk), dan saat
+    // proses glance berhenti (T3GaugeApp.onStop). Jadi scroll lewat / wrist-wake berulang nggak
+    // menulis flash tiap kali.
+    private var _shows as Number = 0;
+    private var _gsAt as Number = 0;
     private var _loadStart as Number = 0;
     // Teks error pakai vector font 22 px (kalau ada) supaya "Server error" muat di sisi kanan yang melengkung.
     private var _smallFont as Graphics.FontType = Graphics.FONT_XTINY;
@@ -44,12 +50,7 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     }
 
     function onShow() as Void {
-        // Counter "glance tampil" untuk telemetri UI (Storage "gs", key kecil terpisah dari "dg").
-        try {
-            var n = Application.Storage.getValue("gs");
-            Application.Storage.setValue("gs", ((n instanceof Number) ? n as Number : 0) + 1);
-        } catch (e) {
-        }
+        _shows++;
         // Glance tetap hidup di fr165 (liveUpdates), jadi _loading yang nggak pernah dibalas callback
         // dilepas lagi setelah 40 dtk.
         // Pembatas: percobaan glance/app terakhir ("at") ATAU sukses terakhir dari proses mana pun
@@ -74,8 +75,29 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
             _loading = false;
         }
         Fetch.persist(responseCode, data, start);
-        Diag.recordFetch("g", Fetch.resultCode(responseCode, data), System.getTimer() - start);
+        flushShows();
+        Diag.recordFetch("g", Fetch.resultCode(responseCode, data), System.getTimer() - start, false);
         WatchUi.requestUpdate();
+    }
+
+    function onHide() as Void {
+        if (_gsAt == 0 || System.getTimer() - _gsAt >= 60000) {
+            flushShows();
+        }
+    }
+
+    //! Tambahkan counter glance tampil yang tertahan ke Storage "gs".
+    function flushShows() as Void {
+        if (_shows <= 0) {
+            return;
+        }
+        try {
+            var n = Application.Storage.getValue("gs");
+            Application.Storage.setValue("gs", ((n instanceof Number) ? n as Number : 0) + _shows);
+            _shows = 0;
+            _gsAt = System.getTimer();
+        } catch (e) {
+        }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

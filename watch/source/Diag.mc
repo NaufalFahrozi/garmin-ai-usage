@@ -26,10 +26,14 @@ import Toybox.Time;
 //!              fetch, "n" = notifikasi (code 1 = peringatan, 2 = reset, 3 = reset tapi 7d tinggi;
 //!              ms = persen; elemen ke-5 = provider "c"/"g", sejak 0.3.3)
 //!
-//!   ui         [hal1, hal2, hal3, START, Settings, Diagnostics, Open]: counter UI app penuh. Dihitung
-//!              di memori oleh UiStats (app saja) lewat uiLive, lalu IKUT tulisan recordFetch yang memang
-//!              terjadi tiap request, jadi tekan START beruntun nggak menambah tulis flash.
-//! Jumlah glance tampil ada di key kecil terpisah "gs" (ditulis glance, maks sekali per tampil).
+//!
+//! Counter UI di key Storage terpisah (bukan di "dg", supaya penulisnya cuma satu proses dan nggak ada
+//! read-modify-write "dg" yang bisa menimpa tulisan background):
+//!   "ui" = [hal1, hal2, hal3, START, Settings, Diagnostics, Open], ditulis HANYA oleh app (UiStats):
+//!          dihitung di memori (uiLive, ikut header request app) dan disimpan sekali saat view
+//!          disembunyikan / app berhenti, jadi tekan START beruntun nggak menambah tulis flash.
+//!   "gs" = jumlah glance tampil, ditulis HANYA oleh glance (ditahan di memori, disimpan saat glance
+//!          request / disembunyikan / berhenti).
 //!
 //! System.println ditulis ke GARMIN/APPS/LOGS/T3GAUGE.TXT (nama PRG saat app pertama dipasang)
 //! kalau file itu sudah dibuat (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
@@ -43,8 +47,8 @@ module Diag {
 
     //! Counter UI terkini milik app penuh (UiStats); null di background & glance.
     var uiLive as Array<Number>? = null;
-    //! true kalau uiLive berubah sejak terakhir tersimpan di "dg".
-    var uiDirty as Boolean = false;
+    //! true setelah satu pasangan header gagal muat: pasangan berprioritas lebih rendah nggak ditambah lagi.
+    var _full as Boolean = false;
 
     //! Isi Storage "dg", atau {} kalau kosong/rusak.
     function read() as Dictionary {
@@ -61,10 +65,10 @@ module Diag {
     //! Hapus semua statistik (dipanggil menu Reset stats), termasuk counter UI di memori.
     function reset() as Void {
         uiLive = null;
-        uiDirty = false;
         try {
             Application.Storage.deleteValue("dg");
             Application.Storage.deleteValue("gs");
+            Application.Storage.deleteValue("ui");
         } catch (e) {
         }
     }
@@ -75,9 +79,14 @@ module Diag {
         return (v instanceof Number) ? v as Number : 0;
     }
 
-    function recordFetch(src as String, code as Number, durationMs as Number) as Void {
+    //! skip = true: background melewati request karena HP terputus (counter "bs" ikut naik di tulisan
+    //! yang sama, bukan read-modify-write kedua).
+    function recordFetch(src as String, code as Number, durationMs as Number, skip as Boolean) as Void {
         try {
             var d = read();
+            if (skip) {
+                bump(d, "bs");
+            }
             var ms = durationMs < 0 ? 0 : (durationMs >= 120000 ? 119999 : durationMs);
             var now = Time.now().value();
             var st = System.getSystemStats();
@@ -120,15 +129,18 @@ module Diag {
         try {
             var d = read();
             bump(d, "bs");
-            store(d);
+            Application.Storage.setValue("dg", d as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
         } catch (e) {
         }
     }
 
     //! prov "c"/"g"; kind 1 = peringatan ambang 5h, 2 = reset 5h, 3 = reset 5h tapi 7d >= 90%;
-    //! pct = persen 5h (-1 = nggak diketahui).
+    //! pct = persen 5h (-1 = nggak diketahui; > 100 dipotong ke 100 supaya lolos validasi server).
     function recordNotif(prov as String, kind as Number, pct as Number) as Void {
         try {
+            if (pct > 100) {
+                pct = 100;
+            }
             var d = read();
             var now = Time.now().value();
             bump(d, "nf");
@@ -141,16 +153,18 @@ module Diag {
     }
 
     //! Nilai header X-T3G-Diag (ASCII, <= MAX_HDR byte), numpang request GET yang memang sudah ada.
-    //! Pasangan key=val disusun dari prioritas tertinggi ke terendah; kalau anggaran habis, pasangan
-    //! yang nggak muat dibuang UTUH (nggak pernah dipotong di tengah), jadi yang hilang duluan selalu
-    //! yang prioritasnya paling rendah. Field latency/peak memory/counter opsional hanya dikirim kalau
-    //! > 0 supaya nggak mengotori agregasi server; baterai dan jam jam tangan dibaca live.
+    //! Pasangan key=val disusun dari prioritas tertinggi ke terendah. Begitu satu pasangan nggak muat,
+    //! pasangan berikutnya (prioritas lebih rendah) nggak ditambahkan lagi, jadi nggak pernah ada
+    //! inversi prioritas; pasangan nggak pernah dipotong di tengah. Satu-satunya yang bisa menyusut
+    //! adalah `ec` (3 -> 2 -> 1 kode). Field latency/peak memory/counter opsional hanya dikirim kalau
+    //! > 0; baterai dan jam jam tangan dibaca live.
     //! Urutan: identitas & counter fetch, jam (wt), error terakhir, baterai/RAM, notifikasi terakhir,
     //! latency, peak RAM, jumlah notifikasi, setelan alert, skip BLE, counter UI, histogram error,
     //! firmware. Firmware jarang berubah, jadi cuma "naik kelas" (sebelum counter UI) tiap request ke-12
-    //! dan saat app dibuka; selebihnya ikut kalau masih ada sisa anggaran.
+    //! (termasuk yang pertama); selebihnya paling akhir.
     function headerValue(src as String) as String {
         var s = "v=1;src=" + src;
+        _full = false;
         try {
             var d = read();
             var st = System.getSystemStats();
@@ -177,12 +191,14 @@ module Diag {
             s = addPart(s, ";al=" + (alertsOn() ? 1 : 0) + ";at=" + alertAt());
             s = addNum(s, d, "bs");
             var fw = firmware();
-            var fwFirst = src.equals("a") || (ok + er) % 12 == 0;
+            var fwFirst = (ok + er) % 12 == 0;
             if (fwFirst) {
                 s = addPart(s, fw);
             }
-            s = addPart(s, uiParts(d));
-            s = addPart(s, topErrors(d));
+            s = addPart(s, uiParts());
+            if (!_full) {
+                s = s + topErrors(d, MAX_HDR - s.length());
+            }
             if (!fwFirst) {
                 s = addPart(s, fw);
             }
@@ -205,10 +221,10 @@ module Diag {
     }
 
     //! ";pv=<hal1>.<hal2>.<hal3>;ux=<START>.<Settings>.<Diagnostics>.<Open>.<glance>", atau "" kalau
-    //! semuanya masih 0. Counter app dari uiLive (request app: nilai terkini) atau "dg" (background/
-    //! glance: nilai tersimpan terakhir); glance tampil dari Storage "gs".
-    function uiParts(d as Dictionary) as String {
-        var ui = uiLive != null ? uiLive : d.get("ui");
+    //! semuanya masih 0. Counter app dari uiLive (request app: nilai terkini) atau Storage "ui"
+    //! (background/glance: nilai tersimpan terakhir); glance tampil dari Storage "gs".
+    function uiParts() as String {
+        var ui = uiLive != null ? uiLive : Application.Storage.getValue("ui");
         var gs = Application.Storage.getValue("gs");
         var g = (gs instanceof Number) ? gs as Number : 0;
         var a = (ui instanceof Array && ui.size() >= 7) ? ui as Array<Number> : null;
@@ -225,7 +241,9 @@ module Diag {
     }
 
     //! ";ec=<kode>x<jumlah>,..." untuk maksimal 3 kode error terbanyak (urut menurun), atau "".
-    function topErrors(d as Dictionary) as String {
+    //! Menyusut per kode supaya muat di `room` byte (3 -> 2 -> 1); kalau ada kode yang terbuang,
+    //! _full diset supaya firmware (prioritas lebih rendah) nggak ikut masuk.
+    function topErrors(d as Dictionary, room as Number) as String {
         var ec = d.get("ec");
         if (!(ec instanceof Dictionary) || (ec as Dictionary).size() == 0) {
             return "";
@@ -248,7 +266,12 @@ module Diag {
                 break;
             }
             used.add(best);
-            out = out + (n == 0 ? ";ec=" : ",") + best + "x" + bestN;
+            var item = (n == 0 ? ";ec=" : ",") + best + "x" + bestN;
+            if (out.length() + item.length() > room) {
+                _full = true;
+                break;
+            }
+            out = out + item;
         }
         return out;
     }
@@ -270,8 +293,16 @@ module Diag {
         return n > 0 ? addPart(base, ";" + k + "=" + n) : base;
     }
 
+    //! Tambah pasangan kalau muat dan belum ada pasangan yang gagal; kalau nggak muat, tandai _full.
     function addPart(base as String, part as String) as String {
-        return base.length() + part.length() <= MAX_HDR ? base + part : base;
+        if (_full) {
+            return base;
+        }
+        if (base.length() + part.length() > MAX_HDR) {
+            _full = true;
+            return base;
+        }
+        return base + part;
     }
 
     function clampBat(raw as Float) as Number {
@@ -292,15 +323,6 @@ module Diag {
         }
         a.add(ev);
         d.put("ev", a);
-        store(d);
-    }
-
-    //! Simpan "dg", sekalian counter UI app kalau ada (satu tulisan flash, bukan dua).
-    function store(d as Dictionary) as Void {
-        if (uiLive != null) {
-            d.put("ui", uiLive);
-        }
         Application.Storage.setValue("dg", d as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
-        uiDirty = false;
     }
 }

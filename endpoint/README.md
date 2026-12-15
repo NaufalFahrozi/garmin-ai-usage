@@ -113,11 +113,15 @@ Jam bisa menitipkan diagnostik ringkas di request baca yang memang sudah jalan, 
 X-T3G-Diag: v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;mb=14208;mg=11200;ma=18400;bat=98;nf=1;le=-104;let=1797324000;ver=0.3.0
 ```
 
-Jam v0.3.3+ menambah field baru dan mengurutkan pasangan dari prioritas tertinggi (anggaran jam **240 byte**; pasangan yang nggak muat dibuang utuh, prioritas terendah duluan, nggak pernah dipotong di tengah). Contoh terpanjang yang realistis (angka karangan, 224 byte; `ec`, `fw`/`cq` ikut kalau masih muat):
+Jam v0.3.3+ menambah field baru dan mengurutkan pasangan dari prioritas tertinggi dalam anggaran jam **240 byte**. Begitu satu pasangan nggak muat, semua pasangan berprioritas lebih rendah ikut dilewati (nggak ada inversi prioritas), dan pasangan nggak pernah dipotong di tengah. Satu-satunya yang menyusut bertahap adalah `ec` (3 → 2 → 1 kode); kalau `ec` harus menyusut, `fw`/`cq` (prioritas terendah) nggak dikirim. `fw`/`cq` naik ke sebelum `pv`/`ux` tiap request ke-12 (`(ok+er) % 12 == 0`, termasuk request pertama), jadi tetap terkirim sesekali walau anggaran penuh.
+
+Contoh setelah ~sebulan pemakaian (angka karangan, 237 byte). Di sini `ec` menyusut dari 3 ke 2 kode dan `fw`/`cq` nggak ikut:
 
 ```
-X-T3G-Diag: v=1;src=g;ver=0.3.3;ok=99999;er=9999;wt=1797324000;le=-9003;let=1797324000;bat=100;mem=30123;nk=ca100;nt=1797324000;ms=12345;mx=119999;mb=19567;mg=25123;ma=39876;nf=999;al=1;at=95;bs=9999;pv=9999.999.999;ux=999.99.99.99.9999
+X-T3G-Diag: v=1;src=b;ver=0.3.3;ok=10001;er=300;wt=1797324000;le=-9003;let=1797324000;bat=100;mem=21000;nk=ca100;nt=1797324000;ms=1234;mx=29999;mb=21384;mg=27120;ma=43144;nf=40;al=1;at=90;bs=800;pv=1200.450.300;ux=800.50.30.20.3000;ec=-104x800,-2x40
 ```
+
+Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua field termasuk `ec` dan `fw`/`cq`.
 
 - Format: pasangan `key=value` dipisah `;`, ASCII printable saja, maks **256 byte**. Header yang kepanjangan, berisi non-ASCII, atau tanpa `v=1` dibuang seluruhnya.
 - Header baru diproses **setelah `READ_TOKEN` valid**. Gagal parse diabaikan diam-diam; gagal tulis Redis cuma di-log (`console.error`). Respons `GET /api/usage` tetap sama persis (200 + snapshot, atau 404 kalau belum ada snapshot; diag tetap dicatat di kasus 404).
