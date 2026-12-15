@@ -83,11 +83,11 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - Endpoint `lib/diag.ts` + `GET /api/diag` (`PUSH_SECRET`, 200-entry Redis ring buffer `t3-gauge:diag:watch`, bounded wait 250 ms); Pusher `events.jsonl` + `node pusher/health.mjs` end-to-end.
 - Diverifikasi OTA di Forerunner 165 asli (`Watch: v0.3.0`, `bg 1` & `app 2`, `0 err`, peak RAM `bg 15.1 KB`, `app 34.6 KB`, `X-T3G-Diag` lolos). Rilis source-only `v0.3.0`.
 
-**15 Des 2026 — hardening v0.3.1 (di-merge ke `main`, belum dirilis):**
+**15 Des 2026 — hardening `v0.3.1` (commit `6dad49f`, dirilis):**
 - **Pusher (`push.mjs`, `health.mjs`):** fail-fast WebSocket tertutup, validasi `state.json` (`normalizeState`), aman saat jam mundur, error cause di log + redaksi `?t=`/`X-Read-Token`, refresh per provider (`instanceId`) + backoff 3→30 menit, T3 tutup dicatat sebagai idle skip `t3-closed`, dedupe key bulatkan reset ke 5 menit, retry `PUT` 1x.
 - **Endpoint (`validate.ts`, `auth.ts`, `store.ts`, `api/usage.ts`):** wajib `v === 1` & `t` numerik pada `PUT`/`POST`, shared Upstash Redis client (`getDefaultRedis()`), JSON `405` untuk `PATCH`/`DELETE`, prioritas token `GET`: `Authorization: Bearer` > `X-Read-Token` > `?t=`.
 - **Watch (`Alerts.mc`, `Fmt.mc`, `Fetch.mc`, `Store.mc`, `Settings.mc`, `T3Gauge*.mc`, `Diag.mc` `0.3.1`):** notifikasi dipindah ke `Alerts.mc` background-only + `:dismissPrevious` bitmask per provider + simpan state hanya bila sukses; `:context` start time pada `makeWebRequest`, tangkap exception `-9003`, tepat satu `Background.exit(null)`; hemat baterai/flash (spinner 200 ms + cache view, skip auto-refresh balik dari Settings, skip tulis snapshot identik, skip BLE background saat disconnected `-104`); label error lebih spesifik & bytecode glance turun 9,96→6,14 KB (`Fmt.mc`).
-- **Status:** kedua batch hardening sudah di-merge ke `main` dan dibuild untuk sideload; **menunggu verifikasi OTA & tes fisik di Forerunner 165 asli** sebelum membuat GitHub Release `v0.3.1`.
+- **Verifikasi OTA & rilis:** lolos OTA di Forerunner 165 asli (`Watch: v0.3.1`, `18 events` / `14 ok` / `0 err`, `bg 2`, `glance 1`, `app 15`, latency `avg 886ms` / `p95 2979ms`, peak RAM `bg 17.4 KB` / `glance 23.0 KB` / `app 37.7 KB`, baterai `100%`, `nf 1`). Rilis source-only [`v0.3.1`](https://github.com/NaufalFahrozi/t3-gauge/releases/tag/v0.3.1) pada commit `6dad49f`.
 - **Keputusan Nopal:** **`v0.4.0` (proyeksi kuota) ditunda** — desainnya sudah selesai dan tersimpan di thread desain, belum diimplementasikan.
 
-**Langkah berikutnya:** verifikasi OTA & tes fisik `v0.3.1` di Forerunner 165 asli, lalu terbitkan GitHub Release `v0.3.1`. `v0.4.0` (proyeksi kuota) ditunda sesuai keputusan Nopal.
+**Langkah berikutnya:** `v0.3.1` sudah terverifikasi OTA dan dirilis; pantau stabilitas pemakaian harian di Forerunner 165. `v0.4.0` (proyeksi kuota) ditunda sesuai keputusan Nopal.
