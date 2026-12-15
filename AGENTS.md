@@ -56,6 +56,7 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - Bitmap boleh diberi `scope="glance"` (`bin/resources.xsd` SDK).
 - Tes di simulator: build dengan config lokal (URL lain + token dummy) -> request sampai ke dev-server dengan header Authorization.
 - Memori di simulator (v0.3.0, dengan `Diag.mc`): background ~14,8/60 KB, glance ~21,9/60 KB, app penuh ~33/764 KB.
+- **Nama internal app di jam tetap `AiUsage`** (dicek di jam asli 16 Des 2026): firmware memetakan app per UUID ke nama PRG saat pertama dipasang, jadi walau sekarang `T3Gauge.prg`, Storage ada di `GARMIN/APPS/DATA/AiUsage.DAT` dan `System.println` (kemungkinan besar) ke `GARMIN/APPS/LOGS/AiUsage.TXT`. `watch/logs.mjs --enable` membuat `AiUsage.TXT` dan `T3Gauge.TXT`; `health.mjs` membaca keduanya. Storage (setelan, snapshot, Diag `"dg"`) bertahan saat update/sideload ulang karena UUID sama; hilang cuma kalau app dihapus dari jam.
 - T3: lihat `docs/riset-t3-usage.md` (nggak ada endpoint HTTP/MCP resmi untuk usage; data dari cache atau RPC WebSocket).
 - Riset docs Connect IQ yang lebih lengkap: `docs/riset-connectiq.md`.
 

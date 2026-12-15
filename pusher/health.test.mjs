@@ -198,6 +198,24 @@ test('readWatchUsbLogs inspects flat YYYYMMDD-HHMMSS snapshot including .BAK and
   }
 });
 
+test('readWatchUsbLogs reads AiUsage.TXT/.BAK (app storage keeps its first PRG name after the rename)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-usb-'));
+  try {
+    const snap = join(dir, '20261216-010000');
+    mkdirSync(snap, { recursive: true });
+    writeFileSync(join(snap, 'AiUsage.BAK'), 'a1\na2\n');
+    writeFileSync(join(snap, 'AiUsage.TXT'), 'a3\n');
+    writeFileSync(join(snap, 'T3Gauge.TXT'), '\r\n');
+
+    const res = readWatchUsbLogs(dir);
+    assert.equal(res.appLog.found, true);
+    assert.equal(res.appLog.lines, 3);
+    assert.deepEqual(res.appLog.files, ['AiUsage.BAK', 'AiUsage.TXT', 'T3Gauge.TXT']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('parseCliArgs parses valid flags and rejects bad numeric args', () => {
   assert.deepEqual(parseCliArgs([]), { help: false, json: false, localOnly: false, hours: 24, limit: 50 });
   assert.deepEqual(parseCliArgs(['--json', '--local-only', '--hours', '6', '--limit', '10']), {

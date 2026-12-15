@@ -445,7 +445,9 @@ export function readWatchUsbLogs(logsRoot) {
   const files = collectFiles(targetDir, 4);
   const byLower = (name) => files.find((f) => basename(f).toLowerCase() === name) || null;
   const ciqFiles = [byLower('ciq_log.yaml') || byLower('ciq_log.yml'), byLower('ciq_log.bak')].filter(Boolean);
-  const appLogFiles = [byLower('t3gauge.bak'), byLower('t3gauge.txt')].filter(Boolean);
+  // Jam memetakan app per UUID ke nama PRG saat pertama dipasang (AiUsage.prg), jadi println bisa
+  // masuk ke AiUsage.TXT walau PRG sekarang T3Gauge.prg. .BAK dulu supaya urutannya kronologis.
+  const appLogFiles = ['aiusage.bak', 'aiusage.txt', 't3gauge.bak', 't3gauge.txt'].map(byLower).filter(Boolean);
   const errLogFile = byLower('err_log.txt');
 
   let ciqLog = { found: false, file: null, files: [], crashCount: 0, crashCountAll: 0, latestCrash: null };
@@ -717,9 +719,9 @@ export function formatHealthReport(report) {
     }
 
     if (usb.appLog?.found) {
-      lines.push(`  T3Gauge.TXT : ${usb.appLog.lines} lines (${fmtKb(usb.appLog.bytes)}) [${usb.appLog.file}]`);
+      lines.push(`  App log     : ${usb.appLog.lines} lines (${fmtKb(usb.appLog.bytes)}) [${usb.appLog.file}]`);
     } else {
-      lines.push('  T3Gauge.TXT : none found');
+      lines.push('  App log     : none found (AiUsage.TXT / T3Gauge.TXT)');
     }
   }
 
