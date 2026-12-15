@@ -2,8 +2,8 @@
 // Tarik log app dari jam lewat MTP (Windows), lalu ringkas. Pola MTP sama dengan watch/install.mjs.
 //
 //   node watch/logs.mjs                    # tarik log ke watch/out/logs/<YYYYMMDD-HHMMSS>/ lalu ringkas
-//   node watch/logs.mjs --enable           # buat GARMIN/APPS/LOGS/{T3Gauge,AiUsage}.TXT supaya System.println tercatat
-//   node watch/logs.mjs --disable          # hapus file .TXT itu lagi (logging berhenti)
+//   node watch/logs.mjs --enable           # buat GARMIN/APPS/LOGS/T3Gauge.TXT supaya System.println tercatat
+//   node watch/logs.mjs --disable          # hapus T3Gauge.TXT lagi (logging berhenti)
 //   node watch/logs.mjs --device "<nama>"  # awalan nama perangkat di This PC (default: Forerunner)
 //
 // Sumber (SDK docs Core_Topics/Debugging & Core_Topics/Profiling):
@@ -12,13 +12,10 @@
 // - Crash app ditulis ke GARMIN/APPS/LOGS/CIQ_LOG.YAML (CIQ_LOG.TXT untuk API < 3.0.0).
 // - Crash perangkat ditulis ke GARMIN/ERR_LOG.txt.
 // - Build dengan `node watch/build.mjs --profile` (monkeyc -k) menulis GARMIN/APPS/LOGS/<NAMAPRG>.PRF.
-// AiUsage.TXT: jam memetakan app per UUID ke nama PRG saat PERTAMA dipasang. App ini dulu AiUsage.prg,
-// jadi walau sekarang T3Gauge.prg, Storage-nya tetap GARMIN/APPS/DATA/AiUsage.DAT (terlihat di jam asli
-// 16 Des 2026: AiUsage.DAT terus ditulis, T3Gauge.DAT nggak ada) dan T3Gauge.TXT tetap kosong. Karena itu
-// --enable membuat kedua nama; yang dipakai firmware yang terisi.
+// AiUsage.TXT = log dari instalasi lama sebelum app dipasang ulang bersih sebagai T3 Gauge (16 Des 2026).
 //
 // Hapus (--disable): sama seperti install.mjs, lewat IFileOperation tanpa dialog; cuma file bernama
-// LOG_TXT di GARMIN/APPS/LOGS yang pernah dihapus. Hasil tarikan bisa berisi path build dan data
+// T3Gauge.TXT di GARMIN/APPS/LOGS yang pernah dihapus. Hasil tarikan bisa berisi path build dan data
 // pemakaian asli, jadi watch/out/ di-gitignore (watch/.gitignore).
 
 import { execFileSync } from 'node:child_process';
@@ -29,17 +26,13 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const LOG_TXT = ['T3Gauge.TXT', 'AiUsage.TXT'];
-const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', 'T3Gauge.TXT', 'T3Gauge.BAK', 'T3Gauge.PRF',
-  'AiUsage.TXT', 'AiUsage.BAK', 'AiUsage.PRF'];
+const LOG_FILE = 'T3Gauge.TXT';
+const LOG_FILES = ['CIQ_LOG.YAML', 'CIQ_LOG.BAK', 'CIQ_LOG.TXT', 'T3Gauge.TXT', 'T3Gauge.BAK', 'T3Gauge.PRF', 'AiUsage.TXT'];
 const ROOT_FILES = ['ERR_LOG.txt'];
 const USAGE = 'Pakai: node watch/logs.mjs [--enable | --disable] [--device "<nama>"]';
 
 const PS = String.raw`
 param([string]$Mode, [string]$Device, [string]$Dest, [string]$LogFile, [string]$Empty, [string]$LogNames, [string]$RootNames)
-# -LogFile dan -Empty berisi daftar dipisah '|' dengan urutan sama (nama file log, file seed lokalnya).
-$LogList = @($LogFile -split '\|')
-$SeedList = @($Empty -split '\|')
 $ErrorActionPreference = 'Stop'
 
 function Fail([int]$code, [string]$msg) {
@@ -138,32 +131,31 @@ if (-not $logs) {
 }
 
 if ($Mode -eq 'enable') {
-  for ($i = 0; $i -lt $LogList.Count; $i++) {
-    $name = $LogList[$i]
-    $seed = $SeedList[$i]
-    if (@(Files (LogsDir) @($name)).Count -gt 0) { Write-Output "$name sudah ada di jam."; continue }
-    $seedSize = (Get-Item -LiteralPath $seed).Length
-    $logs.CopyHere($seed, 0x414)
-    $deadline = (Get-Date).AddSeconds(30)
-    $done = $false
-    while ((Get-Date) -lt $deadline) {
-      Start-Sleep -Milliseconds 500
-      $created = @(Files (LogsDir) @($name)) | Select-Object -First 1
-      if (-not $created) { continue }
-      $seen = $created.ExtendedProperty('System.Size')
-      if ($null -eq $seen) { Start-Sleep -Seconds 2; $done = $true; break }
-      if ([long]$seen -ge $seedSize) { $done = $true; break }
+  if (@(Files $logs @($LogFile)).Count -gt 0) { Write-Output "$LogFile sudah ada di jam; logging sudah aktif."; exit 0 }
+  $seedSize = (Get-Item -LiteralPath $Empty).Length
+  $logs.CopyHere($Empty, 0x414)
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Milliseconds 500
+    $created = @(Files (LogsDir) @($LogFile)) | Select-Object -First 1
+    if (-not $created) { continue }
+    $seen = $created.ExtendedProperty('System.Size')
+    if ($null -eq $seen) {
+      Start-Sleep -Seconds 2
+      Write-Output "$LogFile dibuat di GARMIN/APPS/LOGS; System.println app sekarang tercatat di jam."
+      exit 0
     }
-    if (-not $done) { Fail 4 "Gagal: $name belum muncul di jam setelah 30 detik. Coba lagi, atau buat file kosong itu manual lewat Explorer." }
-    Write-Output "$name dibuat di GARMIN/APPS/LOGS."
+    if ([long]$seen -ge $seedSize) {
+      Write-Output "$LogFile dibuat di GARMIN/APPS/LOGS; System.println app sekarang tercatat di jam."
+      exit 0
+    }
   }
-  Write-Output "Logging aktif: System.println app sekarang tercatat di jam."
-  exit 0
+  Fail 4 "Gagal: $LogFile belum muncul di jam setelah 30 detik. Coba lagi, atau buat file kosong itu manual lewat Explorer."
 }
 
 if ($Mode -eq 'disable') {
-  $old = @(Files $logs $LogList)
-  if ($old.Count -eq 0) { Write-Output "$($LogList -join ', ') memang nggak ada di jam; logging sudah mati."; exit 0 }
+  $old = @(Files $logs @($LogFile))
+  if ($old.Count -eq 0) { Write-Output "$LogFile memang nggak ada di jam; logging sudah mati."; exit 0 }
   Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -207,11 +199,11 @@ public static class ShellDelete {
 '@
   foreach ($item in $old) { [ShellDelete]::Delete($item) }
   $deadline = (Get-Date).AddSeconds(15)
-  while (@(Files (LogsDir) $LogList).Count -gt 0) {
-    if ((Get-Date) -gt $deadline) { Fail 4 "$($LogList -join ', ') di jam nggak bisa dihapus; hapus manual di Explorer lalu coba lagi." }
+  while (@(Files (LogsDir) @($LogFile)).Count -gt 0) {
+    if ((Get-Date) -gt $deadline) { Fail 4 "$LogFile di jam nggak bisa dihapus; hapus manual di Explorer lalu coba lagi." }
     Start-Sleep -Milliseconds 500
   }
-  Write-Output "$($LogList -join ', ') dihapus dari jam; System.println app nggak tercatat lagi."
+  Write-Output "$LogFile dihapus dari jam; System.println app nggak tercatat lagi."
   exit 0
 }
 Fail 1 "Mode nggak dikenal: $Mode"
@@ -235,8 +227,8 @@ if (args.help) {
   console.log(USAGE);
   console.log('  (tanpa opsi)      Tarik log dari jam ke watch/out/logs/<YYYYMMDD-HHMMSS>/ lalu tampilkan ringkasan');
   console.log(`                    (${LOG_FILES.join(', ')} di GARMIN/APPS/LOGS, plus GARMIN/ERR_LOG.txt)`);
-  console.log(`  --enable          Buat ${LOG_TXT.join(' & ')} kosong di GARMIN/APPS/LOGS supaya System.println tercatat di jam`);
-  console.log(`  --disable         Hapus ${LOG_TXT.join(' & ')} dari GARMIN/APPS/LOGS (tanpa dialog)`);
+  console.log(`  --enable          Buat ${LOG_FILE} kosong di GARMIN/APPS/LOGS supaya System.println tercatat di jam`);
+  console.log(`  --disable         Hapus ${LOG_FILE} dari GARMIN/APPS/LOGS (tanpa dialog)`);
   console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
   process.exit(0);
 }
@@ -258,14 +250,11 @@ try {
   writeFileSync(script, '\uFEFF' + PS, 'utf8');
   const emptyDir = join(tmp, 'empty');
   mkdirSync(emptyDir);
+  const empty = join(emptyDir, LOG_FILE);
   // 2 byte (CRLF), bukan 0 byte: Windows MTP CopyHere rawan menolak/macet untuk file 0 byte.
-  const seeds = LOG_TXT.map((name) => {
-    const p = join(emptyDir, name);
-    writeFileSync(p, '\r\n');
-    return p;
-  });
+  writeFileSync(empty, '\r\n');
   output = execFileSync('powershell.exe', ['-STA', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
-    '-Mode', mode, '-Device', args.device || 'Forerunner', '-Dest', dest || tmp, '-LogFile', LOG_TXT.join('|'), '-Empty', seeds.join('|'),
+    '-Mode', mode, '-Device', args.device || 'Forerunner', '-Dest', dest || tmp, '-LogFile', LOG_FILE, '-Empty', empty,
     '-LogNames', LOG_FILES.join('|'), '-RootNames', ROOT_FILES.join('|')],
   { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: 600_000 });
 } catch (e) {
@@ -315,14 +304,16 @@ function summarize(dir) {
   const err = find('ERR_LOG.txt');
   console.log(`\nCrash perangkat (GARMIN/ERR_LOG.txt): ${err ? `ADA, ${statSync(join(dir, err)).size} byte (lampirkan saat lapor ke forum Garmin)` : 'nggak ada'}`);
 
-  // .BAK = arsip lama (rotasi 5 KB), jadi dibaca duluan supaya urutan baris tetap kronologis.
-  const txtFiles = ['AiUsage.BAK', 'AiUsage.TXT', 'T3Gauge.BAK', 'T3Gauge.TXT'].map(find).filter(Boolean);
-  const lines = txtFiles.flatMap((f) => readFileSync(join(dir, f), 'utf8').split(/\r?\n/).filter((l) => l.trim()));
-  console.log(`\nSystem.println (${txtFiles.join(', ') || 'nggak ada file'}, 20 baris terakhir):`);
-  if (txtFiles.length === 0) console.log(`  nggak ada. Aktifkan dulu: node watch/logs.mjs --enable, pakai app, lalu tarik lagi.`);
-  else if (lines.length === 0) console.log('  (masih kosong)');
-  for (const l of lines.slice(-20)) console.log(`  ${l}`);
-  const prf = ['AiUsage.PRF', 'T3Gauge.PRF'].map(find).find(Boolean);
+  const txt = find(LOG_FILE);
+  console.log(`\n${LOG_FILE} (System.println, 20 baris terakhir):`);
+  if (!txt) {
+    console.log(`  nggak ada. Aktifkan dulu: node watch/logs.mjs --enable, pakai app, lalu tarik lagi.`);
+  } else {
+    const lines = readFileSync(join(dir, txt), 'utf8').split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length === 0) console.log('  (masih kosong)');
+    for (const l of lines.slice(-20)) console.log(`  ${l}`);
+  }
+  const prf = find('T3Gauge.PRF');
   if (prf) console.log(`\nProfil: ${prf} (buka di simulator: File > View Profiler > Load).`);
 }
 
