@@ -117,7 +117,7 @@ module Alerts {
                     return false;
                 }
                 state.put(key, mark);
-                Diag.recordNotif(1, p);
+                Diag.recordNotif(key, 1, p);
                 return true;
             }
             // Sebelumnya waktu reset belum diketahui (-1), sekarang sudah ada -> simpan diam-diam supaya
@@ -163,7 +163,7 @@ module Alerts {
                 return false;
             }
             state.remove(key);
-            Diag.recordNotif(2, pFresh);
+            Diag.recordNotif(key, weekHigh ? 3 : 2, pFresh);
             return true;
         }
         return false;

@@ -28,6 +28,7 @@ module Prefs {
 //! Menu2 / ToggleMenuItem: API 3.0.0 (SDK docs Toybox/WatchUi/Menu2.html).
 module SettingsMenu {
     function open() as Void {
+        UiStats.bump(UiStats.SETTINGS);
         var m = new WatchUi.Menu2({:title => "Settings"});
         m.addItem(new WatchUi.ToggleMenuItem("Alerts", "5h limit & reset", :alerts, Prefs.alertsOn(), null));
         m.addItem(new WatchUi.MenuItem("Alert at", atText(Prefs.alertAt()), :at, null));
@@ -90,9 +91,10 @@ module DiagMenu {
     }
 
     function open(parent as WatchUi.MenuItem) as Void {
+        UiStats.bump(UiStats.DIAG);
         var m = new WatchUi.Menu2({:title => "Diagnostics"});
-        var ids = [:req, :lat, :err, :ram, :nf, :events, :reset];
-        var names = ["Requests", "Latency", "Last error", "Peak RAM", "Alerts sent", "Recent events", "Reset stats"];
+        var ids = [:req, :lat, :err, :ram, :nf, :last, :usage, :events, :reset];
+        var names = ["Requests", "Latency", "Last error", "Peak RAM", "Alerts sent", "Last alert", "Usage", "Recent events", "Reset stats"];
         var subs = subLabels(Diag.read());
         for (var i = 0; i < ids.size(); i++) {
             m.addItem(new WatchUi.MenuItem(names[i] as String, subs[i] as String, ids[i] as Symbol, null));
@@ -117,7 +119,32 @@ module DiagMenu {
         }
         var ram = "B:" + kb(Diag.num(d, "mb")) + " G:" + kb(Diag.num(d, "mg")) + " A:" + kb(Diag.num(d, "ma"));
         var n = validEvents(d).size();
-        return [req, lat, err, ram, Diag.num(d, "nf").toString(), n == 0 ? "None" : n + " latest", "v" + Diag.APP_VERSION];
+        var nf = Diag.num(d, "nf").toString();
+        var bs = Diag.num(d, "bs");
+        if (bs > 0) {
+            nf += " · " + bs + " BLE skips";
+        }
+        return [req, lat, err, ram, nf, lastAlert(d), usage(), n == 0 ? "None" : n + " latest", "v" + Diag.APP_VERSION];
+    }
+
+    //! "Claude 93% · 2h ago" (peringatan), "Gemini reset · 5m ago", "Claude 7d high · 1d ago", atau "None".
+    function lastAlert(d as Dictionary) as String {
+        var nk = d.get("nk");
+        if (!(nk instanceof String) || (nk as String).length() < 2) {
+            return "None";
+        }
+        var k = nk as String;
+        var ch = k.toCharArray();
+        var name = ch[0] == 'c' ? "Claude" : "Gemini";
+        var pct = k.substring(2, k.length());
+        var what = ch[1] == 'a' ? (pct != null ? pct : "") + "%" : (ch[1] == 'w' ? "7d high" : "reset");
+        return name + " " + what + " · " + ago(Diag.num(d, "nt"));
+    }
+
+    //! "Pg 12/3/4 · Start 5": halaman 1/2/3 dilihat + START ditekan (counter UiStats).
+    function usage() as String {
+        var c = UiStats.counts();
+        return "Pg " + c[0] + "/" + c[1] + "/" + c[2] + " · Start " + c[3];
     }
 
     //! "612ms" atau "1.2s" (supaya muat di layar bulat).
@@ -169,13 +196,15 @@ module DiagMenu {
         return out;
     }
 
-    //! "BG 200 · 612ms", "APP -104 · 1.2s", "Alert · 92%", "Reset · 40%".
+    //! "BG 200 · 612ms", "APP -104 · 1.2s", "C alert · 92%", "G reset · 40%", "C 7d high · 40%".
+    //! Event notifikasi dari versi < 0.3.3 belum punya provider (elemen ke-5).
     function eventText(e as Array) as String {
         var src = (e[1] instanceof String) ? e[1] as String : "";
         var code = e[2] as Number;
         var v = e[3] as Number;
         if (src.equals("n")) {
-            return (code == 2 ? "Reset" : "Alert") + (v >= 0 ? " · " + v + "%" : "");
+            var p = (e.size() >= 5 && e[4] instanceof String) ? (e[4] as String).toUpper() + " " : "";
+            return p + (code == 1 ? "alert" : (code == 3 ? "7d high" : "reset")) + (v >= 0 ? " · " + v + "%" : "");
         }
         var tag = src.equals("b") ? "BG" : (src.equals("g") ? "GL" : "APP");
         return tag + " " + code + " · " + msText(v);

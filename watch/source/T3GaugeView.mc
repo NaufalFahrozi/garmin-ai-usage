@@ -101,6 +101,8 @@ class T3GaugeView extends WatchUi.View {
             startSpin();
         } else if (!_autoDone) {
             _autoDone = true;
+            // Telemetri UI: halaman yang tampil saat app dibuka.
+            UiStats.bump(UiStats.PAGE + _page);
             if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
                 refresh();
             }
@@ -109,6 +111,7 @@ class T3GaugeView extends WatchUi.View {
 
     function onHide() as Void {
         stopSpin();
+        UiStats.flush();
     }
 
     //! Request foreground. Kalau callback nggak pernah datang (mestinya selalu datang, minimal
@@ -172,12 +175,16 @@ class T3GaugeView extends WatchUi.View {
 
     function flip(step as Number) as Boolean {
         _page = (_page + step + PAGES) % PAGES;
+        UiStats.bump(UiStats.PAGE + _page);
         WatchUi.requestUpdate();
         return true;
     }
 
     function setPage(page as Number) as Void {
         if (page >= 0 && page < PAGES) {
+            if (page != _page) {
+                UiStats.bump(UiStats.PAGE + page);
+            }
             _page = page;
             WatchUi.requestUpdate();
         }
@@ -189,6 +196,7 @@ class T3GaugeView extends WatchUi.View {
         if (message.type == Notifications.NOTIFICATION_MESSAGE_TYPE_SELECTED) {
             var key = (message.data instanceof String) ? message.data : message.action;
             if (key instanceof String) {
+                UiStats.bump(UiStats.OPEN);
                 if ((key as String).equals("c")) {
                     setPage(1);
                 } else if ((key as String).equals("g")) {
@@ -568,6 +576,7 @@ class T3GaugeDelegate extends WatchUi.BehaviorDelegate {
 
     //! START: ambil data baru (perilaku ini sudah dites di jam asli, jangan diubah).
     function onSelect() as Boolean {
+        UiStats.bump(UiStats.START);
         _view.refresh();
         return true;
     }

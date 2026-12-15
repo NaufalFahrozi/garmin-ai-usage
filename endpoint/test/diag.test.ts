@@ -3,6 +3,9 @@ import { describe, it } from 'node:test';
 import {
   MAX_DIAG_HEADER_BYTES,
   parseDiagHeader,
+  parseDotted,
+  parseNotifCode,
+  parseTopErrors,
   percentile,
   sanitizeDiagEntry,
   summarizeDiags,
@@ -25,6 +28,22 @@ const SAMPLE_SNAPSHOT = {
 
 const FULL_HEADER =
   'v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;mb=14208;mg=11200;ma=18400;bat=98;nf=1;le=-104;let=1797324000;ver=0.3.0';
+
+/** Longest realistic 0.3.3 header (example numbers), exactly as Diag.headerValue orders it. */
+const HEADER_033 =
+  'v=1;src=g;ver=0.3.3;ok=99999;er=9999;wt=1797324000;le=-9003;let=1797324000;bat=100;mem=30123;' +
+  'nk=ca100;nt=1797324000;ms=12345;mx=119999;mb=19567;mg=25123;ma=39876;nf=999;al=1;at=95;bs=9999;' +
+  'pv=9999.999.999;ux=999.99.99.99.9999';
+
+const EMPTY_V033_SUMMARY = {
+  lastNotif: null,
+  ui: null,
+  clockSkewSec: { latest: null, min: null, max: null, count: 0 },
+  firmware: null,
+  settings: null,
+  bleSkips: null,
+  topErrors: null,
+};
 
 function createMemoryStore(initial: StoredSnapshot | null = null): UsageStore {
   let current = initial;
@@ -146,6 +165,62 @@ describe('parseDiagHeader', () => {
     assert.equal(Object.getPrototypeOf(parsed), Object.prototype);
     assert.equal(({} as Record<string, unknown>).polluted, undefined);
   });
+
+  it('parses every 0.3.3 field (longest realistic header fits the 256-byte cap)', () => {
+    assert.ok(HEADER_033.length <= 240, `length ${HEADER_033.length}`);
+    const withExtras = `${HEADER_033};ec=-104x12,-2x3;fw=27.12;cq=5.2.0`.slice(0, MAX_DIAG_HEADER_BYTES);
+    assert.deepEqual(parseDiagHeader(HEADER_033), {
+      v: 1,
+      src: 'g',
+      ver: '0.3.3',
+      ok: 99999,
+      er: 9999,
+      wt: 1797324000,
+      le: -9003,
+      let: 1797324000,
+      bat: 100,
+      mem: 30123,
+      nk: 'ca100',
+      nt: 1797324000,
+      ms: 12345,
+      mx: 119999,
+      mb: 19567,
+      mg: 25123,
+      ma: 39876,
+      nf: 999,
+      al: 1,
+      at: 95,
+      bs: 9999,
+      pv: '9999.999.999',
+      ux: '999.99.99.99.9999',
+    });
+    assert.equal(parseDiagHeader(withExtras)?.pv, '9999.999.999');
+    assert.deepEqual(parseDiagHeader('v=1;ec=-104x12,-2x3,0x1;fw=27.12;cq=5.2.0'), {
+      v: 1,
+      ec: '-104x12,-2x3,0x1',
+      fw: '27.12',
+      cq: '5.2.0',
+    });
+  });
+
+  it('drops invalid 0.3.3 values one by one', () => {
+    assert.deepEqual(
+      parseDiagHeader(
+        'v=1;wt=0;nk=xa1;nt=-5;bs=-1;al=2;at=49;pv=1.2;ux=1.2.3.4;ec=-104x1,-2x2,-3x3,-4x4;fw=27;cq=5.2',
+      ),
+      { v: 1 },
+    );
+    assert.deepEqual(parseDiagHeader('v=1;nk=ca101;at=101;pv=1.2.3.4;ux=a.b.c.d.e;ec=-104;fw=27.x'), { v: 1 });
+    assert.deepEqual(parseDiagHeader('v=1;nk=gr;al=0;at=50'), { v: 1, nk: 'gr', al: 0, at: 50 });
+    assert.deepEqual(parseDiagHeader('v=1;nk=cw0'), { v: 1, nk: 'cw0' });
+  });
+
+  it('still accepts headers from older watches (0.3.0-0.3.2)', () => {
+    const parsed = parseDiagHeader(FULL_HEADER);
+    assert.equal(parsed?.ver, '0.3.0');
+    assert.equal(parsed?.wt, undefined);
+    assert.equal(parsed?.nk, undefined);
+  });
 });
 
 describe('sanitizeDiagEntry', () => {
@@ -169,6 +244,7 @@ describe('summarizeDiags', () => {
       peakMemBytes: { b: null, g: null, a: null },
       battery: { latest: null, min: null, max: null },
       lastError: null,
+      ...EMPTY_V033_SUMMARY,
     });
   });
 
@@ -194,6 +270,7 @@ describe('summarizeDiags', () => {
       peakMemBytes: { b: 15000, g: 11000, a: 20000 },
       battery: { latest: 90, min: 90, max: 99 },
       lastError: { code: -104, at: 990 },
+      ...EMPTY_V033_SUMMARY,
     });
   });
 
@@ -208,7 +285,104 @@ describe('summarizeDiags', () => {
       peakMemBytes: { b: null, g: null, a: null },
       battery: { latest: null, min: null, max: null },
       lastError: { code: 0, at: 1001 },
+      ...EMPTY_V033_SUMMARY,
     });
+  });
+});
+
+describe('0.3.3 summary fields', () => {
+  it('translates notification codes', () => {
+    assert.deepEqual(parseNotifCode('ca93'), { provider: 'claude', kind: 'alert', pct: 93 });
+    assert.deepEqual(parseNotifCode('gr'), { provider: 'gemini', kind: 'reset', pct: null });
+    assert.deepEqual(parseNotifCode('cw40'), { provider: 'claude', kind: 'reset-weekly-high', pct: 40 });
+    assert.equal(parseNotifCode('ca101'), null);
+    assert.equal(parseNotifCode('xa1'), null);
+  });
+
+  it('parses dotted counters and top errors', () => {
+    assert.deepEqual(parseDotted('12.3.4', 3), [12, 3, 4]);
+    assert.equal(parseDotted('12.3', 3), null);
+    assert.deepEqual(parseTopErrors('-104x12,-2x3'), [
+      { code: -104, count: 12 },
+      { code: -2, count: 3 },
+    ]);
+    assert.equal(parseTopErrors('-104x1,-2x1,-3x1,-4x1'), null);
+    assert.equal(parseTopErrors('nope'), null);
+  });
+
+  it('reports latest notif, ui, settings, firmware, BLE skips, top errors and clock skew', () => {
+    const entries: DiagEntry[] = [
+      { v: 1, rx: 2005, src: 'b', wt: 2003, al: 0, at: 95, bs: 7 },
+      { v: 1, rx: 2004, src: 'g', wt: 2010, ux: '1.2.3.4.50' },
+      {
+        v: 1,
+        rx: 2003,
+        src: 'a',
+        wt: 1998,
+        nk: 'gw40',
+        nt: 1990,
+        pv: '12.3.4',
+        ux: '5.1.1.0.40',
+        fw: '27.12',
+        cq: '5.2.0',
+        ec: '-104x12,-2x3',
+      },
+      { v: 1, rx: 2002, src: 'b', nk: 'ca93', nt: 1500, al: 1, at: 90, bs: 2, fw: '27.10' },
+      { v: 1, rx: 2001, src: 'b', ver: '0.3.2', ok: 3 },
+    ];
+    const summary = summarizeDiags(entries);
+    assert.deepEqual(summary.lastNotif, {
+      code: 'gw40',
+      provider: 'gemini',
+      kind: 'reset-weekly-high',
+      pct: 40,
+      at: 1990,
+      rx: 2003,
+    });
+    assert.deepEqual(summary.ui, {
+      pages: null,
+      start: 1,
+      settings: 2,
+      diagnostics: 3,
+      open: 4,
+      glance: 50,
+      rx: 2004,
+    });
+    assert.deepEqual(summary.clockSkewSec, { latest: 2, min: -6, max: 5, count: 3 });
+    assert.deepEqual(summary.firmware, { fw: '27.12', ciq: '5.2.0' });
+    assert.deepEqual(summary.settings, { alerts: false, at: 95 });
+    assert.equal(summary.bleSkips, 7);
+    assert.deepEqual(summary.topErrors, [
+      { code: -104, count: 12 },
+      { code: -2, count: 3 },
+    ]);
+  });
+
+  it('keeps v0.3.3 fields through storage and /api/diag', async () => {
+    const diagStore = createMemoryDiagStore();
+    const store = createMemoryStore({ data: SAMPLE_SNAPSHOT, rx: 1797324000 });
+    await handleUsageRequest(usageGet(`${HEADER_033};ec=-104x12`), {
+      store,
+      diagStore,
+      env: TEST_ENV,
+      nowSec: () => 1797324003,
+    });
+    const body = await (
+      await handleDiagRequest(diagGet(), { store, diagStore, env: TEST_ENV, nowSec: () => 1797324010 })
+    ).json();
+    assert.equal(body.watch.latest.ux, '999.99.99.99.9999');
+    assert.deepEqual(body.watch.summary.clockSkewSec, { latest: 3, min: 3, max: 3, count: 1 });
+    assert.deepEqual(body.watch.summary.lastNotif, {
+      code: 'ca100',
+      provider: 'claude',
+      kind: 'alert',
+      pct: 100,
+      at: 1797324000,
+      rx: 1797324003,
+    });
+    assert.deepEqual(body.watch.summary.ui.pages, [9999, 999, 999]);
+    assert.deepEqual(body.watch.summary.settings, { alerts: true, at: 95 });
+    assert.equal(body.watch.summary.bleSkips, 9999);
   });
 });
 

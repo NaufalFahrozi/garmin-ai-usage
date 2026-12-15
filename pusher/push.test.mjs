@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execFile } from 'node:child_process';
+import { createServer as createHttpServer } from 'node:http';
+import { mkdirSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -8,7 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
-  elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError,
+  elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -108,6 +111,10 @@ test('formatEvent produces exact structured schema, redacts secrets, and truncat
     'refreshOk',
     'refreshSkip',
     'refreshMs',
+    'issueMs',
+    'rpcMs',
+    'revokeMs',
+    'cacheAgeBy',
     'putMs',
     'httpStatus',
     'bytes',
@@ -119,6 +126,8 @@ test('formatEvent produces exact structured schema, redacts secrets, and truncat
   assert.equal(ev.refreshed, true);
   assert.equal(ev.refreshOk, false);
   assert.equal(ev.refreshMs, 1235);
+  assert.equal(ev.issueMs, null);
+  assert.equal(ev.cacheAgeBy, null);
   assert.equal(ev.putMs, 567);
   assert.equal(ev.httpStatus, 500);
   assert.equal(ev.bytes, 175);
@@ -461,6 +470,104 @@ test('push.mjs end-to-end with T3 closed: no refresh error, cache snapshot is st
     assert.match(text, /refresh dilewati/);
     assert.equal(JSON.parse(readFileSync(out, 'utf8')).c.s[0], 10);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- v0.3.3 telemetry ----------
+
+test('formatEvent keeps refresh breakdown and per-provider cache age as plain numbers', () => {
+  const ev = formatEvent({
+    ts: 100,
+    action: 'sent',
+    refreshed: true,
+    refreshOk: true,
+    refreshMs: 20500.4,
+    issueMs: 16123.6,
+    rpcMs: 3001,
+    revokeMs: -5,
+    cacheAgeBy: { c: 200.4, g: null, evil: 'x' },
+  });
+  assert.equal(ev.issueMs, 16124);
+  assert.equal(ev.rpcMs, 3001);
+  assert.equal(ev.revokeMs, 0);
+  assert.deepEqual(ev.cacheAgeBy, { c: 200, g: null });
+  assert.equal(formatEvent({ ts: 1, cacheAgeBy: 'nope', rpcMs: 'x' }).cacheAgeBy, null);
+  assert.equal(formatEvent({ ts: 1, rpcMs: 'x' }).rpcMs, null);
+});
+
+test('historyRecord stores ts + snapshot content and keeps missing providers as null', () => {
+  const snap = { v: 1, t: 1000, c: { k: 990, s: [42, 2000], w: [63, 9000], r: 1, x: 5000 }, g: null };
+  assert.deepEqual(historyRecord(snap, 1010), {
+    ts: 1010,
+    t: 1000,
+    c: { k: 990, s: [42, 2000], w: [63, 9000], r: 1, x: 5000 },
+    g: null,
+  });
+});
+
+test('normalizeState keeps histKey only when it is a string', () => {
+  assert.equal(normalizeState({ histKey: 'abc' }).histKey, 'abc');
+  assert.equal(normalizeState({ histKey: 5 }).histKey, undefined);
+});
+
+test('push.mjs appends history.jsonl only when snapshot content changes, and logs per-provider cache age', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-push-hist-'));
+  const caches = join(dir, 't3', 'caches');
+  mkdirSync(caches, { recursive: true });
+  const nowIso = new Date().toISOString();
+  const resetIso = new Date(Date.now() + 3 * 3600_000).toISOString();
+  const writeCache = (pct) => {
+    writeFileSync(join(caches, 'claudeAgent.json'), JSON.stringify({
+      usageLimits: { checkedAt: nowIso, windows: [{ id: 'five_hour', usedPercent: pct, resetsAt: resetIso }] },
+    }));
+  };
+  writeCache(42);
+  const puts = [];
+  const server = createHttpServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      puts.push({ method: req.method, body });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+  const env = {
+    ...process.env,
+    T3CODE_HOME: join(dir, 't3'),
+    PUSH_URL: `http://127.0.0.1:${port}/api/usage`,
+    PUSH_SECRET: 'test-secret-value-123',
+    EVENTS_FILE: join(dir, 'events.jsonl'),
+    STATE_FILE: join(dir, 'state.json'),
+    HISTORY_FILE: join(dir, 'history.jsonl'),
+  };
+  const run = () => promisify(execFile)(process.execPath, [join(HERE, 'push.mjs'), '--no-refresh'], { env });
+  const lines = (f) => (existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  try {
+    await run();
+    await run();
+    assert.equal(lines(env.HISTORY_FILE).length, 1, 'same content -> no new history line');
+    writeCache(57);
+    await run();
+    const hist = lines(env.HISTORY_FILE);
+    assert.equal(hist.length, 2);
+    assert.deepEqual(hist.map((h) => h.c.s[0]), [42, 57]);
+    assert.equal(hist[1].g, null);
+    assert.ok(Number.isFinite(hist[1].ts));
+    const events = lines(env.EVENTS_FILE);
+    assert.equal(events.length, 3);
+    assert.deepEqual(Object.keys(events[0].cacheAgeBy), ['c', 'g']);
+    assert.ok(Number.isFinite(events[0].cacheAgeBy.c));
+    assert.equal(events[0].cacheAgeBy.g, null);
+    assert.equal(events[0].issueMs, null);
+    const raw = readFileSync(env.EVENTS_FILE, 'utf8') + readFileSync(env.HISTORY_FILE, 'utf8');
+    assert.ok(!raw.includes(env.PUSH_SECRET));
+    assert.equal(puts.length, 2, 'second run deduped, third sent');
+  } finally {
+    server.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

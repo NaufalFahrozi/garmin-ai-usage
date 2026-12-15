@@ -113,6 +113,12 @@ Jam bisa menitipkan diagnostik ringkas di request baca yang memang sudah jalan, 
 X-T3G-Diag: v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;mb=14208;mg=11200;ma=18400;bat=98;nf=1;le=-104;let=1797324000;ver=0.3.0
 ```
 
+Jam v0.3.3+ menambah field baru dan mengurutkan pasangan dari prioritas tertinggi (anggaran jam **240 byte**; pasangan yang nggak muat dibuang utuh, prioritas terendah duluan, nggak pernah dipotong di tengah). Contoh terpanjang yang realistis (angka karangan, 224 byte; `ec`, `fw`/`cq` ikut kalau masih muat):
+
+```
+X-T3G-Diag: v=1;src=g;ver=0.3.3;ok=99999;er=9999;wt=1797324000;le=-9003;let=1797324000;bat=100;mem=30123;nk=ca100;nt=1797324000;ms=12345;mx=119999;mb=19567;mg=25123;ma=39876;nf=999;al=1;at=95;bs=9999;pv=9999.999.999;ux=999.99.99.99.9999
+```
+
 - Format: pasangan `key=value` dipisah `;`, ASCII printable saja, maks **256 byte**. Header yang kepanjangan, berisi non-ASCII, atau tanpa `v=1` dibuang seluruhnya.
 - Header baru diproses **setelah `READ_TOKEN` valid**. Gagal parse diabaikan diam-diam; gagal tulis Redis cuma di-log (`console.error`). Respons `GET /api/usage` tetap sama persis (200 + snapshot, atau 404 kalau belum ada snapshot; diag tetap dicatat di kasus 404).
 - Key yang dikenal (key lain diabaikan supaya forward-compatible, nilai yang tidak valid dibuang per key, key dobel: yang pertama menang):
@@ -130,6 +136,17 @@ X-T3G-Diag: v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;mb=14208;mg=11200;ma=1
 | `le` | int -99999..99999 | kode error terakhir (`0` = `UNKNOWN_ERROR` bila disertai `let`, lainnya dianggap kosong) |
 | `let` | int > 0 | waktu error terakhir (Unix detik) |
 | `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
+| `wt` | int > 0 | jam jam tangan saat header dibuat (Unix detik); server menghitung `rx - wt` *(0.3.3+)* |
+| `nk` | `[cg][arw]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini, jenis `a` peringatan ambang 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90% (mis. `ca93`, `gr`) *(0.3.3+)* |
+| `nt` | int > 0 | waktu notifikasi terakhir (jam jam tangan) *(0.3.3+)* |
+| `bs` | int 0..1e9 | jumlah background yang melewati request karena HP terputus *(0.3.3+)* |
+| `al`, `at` | `0`/`1`, int 50..100 | setelan Alerts (nyala/mati) dan ambangnya *(0.3.3+)* |
+| `pv` | `a.b.c` (int 0..999999999) | halaman 1/2/3 dilihat (kumulatif) *(0.3.3+)* |
+| `ux` | `a.b.c.d.e` | START ditekan, Settings dibuka, Diagnostics dibuka, aksi `Open` notifikasi, glance tampil *(0.3.3+)* |
+| `ec` | `<kode>x<jumlah>`, maks 3, dipisah `,` | kode error terbanyak dari histogram jam, mis. `-104x12,-2x3` *(0.3.3+)* |
+| `fw`, `cq` | `27.12`, `5.2.0` | firmware jam (`DeviceSettings.firmwareVersion`) dan versi Connect IQ (`monkeyVersion`); naik prioritas tiap request ke-12 dan saat app dibuka *(0.3.3+)* |
+
+- Header jam lama (0.3.0–0.3.2) tetap diterima apa adanya; field baru cuma muncul di ringkasan kalau ada jam yang mengirimnya.
 
 - Server menambahkan `rx` (waktu terima, Unix detik) lalu `LPUSH` + `LTRIM 0 199` (pipeline) ke list Redis `t3-gauge:diag:watch` (bisa diganti lewat env `DIAG_STORAGE_KEY`). Hanya **200 entri terakhir** yang disimpan.
 - Biaya kuota: +2 command Upstash per `GET /api/usage` ber-header (total 3 command per GET: `GET` snapshot + pipeline `LPUSH`/`LTRIM`), dengan **0 invocation Vercel tambahan**. Memperhitungkan background 5 menit + glance + app, tambahannya ~21.500–26.300 command/bulan (lihat `docs/kuota-layanan.md`).
@@ -160,7 +177,14 @@ Untuk debugging dari laptop, bukan untuk jam.
       "latencyMs": { "avg": 61, "p95": 114, "max": 1840 },
       "peakMemBytes": { "b": 14208, "g": 11200, "a": 18400 },
       "battery": { "latest": 98, "min": 50, "max": 99 },
-      "lastError": { "code": -104, "at": 1797324000 }
+      "lastError": { "code": -104, "at": 1797324000 },
+      "lastNotif": { "code": "ca93", "provider": "claude", "kind": "alert", "pct": 93, "at": 1797251000, "rx": 1797251100 },
+      "ui": { "pages": [12, 3, 4], "start": 5, "settings": 1, "diagnostics": 1, "open": 0, "glance": 40, "rx": 1797252120 },
+      "clockSkewSec": { "latest": 2, "min": -1, "max": 4, "count": 118 },
+      "firmware": { "fw": "27.12", "ciq": "5.2.0" },
+      "settings": { "alerts": true, "at": 90 },
+      "bleSkips": 3,
+      "topErrors": [ { "code": -104, "count": 12 }, { "code": -2, "count": 3 } ]
     },
     "events": [ { "v": 1, "src": "b", "rx": 1797252120 } ]
   }
@@ -175,6 +199,8 @@ Untuk debugging dari laptop, bukan untuk jam.
   - `peakMemBytes.<src>` = maksimum `mb`/`mg`/`ma` serta `mem` (`> 0`) yang dikirim proses itu.
   - `battery.latest` dari entri terbaru yang punya `bat`.
   - `lastError` = entri terbaru dengan `le != 0`, atau `le == 0` yang disertai `let` (`UNKNOWN_ERROR`), atau `null`.
+  - *(0.3.3+)* `lastNotif`, `ui`, `firmware`, `settings`, `bleSkips`, `topErrors` = nilai dari entri **terbaru yang mengirim field itu** (sudah diterjemahkan; `null` kalau belum pernah ada). Counter `ui`/`bleSkips`/`topErrors` kumulatif di jam sejak install atau Reset stats.
+  - *(0.3.3+)* `clockSkewSec` = `rx - wt` per entri (server dikurangi jam tangan, termasuk waktu tempuh request ~1–3 dtk): terbaru, min, maks, dan jumlah entri. Selisih besar bikin jam reset di jam tangan meleset.
 
 **Error:** `401 unauthorized`, `405 method_not_allowed` (header `Allow: GET`), `500 server_misconfigured` (env `PUSH_SECRET` kosong) atau `storage_error`.
 

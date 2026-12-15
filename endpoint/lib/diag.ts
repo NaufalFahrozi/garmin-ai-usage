@@ -3,6 +3,9 @@
  *
  * Format: semicolon-separated `key=value` pairs, printable ASCII, <= 256 bytes.
  * Example: `v=1;src=b;ok=12;er=2;ms=612;mx=1840;mem=14208;bat=98;le=-104;ver=0.3.0`
+ * Since watch 0.3.3 also: `wt` (watch clock), `nk`/`nt` (last notification),
+ * `bs` (BLE skips), `al`/`at` (alert settings), `pv`/`ux` (UI counters),
+ * `ec` (top error codes), `fw`/`cq` (firmware / Connect IQ version).
  *
  * Parsing is strict and never throws: a header without `v=1`, with non-ASCII
  * bytes, or over the size cap is dropped whole; unknown keys and invalid values
@@ -38,6 +41,26 @@ export interface DiagFields {
   let?: number;
   /** App version. */
   ver?: string;
+  /** Watch clock (`Time.now()`, Unix sec) when the header was built; `rx - wt` = clock skew. */
+  wt?: number;
+  /** Last notification: provider `c`/`g` + kind `a` (5h threshold alert), `r` (5h reset), `w` (5h reset while 7d >= 90%) + optional percent. */
+  nk?: string;
+  /** When the last notification was shown (Unix sec). */
+  nt?: number;
+  /** Background runs that skipped the request because the phone was disconnected. */
+  bs?: number;
+  /** Alerts setting on the watch (1 = on, 0 = off) and threshold percent. */
+  al?: number;
+  at?: number;
+  /** Page views `p1.p2.p3`. */
+  pv?: string;
+  /** UI counters `start.settings.diagnostics.open.glance`. */
+  ux?: string;
+  /** Up to 3 top error codes `code x count`, comma-separated, e.g. `-104x12,-2x3`. */
+  ec?: string;
+  /** Watch firmware `major.minor` and Connect IQ version `a.b.c`. */
+  fw?: string;
+  cq?: string;
 }
 
 export interface DiagPayload extends DiagFields {
@@ -55,6 +78,11 @@ type FieldSpec =
   | { kind: 'str'; pattern: RegExp };
 
 const COUNTER: FieldSpec = { kind: 'int', min: 0, max: 1e9 };
+const UNIX_SEC: FieldSpec = { kind: 'int', min: 1, max: 9_999_999_999 };
+const DOTTED = (n: number): FieldSpec => ({
+  kind: 'str',
+  pattern: new RegExp(`^\\d{1,9}(?:\\.\\d{1,9}){${n - 1}}$`),
+});
 
 const FIELD_SPECS: Readonly<Record<keyof DiagFields, FieldSpec>> = {
   src: { kind: 'enum', values: ['b', 'g', 'a'] },
@@ -69,8 +97,19 @@ const FIELD_SPECS: Readonly<Record<keyof DiagFields, FieldSpec>> = {
   nf: COUNTER,
   bat: { kind: 'int', min: 0, max: 100 },
   le: { kind: 'int', min: -99999, max: 99999 },
-  let: { kind: 'int', min: 1, max: 9_999_999_999 },
+  let: UNIX_SEC,
   ver: { kind: 'str', pattern: /^[0-9A-Za-z._-]{1,16}$/ },
+  wt: UNIX_SEC,
+  nk: { kind: 'str', pattern: /^[cg][arw](?:100|[1-9]?\d)?$/ },
+  nt: UNIX_SEC,
+  bs: COUNTER,
+  al: { kind: 'int', min: 0, max: 1 },
+  at: { kind: 'int', min: 50, max: 100 },
+  pv: DOTTED(3),
+  ux: DOTTED(5),
+  ec: { kind: 'str', pattern: /^-?\d{1,5}x\d{1,9}(?:,-?\d{1,5}x\d{1,9}){0,2}$/ },
+  fw: { kind: 'str', pattern: /^\d{1,4}\.\d{1,4}$/ },
+  cq: { kind: 'str', pattern: /^\d{1,2}\.\d{1,2}\.\d{1,2}$/ },
 };
 
 const FIELD_NAMES = Object.keys(FIELD_SPECS) as Array<keyof DiagFields>;
@@ -177,12 +216,88 @@ export function sanitizeDiagEntry(value: unknown): DiagEntry | null {
   return entry;
 }
 
+export type NotifKind = 'alert' | 'reset' | 'reset-weekly-high';
+
+export interface LastNotif {
+  /** Raw `nk` value, e.g. `ca93`. */
+  code: string;
+  provider: 'claude' | 'gemini';
+  kind: NotifKind;
+  /** 5-hour percent when the notification was shown, or null if unknown. */
+  pct: number | null;
+  /** When it was shown (watch clock, Unix sec), or null if not sent. */
+  at: number | null;
+  /** Server receive time of the entry that reported it. */
+  rx: number;
+}
+
+export interface UiCounters {
+  pages: [number, number, number] | null;
+  start: number | null;
+  settings: number | null;
+  diagnostics: number | null;
+  open: number | null;
+  glance: number | null;
+  /** Server receive time of the entry these counters came from. */
+  rx: number;
+}
+
 export interface DiagSummary {
   bySrc: Record<DiagSrc, number>;
   latencyMs: { avg: number | null; p95: number | null; max: number | null };
   peakMemBytes: Record<DiagSrc, number | null>;
   battery: { latest: number | null; min: number | null; max: number | null };
   lastError: { code: number; at: number | null } | null;
+  /** Latest `nk`/`nt`, translated. */
+  lastNotif: LastNotif | null;
+  /** Latest `pv`/`ux` counters (cumulative on the watch). */
+  ui: UiCounters | null;
+  /** `rx - wt` in seconds (server minus watch clock; includes request transit, usually 1-3 s). */
+  clockSkewSec: { latest: number | null; min: number | null; max: number | null; count: number };
+  /** Latest firmware / Connect IQ version. */
+  firmware: { fw: string; ciq: string | null } | null;
+  /** Latest alert settings on the watch. */
+  settings: { alerts: boolean; at: number | null } | null;
+  /** Latest cumulative BLE-skip counter (background runs skipped while the phone was disconnected). */
+  bleSkips: number | null;
+  /** Latest top error codes reported by the watch (cumulative histogram, max 3). */
+  topErrors: Array<{ code: number; count: number }> | null;
+}
+
+const NOTIF_KINDS: Record<string, NotifKind> = {
+  a: 'alert',
+  r: 'reset',
+  w: 'reset-weekly-high',
+};
+
+/** Translates an `nk` value (`ca93`, `gr`, `cw40`), or null when malformed. */
+export function parseNotifCode(nk: string): Pick<LastNotif, 'provider' | 'kind' | 'pct'> | null {
+  const m = /^([cg])([arw])(\d{1,3})?$/.exec(nk);
+  if (!m) return null;
+  const kind = NOTIF_KINDS[m[2] ?? ''];
+  if (!kind) return null;
+  const pct = m[3] === undefined ? null : Number(m[3]);
+  if (pct !== null && pct > 100) return null;
+  return { provider: m[1] === 'c' ? 'claude' : 'gemini', kind, pct };
+}
+
+/** Splits a dotted counter list (`12.3.4`) into numbers, or null when malformed. */
+export function parseDotted(raw: string, count: number): number[] | null {
+  const parts = raw.split('.');
+  if (parts.length !== count || parts.some((p) => !/^\d{1,9}$/.test(p))) return null;
+  return parts.map(Number);
+}
+
+/** Parses `ec` (`-104x12,-2x3`) into `[{code, count}]`, or null when malformed. */
+export function parseTopErrors(raw: string): Array<{ code: number; count: number }> | null {
+  const out: Array<{ code: number; count: number }> = [];
+  for (const item of raw.split(',')) {
+    const m = /^(-?\d{1,5})x(\d{1,9})$/.exec(item);
+    if (!m) return null;
+    const code = Number(m[1]);
+    out.push({ code: code === 0 ? 0 : code, count: Number(m[2]) });
+  }
+  return out.length > 0 && out.length <= 3 ? out : null;
 }
 
 function maxOrNull(values: number[]): number | null {
@@ -224,6 +339,14 @@ export function summarizeDiags(entries: DiagEntry[]): DiagSummary {
   const batteries: number[] = [];
   let batteryLatest: number | null = null;
   let lastError: DiagSummary['lastError'] = null;
+  let lastNotif: DiagSummary['lastNotif'] = null;
+  let ui: DiagSummary['ui'] = null;
+  const skews: number[] = [];
+  let skewLatest: number | null = null;
+  let firmware: DiagSummary['firmware'] = null;
+  let settings: DiagSummary['settings'] = null;
+  let bleSkips: number | null = null;
+  let topErrors: DiagSummary['topErrors'] = null;
 
   for (const entry of entries) {
     if (entry.src) bySrc[entry.src] += 1;
@@ -246,6 +369,40 @@ export function summarizeDiags(entries: DiagEntry[]): DiagSummary {
     if (lastError === null && entry.le !== undefined && (entry.le !== 0 || entry.let !== undefined)) {
       lastError = { code: entry.le, at: entry.let ?? null };
     }
+
+    // Newest-first, so the first entry that has a field is the latest value of it.
+    if (lastNotif === null && entry.nk !== undefined) {
+      const parsed = parseNotifCode(entry.nk);
+      if (parsed) lastNotif = { code: entry.nk, ...parsed, at: entry.nt ?? null, rx: entry.rx };
+    }
+    if (ui === null && (entry.pv !== undefined || entry.ux !== undefined)) {
+      const pages = entry.pv !== undefined ? parseDotted(entry.pv, 3) : null;
+      const ux = entry.ux !== undefined ? parseDotted(entry.ux, 5) : null;
+      if (pages || ux) {
+        ui = {
+          pages: pages ? [pages[0] ?? 0, pages[1] ?? 0, pages[2] ?? 0] : null,
+          start: ux?.[0] ?? null,
+          settings: ux?.[1] ?? null,
+          diagnostics: ux?.[2] ?? null,
+          open: ux?.[3] ?? null,
+          glance: ux?.[4] ?? null,
+          rx: entry.rx,
+        };
+      }
+    }
+    if (entry.wt !== undefined) {
+      const skew = entry.rx - entry.wt;
+      skews.push(skew);
+      if (skewLatest === null) skewLatest = skew;
+    }
+    if (firmware === null && entry.fw !== undefined) {
+      firmware = { fw: entry.fw, ciq: entry.cq ?? null };
+    }
+    if (settings === null && entry.al !== undefined) {
+      settings = { alerts: entry.al === 1, at: entry.at ?? null };
+    }
+    if (bleSkips === null && entry.bs !== undefined) bleSkips = entry.bs;
+    if (topErrors === null && entry.ec !== undefined) topErrors = parseTopErrors(entry.ec);
   }
 
   const avg =
@@ -267,5 +424,17 @@ export function summarizeDiags(entries: DiagEntry[]): DiagSummary {
       max: maxOrNull(batteries),
     },
     lastError,
+    lastNotif,
+    ui,
+    clockSkewSec: {
+      latest: skewLatest,
+      min: minOrNull(skews),
+      max: maxOrNull(skews),
+      count: skews.length,
+    },
+    firmware,
+    settings,
+    bleSkips,
+    topErrors,
   };
 }

@@ -10,6 +10,10 @@
 //   node push.mjs --force              # kirim walau isinya sama dengan kiriman terakhir
 //   node push.mjs --log out/pusher.log # log ke file (dirotasi di 1 MB), dipakai Task Scheduler
 //
+// Telemetri lokal (pusher/out/, gitignored, mode normal saja): events.jsonl = satu baris per run (aksi,
+// rincian waktu refresh, umur cache per provider); history.jsonl = satu baris tiap kali ISI snapshot
+// berubah (persen/reset/credit, untuk analisis pola pakai & backtest fitur). Keduanya dirotasi di 1 MB.
+//
 // Dirancang dipanggil tiap 1 menit. Biar ringan:
 // - T3 sendiri sudah memperbarui cache limit tiap 1-2 menit; pusher cuma minta refresh provider yang
 //   cache-nya lebih tua dari MAX_CACHE_AGE_SEC (default 180) DAN refresh terakhir >= 180 dtk lalu.
@@ -67,6 +71,7 @@ const DEDUPE_RESET_BUCKET_SEC = 300;
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_SEC || 600) * 1000;
 const OUT_FILE = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const EVENTS_FILE = process.env.EVENTS_FILE || join(HERE, 'out', 'events.jsonl');
+const HISTORY_FILE = process.env.HISTORY_FILE || join(HERE, 'out', 'history.jsonl');
 const STATE_FILE = process.env.STATE_FILE || join(HERE, 'out', 'state.json');
 const ERR_MAX_LEN = 200;
 const PUSH_URL = process.env.PUSH_URL || '';
@@ -100,6 +105,10 @@ async function main() {
     refreshOk: null,
     refreshSkip: null,
     refreshMs: null,
+    issueMs: null,
+    rpcMs: null,
+    revokeMs: null,
+    cacheAgeBy: null,
     putMs: null,
     httpStatus: null,
     bytes: null,
@@ -117,6 +126,9 @@ async function main() {
     const incomplete = checked.some((ms) => ms === 0);
     const age = Date.now() - Math.min(...checked);
     ev.cacheAgeSec = !incomplete && Number.isFinite(age) ? Math.max(0, Math.round(age / 1000)) : null;
+    // Umur cache per provider sebelum refresh (detik; null = cache kosong): provider mana yang basi.
+    const runNow = Date.now();
+    ev.cacheAgeBy = Object.fromEntries(PROVIDERS.map((p, i) => [p.key, checked[i] ? Math.max(0, Math.round((runNow - checked[i]) / 1000)) : null]));
 
     const targets = NO_REFRESH ? [] : pickRefreshTargets(limits, state, Date.now());
 
@@ -136,7 +148,7 @@ async function main() {
         const origin = await findT3Origin(); // lempar T3ClosedError kalau T3 mati: bukan error, nggak ada token diminta
         log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit (${ids.join(', ')})...`);
         markAttempt();
-        const fresh = await refreshViaT3(origin, ids);
+        const fresh = await refreshViaT3(origin, ids, ev);
         ev.refreshMs = Math.max(0, Date.now() - refreshStart);
         ev.refreshOk = true;
         const stuck = { ...state.stuck };
@@ -179,6 +191,13 @@ async function main() {
     if (PROVIDERS.every((p) => snap[p.key] === null)) {
       // Jangan timpa snapshot bagus terakhir di endpoint dengan data kosong.
       throw new Error('nggak ada data limit sama sekali (cache T3 kosong/rusak), batal kirim');
+    }
+    if (!DRY_RUN) {
+      // Riwayat lokal: terlepas dari dedupe/heartbeat PUT, dicatat tiap kali isinya berubah.
+      const hk = contentKey(snap);
+      if (hk !== state.histKey && appendJsonl(HISTORY_FILE, historyRecord(snap, sec(Date.now())))) {
+        patch.histKey = hk;
+      }
     }
     const body = JSON.stringify(snap);
     const bytes = Buffer.byteLength(body);
@@ -279,6 +298,7 @@ export function normalizeState(raw) {
     if (n !== undefined && n > 0) out[k] = n;
   }
   if (typeof raw.sentKey === 'string') out.sentKey = raw.sentKey;
+  if (typeof raw.histKey === 'string') out.histKey = raw.histKey;
   const fail = finiteNum(raw.refreshFail);
   out.refreshFail = fail !== undefined && fail > 0 ? Math.floor(fail) : 0;
   for (const k of ['refreshAtBy', 'stuck']) {
@@ -429,21 +449,28 @@ async function findT3Origin() {
 // Refresh limit per provider (`instanceId`): server T3 hanya menjalankan refresh limit provider itu, nggak ikut
 // me-refresh status semua provider (dicek di bundle server T3 terpasang: limitsOnly + instanceId).
 // Kalau server menolak payload itu, jatuh ke refresh limit global satu kali.
-async function refreshViaT3(origin, instanceIds) {
+// `timing` (opsional) diisi bertahap: issueMs (CLI `t3 auth session issue`), rpcMs (konek WebSocket +
+// refresh + getConfig), revokeMs (CLI revoke); bagian yang sudah selesai tetap terisi walau langkah
+// berikutnya gagal, jadi events.jsonl menunjukkan bagian mana yang lambat. Isinya cuma angka ms.
+async function refreshViaT3(origin, instanceIds, timing = {}) {
   let issued;
+  const issueStart = Date.now();
   try {
     issued = JSON.parse(await t3(['auth', 'session', 'issue', '--scope', 'orchestration:read',
       '--ttl', '5m', '--label', 't3-gauge-pusher', '--json'], T3_CLI_ISSUE_TIMEOUT_MS));
   } catch {
+    timing.issueMs = Date.now() - issueStart;
     // Pesan asli bisa memuat potongan output CLI (berisi token), jadi diganti pesan generik.
     throw new Error('t3 auth session issue gagal atau outputnya bukan JSON');
   }
+  timing.issueMs = Date.now() - issueStart;
   const token = issued?.token;
   const sessionId = issued?.sessionId;
   if (typeof token !== 'string' || !token || typeof sessionId !== 'string' || !sessionId) {
     throw new Error('output t3 auth session issue nggak berisi token/sessionId');
   }
   SECRETS.add(token);
+  const rpcStart = Date.now();
   try {
     const rpc = await openRpc(`${origin.replace(/^http/, 'ws')}/ws?orchestrationProtocol=2`, token);
     try {
@@ -464,11 +491,14 @@ async function refreshViaT3(origin, instanceIds) {
       rpc.close();
     }
   } finally {
+    timing.rpcMs = Date.now() - rpcStart;
+    const revokeStart = Date.now();
     try {
       await t3(['auth', 'session', 'revoke', sessionId], T3_CLI_REVOKE_TIMEOUT_MS);
     } catch (err) {
       log(`peringatan: revoke sesi gagal (sesi tetap kedaluwarsa sendiri dalam 5 menit)`);
     }
+    timing.revokeMs = Date.now() - revokeStart;
   }
 }
 
@@ -585,6 +615,14 @@ export function buildSnapshot(limits, now = Date.now()) {
   return snap;
 }
 
+// Baris history.jsonl: waktu catat (`ts`) + isi snapshot apa adanya (t, per provider k/s/w/r/x/o).
+// Provider yang datanya nggak ada tetap ditulis null supaya analisis tahu bedanya dengan 0%.
+export function historyRecord(snap, ts) {
+  const rec = { ts, t: snap.t };
+  for (const p of PROVIDERS) rec[p.key] = snap[p.key] ?? null;
+  return rec;
+}
+
 function findWin(ul, id) { return ul.windows.find((w) => w.id === id) ?? null; }
 function pct(w) { return w && Number.isFinite(w.usedPercent) ? Math.round(w.usedPercent) : -1; }
 function win(ul, id) {
@@ -665,11 +703,26 @@ export function formatEvent(input, extraSecrets) {
     // Alasan refresh dilewati tanpa jadi error: 't3-closed' (T3 tertutup / belum menjawab).
     refreshSkip: input?.refreshSkip === 't3-closed' ? 't3-closed' : null,
     refreshMs: Number.isFinite(input?.refreshMs) ? Math.max(0, Math.round(input.refreshMs)) : null,
+    // Rincian refresh: CLI issue token, WebSocket RPC (konek + refresh + getConfig), CLI revoke.
+    issueMs: msOrNull(input?.issueMs),
+    rpcMs: msOrNull(input?.rpcMs),
+    revokeMs: msOrNull(input?.revokeMs),
+    // Umur cache per provider (detik) di awal run, sebelum refresh; null = cache kosong/rusak.
+    cacheAgeBy: cacheAgeByOrNull(input?.cacheAgeBy),
     putMs: Number.isFinite(input?.putMs) ? Math.max(0, Math.round(input.putMs)) : null,
     httpStatus: Number.isFinite(input?.httpStatus) ? Math.trunc(input.httpStatus) : null,
     bytes: Number.isFinite(input?.bytes) ? Math.max(0, Math.trunc(input.bytes)) : null,
     err: cleanErr,
   };
+}
+
+function msOrNull(v) { return Number.isFinite(v) ? Math.max(0, Math.round(v)) : null; }
+
+function cacheAgeByOrNull(v) {
+  if (!isPlainObject(v)) return null;
+  const out = {};
+  for (const p of PROVIDERS) out[p.key] = Number.isFinite(v[p.key]) ? Math.max(0, Math.round(v[p.key])) : null;
+  return out;
 }
 
 export function updateStats(prev, event, { putFailed = false } = {}) {

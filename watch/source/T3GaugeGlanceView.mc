@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
@@ -43,6 +44,12 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     }
 
     function onShow() as Void {
+        // Counter "glance tampil" untuk telemetri UI (Storage "gs", key kecil terpisah dari "dg").
+        try {
+            var n = Application.Storage.getValue("gs");
+            Application.Storage.setValue("gs", ((n instanceof Number) ? n as Number : 0) + 1);
+        } catch (e) {
+        }
         // Glance tetap hidup di fr165 (liveUpdates), jadi _loading yang nggak pernah dibalas callback
         // dilepas lagi setelah 40 dtk.
         // Pembatas: percobaan glance/app terakhir ("at") ATAU sukses terakhir dari proses mana pun

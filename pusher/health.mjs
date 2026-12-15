@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // End-to-end health CLI for T3 Gauge: combines local pusher telemetry
-// (events.jsonl + state.json), remote endpoint/watch diagnostics (/api/diag),
+// (events.jsonl + state.json + history.jsonl), remote endpoint/watch diagnostics (/api/diag),
 // and local Watch USB log snapshots (watch/out/logs/).
+// `--history [hours]` prints only a local usage-history summary (peaks, >= 90% touches, resets).
 // Zero external dependencies (Node 22+).
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -19,13 +20,6 @@ const SECRETS = new Set(
   [process.env.PUSH_SECRET, process.env.READ_TOKEN].filter((s) => s && s.length >= 8),
 );
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
-    console.error(`health error: ${describeError(err)}`);
-    process.exitCode = 1;
-  });
-}
-
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
   if (opts.help) {
@@ -38,7 +32,19 @@ async function main() {
 
   const eventsFile = process.env.EVENTS_FILE || join(HERE, 'out', 'events.jsonl');
   const stateFile = process.env.STATE_FILE || join(HERE, 'out', 'state.json');
+  const historyFile = process.env.HISTORY_FILE || join(HERE, 'out', 'history.jsonl');
   const watchLogsDir = process.env.WATCH_LOGS_DIR || join(REPO_ROOT, 'watch', 'out', 'logs');
+
+  if (opts.history !== null) {
+    const histSince = Number.isFinite(opts.history) ? nowSec - Math.round(opts.history * 3600) : -Infinity;
+    const records = parseHistoryLines(readEventLines(historyFile));
+    const summary = summarizeHistory(records, histSince, nowSec);
+    const out = { generatedAt: nowSec, windowHours: Number.isFinite(opts.history) ? opts.history : null, history: summary };
+    if (opts.raw) out.records = records.filter((r) => r.ts >= histSince);
+    if (opts.json) console.log(JSON.stringify(out, null, 2));
+    else console.log(formatHistoryReport(out));
+    return;
+  }
 
   const lines = readEventLines(eventsFile);
   const eventsSummary = summarizeEvents(lines, sinceSec, nowSec);
@@ -64,6 +70,7 @@ async function main() {
     pusher: {
       eventsFileExists: existsSync(eventsFile) || existsSync(`${eventsFile}.1`),
       window: eventsSummary,
+      historyLines: countHistoryLines(historyFile),
       state: state
         ? {
             sentAt: Number.isFinite(state.sentAt) ? Math.floor(state.sentAt / 1000) : null,
@@ -90,24 +97,53 @@ function printHelp() {
   console.log('  --local-only      Skip HTTP request to remote /api/diag');
   console.log('  --hours <n>       Local pusher aggregation window in hours (default: 24)');
   console.log('  --limit <n>       Number of watch events to request from /api/diag (default: 50; shown in --json)');
+  console.log('  --history [h]     Only summarize local usage history (pusher/out/history.jsonl) over the last h hours');
+  console.log('                    (default: all): peak %, times reaching >= 90%, resets per provider. Local only.');
+  console.log('  --raw             With --history: also print the raw history lines (numbers per line)');
 }
 
 export function parseCliArgs(argv = []) {
+  // `--history` takes an OPTIONAL number of hours (`--history`, `--history 48`, `--history=48`),
+  // which parseArgs cannot express, so it is pulled out first.
+  const rest = [...argv];
+  let history = null;
+  for (let i = 0; i < rest.length; i++) {
+    const m = /^--history(?:=(.*))?$/.exec(rest[i]);
+    if (!m) continue;
+    let raw = m[1];
+    let take = 1;
+    if (raw === undefined && rest[i + 1] !== undefined && /^\d+(?:\.\d+)?$/.test(rest[i + 1])) {
+      raw = rest[i + 1];
+      take = 2;
+    }
+    if (raw === undefined) {
+      history = Infinity;
+    } else {
+      history = Number(raw);
+      if (!Number.isFinite(history) || history <= 0) {
+        throw new Error(`Invalid --history value "${raw}" (must be a positive number of hours)`);
+      }
+    }
+    rest.splice(i, take);
+    i -= 1;
+  }
+
   const { values } = parseArgs({
-    args: argv,
+    args: rest,
     options: {
       help: { type: 'boolean', short: 'h', default: false },
       json: { type: 'boolean', default: false },
       'local-only': { type: 'boolean', default: false },
       hours: { type: 'string', default: '24' },
       limit: { type: 'string', default: '50' },
+      raw: { type: 'boolean', default: false },
     },
     strict: true,
     allowPositionals: false,
   });
 
   if (values.help) {
-    return { help: true, json: false, localOnly: false, hours: 24, limit: 50 };
+    return { help: true, json: false, localOnly: false, hours: 24, limit: 50, history: null, raw: false };
   }
 
   const hours = Number(values.hours);
@@ -125,6 +161,8 @@ export function parseCliArgs(argv = []) {
     localOnly: values['local-only'],
     hours,
     limit,
+    history,
+    raw: values.raw,
   };
 }
 
@@ -162,6 +200,10 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
   let lastAction = null;
   let lastError = null;
   let malformedLines = 0;
+  // Refresh breakdown (v0.3.3+ events): CLI issue, WebSocket RPC, CLI revoke.
+  const parts = { issue: [], rpc: [], revoke: [] };
+  // Cache age per provider at the start of each run (seconds).
+  const cacheAge = {};
 
   const list = Array.isArray(lines) ? lines : [];
   for (const raw of list) {
@@ -212,6 +254,16 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
       if (refreshMsMax === null || ev.refreshMs > refreshMsMax) refreshMsMax = Math.round(ev.refreshMs);
     }
 
+    for (const [name, key] of [['issue', 'issueMs'], ['rpc', 'rpcMs'], ['revoke', 'revokeMs']]) {
+      if (Number.isFinite(ev[key]) && ev[key] >= 0) parts[name].push(ev[key]);
+    }
+    if (ev.cacheAgeBy && typeof ev.cacheAgeBy === 'object' && !Array.isArray(ev.cacheAgeBy)) {
+      for (const [k, v] of Object.entries(ev.cacheAgeBy)) {
+        if (!/^[a-z]$/.test(k) || !Number.isFinite(v) || v < 0) continue;
+        (cacheAge[k] ??= []).push(v);
+      }
+    }
+
     if (Number.isFinite(ev.putMs) && ev.putMs >= 0) {
       putAttempts += 1;
       putMsSum += ev.putMs;
@@ -240,7 +292,9 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
       successRate: refreshAttempts > 0 ? refreshOk / refreshAttempts : null,
       avgMs: refreshMsCount > 0 ? Math.round(refreshMsSum / refreshMsCount) : null,
       maxMs: refreshMsMax,
+      parts: Object.fromEntries(Object.entries(parts).map(([k, list]) => [k, avgMax(list, 'Ms')])),
     },
+    cacheAge: Object.fromEntries(Object.entries(cacheAge).map(([k, list]) => [k, avgMax(list, 'Sec')])),
     put: {
       attempts: putAttempts,
       avgMs: putAttempts > 0 ? Math.round(putMsSum / putAttempts) : null,
@@ -252,6 +306,139 @@ export function summarizeEvents(lines, sinceSec, nowSec = Math.floor(Date.now() 
     lastError,
     malformedLines,
   };
+}
+
+function avgMax(list, unit) {
+  const avg = list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null;
+  const max = list.length ? Math.round(Math.max(...list)) : null;
+  return { count: list.length, [`avg${unit}`]: avg, [`max${unit}`]: max };
+}
+
+// ---------- usage history (pusher/out/history.jsonl) ----------
+
+const PROVIDER_NAMES = { c: 'Claude', g: 'Gemini' };
+const RESET_SHIFT_SEC = 600;
+
+function countHistoryLines(file) {
+  let n = 0;
+  for (const f of [`${file}.1`, file]) {
+    if (!existsSync(f)) continue;
+    try {
+      n += readFileSync(f, 'utf8').split(/\r?\n/).filter((l) => l.trim()).length;
+    } catch {
+      // Ignore unreadable file.
+    }
+  }
+  return n;
+}
+
+/** Valid history records (`{ts, t, c, g}`), oldest first. Malformed lines are skipped. */
+export function parseHistoryLines(lines) {
+  const out = [];
+  for (const raw of Array.isArray(lines) ? lines : []) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    let rec;
+    try { rec = JSON.parse(raw); } catch { continue; }
+    if (!rec || typeof rec !== 'object' || !Number.isFinite(rec.ts)) continue;
+    out.push(rec);
+  }
+  return out.sort((a, b) => a.ts - b.ts);
+}
+
+function windowOf(prov, key) {
+  const w = prov && typeof prov === 'object' ? prov[key] : null;
+  if (!Array.isArray(w) || !Number.isFinite(w[0]) || w[0] < 0) return null;
+  return { pct: w[0], reset: Number.isFinite(w[1]) ? w[1] : 0 };
+}
+
+/**
+ * New window between two samples: the reset time moved later by >= 10 min (both known), or, when a
+ * reset time is unknown, usage dropped by >= 30 points.
+ */
+export function isWindowReset(prev, cur) {
+  if (!prev || !cur) return false;
+  if (prev.reset > 0 && cur.reset > 0) return cur.reset - prev.reset >= RESET_SHIFT_SEC;
+  return prev.pct - cur.pct >= 30;
+}
+
+/**
+ * Per provider and window (5h `s`, 7d `w`): samples, peak % (and when), how many times usage reached
+ * >= 90% (entering the band, counted again after a reset), and how many resets were seen. Records
+ * before `sinceSec` only seed the previous sample so the first in-window change is judged correctly.
+ */
+export function summarizeHistory(records, sinceSec = -Infinity, nowSec = Math.floor(Date.now() / 1000)) {
+  const list = Array.isArray(records) ? records : [];
+  const inWindow = list.filter((r) => r.ts >= sinceSec);
+  const providers = {};
+  for (const key of Object.keys(PROVIDER_NAMES)) {
+    const res = { samples: 0 };
+    for (const wk of ['s', 'w']) {
+      let prev = null;
+      let peak = null;
+      let peakAt = null;
+      let touches90 = 0;
+      let resets = 0;
+      for (const rec of list) {
+        const cur = windowOf(rec[key], wk);
+        if (!cur) continue;
+        if (rec.ts >= sinceSec) {
+          const reset = isWindowReset(prev, cur);
+          if (reset) resets += 1;
+          if (cur.pct >= 90 && (!prev || prev.pct < 90 || reset)) touches90 += 1;
+          if (peak === null || cur.pct > peak) {
+            peak = cur.pct;
+            peakAt = rec.ts;
+          }
+        }
+        prev = cur;
+      }
+      res[wk === 's' ? 'session' : 'weekly'] = { peakPct: peak, peakAt, touches90, resets };
+    }
+    res.samples = inWindow.filter((r) => windowOf(r[key], 's') || windowOf(r[key], 'w')).length;
+    const lastWith = [...inWindow].reverse().find((r) => r[key] && typeof r[key] === 'object');
+    res.credits = lastWith && Number.isFinite(lastWith[key].r) ? lastWith[key].r : null;
+    providers[key] = res;
+  }
+  return {
+    lines: inWindow.length,
+    totalLines: list.length,
+    firstAt: inWindow.length ? inWindow[0].ts : null,
+    lastAt: inWindow.length ? inWindow[inWindow.length - 1].ts : null,
+    lastAgeSec: inWindow.length ? Math.max(0, nowSec - inWindow[inWindow.length - 1].ts) : null,
+    providers,
+  };
+}
+
+export function formatHistoryReport(out) {
+  const h = out.history;
+  const nowSec = out.generatedAt ?? Math.floor(Date.now() / 1000);
+  const span = out.windowHours ? `last ${out.windowHours}h` : 'all';
+  const lines = [`T3 Gauge usage history (${span}; ${h.lines} of ${h.totalLines} lines)`, '='.repeat(60)];
+  if (!h.lines) {
+    lines.push('  No history in this window (pusher/out/history.jsonl is written by the scheduled pusher).');
+  } else {
+    lines.push(`  Range       : ${fmtDuration(Math.max(0, nowSec - h.firstAt))} ago → ${fmtDuration(h.lastAgeSec)} ago`);
+    for (const [key, name] of Object.entries(PROVIDER_NAMES)) {
+      const p = h.providers[key];
+      if (!p || !p.samples) {
+        lines.push(`  ${name.padEnd(12)}: no data`);
+        continue;
+      }
+      const fmt = (label, w) => {
+        if (w.peakPct === null) return `${label} n/a`;
+        const ago = Number.isFinite(w.peakAt) ? ` (${fmtDuration(Math.max(0, nowSec - w.peakAt))} ago)` : '';
+        return `${label} peak ${w.peakPct}%${ago}, >=90% ${w.touches90}x, ${w.resets} reset(s)`;
+      };
+      const credits = p.credits !== null ? ` | ${p.credits} reset credit(s)` : '';
+      lines.push(`  ${name.padEnd(12)}: ${fmt('5h', p.session)} | ${fmt('7d', p.weekly)}${credits}`);
+    }
+  }
+  if (Array.isArray(out.records)) {
+    lines.push('');
+    lines.push('[Raw lines]');
+    for (const r of out.records) lines.push(`  ${JSON.stringify(r)}`);
+  }
+  return lines.join('\n');
 }
 
 async function fetchDiag(diagUrl, pushSecret, { limit = 50, timeoutMs = 10000 } = {}) {
@@ -590,6 +777,17 @@ export function formatHealthReport(report) {
         lines.push(`  T3 closed   : ${w.refresh.t3Closed} run(s) idle (T3 not running, refresh skipped; not an error)`);
       }
 
+      const rp = w.refresh.parts;
+      if (rp && (rp.issue.count || rp.rpc.count || rp.revoke.count)) {
+        const part = (label, x) => (x.count ? `${label} avg ${x.avgMs}ms/max ${x.maxMs}ms` : `${label} n/a`);
+        lines.push(`  Refresh parts: ${part('issue', rp.issue)}, ${part('rpc', rp.rpc)}, ${part('revoke', rp.revoke)}`);
+      }
+      const ca = w.cacheAge || {};
+      const caParts = Object.entries(ca)
+        .filter(([, x]) => x.count)
+        .map(([k, x]) => `${PROVIDER_NAMES[k] ?? k} avg ${fmtDuration(x.avgSec)}/max ${fmtDuration(x.maxSec)}`);
+      if (caParts.length) lines.push(`  Cache age   : ${caParts.join(', ')} (at run start)`);
+
       if (w.put.attempts > 0) {
         lines.push(`  PUT Latency : avg ${w.put.avgMs}ms, max ${w.put.maxMs}ms (${w.put.attempts} puts)`);
       } else {
@@ -600,6 +798,10 @@ export function formatHealthReport(report) {
         const errAge = fmtDuration(Math.max(0, nowSec - w.lastError.at));
         lines.push(`  Last Error  : ${errAge} ago — ${w.lastError.err}`);
       }
+    }
+
+    if (Number.isFinite(report.pusher?.historyLines)) {
+      lines.push(`  History     : ${report.pusher.historyLines} line(s) in history.jsonl (summary: --history [hours])`);
     }
 
     if (stats) {
@@ -681,6 +883,32 @@ export function formatHealthReport(report) {
           : '';
         lines.push(`  Last Error  : code ${sum.lastError.code}${atTxt}`);
       }
+      if (Array.isArray(sum.topErrors) && sum.topErrors.length) {
+        lines.push(`  Top Errors  : ${sum.topErrors.map((e) => `${e.code} x${e.count}`).join(', ')} (cumulative on watch)`);
+      }
+      if (sum.lastNotif) {
+        lines.push(`  Last Alert  : ${formatNotif(sum.lastNotif, remoteNow)}`);
+      }
+      if (sum.ui) {
+        const u = sum.ui;
+        const pages = Array.isArray(u.pages) ? `pages ${u.pages.join('/')}` : 'pages n/a';
+        const n = (v) => (v == null ? 'n/a' : v);
+        lines.push(`  UI Usage    : ${pages}, START ${n(u.start)}, Settings ${n(u.settings)}, Diagnostics ${n(u.diagnostics)}, Open ${n(u.open)}, glance ${n(u.glance)}`);
+      }
+      if (sum.settings) {
+        lines.push(`  Settings    : alerts ${sum.settings.alerts ? 'on' : 'off'}${sum.settings.at != null ? ` at ${sum.settings.at}%` : ''}`);
+      }
+      if (sum.clockSkewSec && sum.clockSkewSec.count > 0) {
+        const k = sum.clockSkewSec;
+        const warn = Math.abs(k.latest) > 120 ? ' WARN (reset times on the watch may be off)' : '';
+        lines.push(`  Clock Skew  : ${fmtSigned(k.latest)} (min ${fmtSigned(k.min)}, max ${fmtSigned(k.max)}; server - watch, incl. transit)${warn}`);
+      }
+      if (sum.firmware) {
+        lines.push(`  Firmware    : ${sum.firmware.fw}${sum.firmware.ciq ? ` (Connect IQ ${sum.firmware.ciq})` : ''}`);
+      }
+      if (sum.bleSkips != null) {
+        lines.push(`  BLE Skips   : ${sum.bleSkips} background run(s) skipped while the phone was disconnected`);
+      }
     }
   }
 
@@ -729,6 +957,21 @@ export function formatHealthReport(report) {
 }
 
 // ---------- helpers ----------
+
+const NOTIF_KIND_TEXT = { alert: '5h alert', reset: '5h reset', 'reset-weekly-high': '5h reset, 7d still high' };
+
+function formatNotif(n, nowSec) {
+  const name = n.provider === 'claude' ? 'Claude' : n.provider === 'gemini' ? 'Gemini' : String(n.provider);
+  const kind = NOTIF_KIND_TEXT[n.kind] ?? String(n.kind);
+  const pct = Number.isFinite(n.pct) ? ` at ${n.pct}%` : '';
+  const ago = Number.isFinite(n.at) ? `, ${fmtDuration(Math.max(0, nowSec - n.at))} ago` : '';
+  return `${name} ${kind}${pct}${ago}`;
+}
+
+function fmtSigned(sec) {
+  if (!Number.isFinite(sec)) return 'n/a';
+  return `${sec < 0 ? '-' : '+'}${Math.abs(Math.round(sec))}s`;
+}
 
 function readEventLines(eventsFile) {
   const out = [];
@@ -830,4 +1073,12 @@ function loadDotEnv(file) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
   }
+}
+
+// Di akhir file: konstanta modul (const) harus sudah terinisialisasi sebelum main() jalan.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`health error: ${describeError(err)}`);
+    process.exitCode = 1;
+  });
 }

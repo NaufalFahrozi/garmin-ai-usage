@@ -12,6 +12,9 @@ import {
   readWatchUsbLogs,
   parseCliArgs,
   formatHealthReport,
+  summarizeHistory,
+  parseHistoryLines,
+  formatHistoryReport,
   redact,
   describeError,
 } from './health.mjs';
@@ -217,13 +220,15 @@ test('readWatchUsbLogs reads AiUsage.TXT/.BAK (app storage keeps its first PRG n
 });
 
 test('parseCliArgs parses valid flags and rejects bad numeric args', () => {
-  assert.deepEqual(parseCliArgs([]), { help: false, json: false, localOnly: false, hours: 24, limit: 50 });
+  assert.deepEqual(parseCliArgs([]), { help: false, json: false, localOnly: false, hours: 24, limit: 50, history: null, raw: false });
   assert.deepEqual(parseCliArgs(['--json', '--local-only', '--hours', '6', '--limit', '10']), {
     help: false,
     json: true,
     localOnly: true,
     hours: 6,
     limit: 10,
+    history: null,
+    raw: false,
   });
   assert.equal(parseCliArgs(['-h']).help, true);
   assert.throws(() => parseCliArgs(['--hours', '0']));
@@ -354,6 +359,151 @@ test('health.mjs tolerates a state.json that is valid JSON but not an object', (
       });
       assert.equal(JSON.parse(out).pusher.state, null, raw);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------- v0.3.3 telemetry ----------
+
+test('parseCliArgs handles --history with optional hours and --raw', () => {
+  assert.equal(parseCliArgs(['--history']).history, Infinity);
+  assert.equal(parseCliArgs(['--history', '48']).history, 48);
+  assert.equal(parseCliArgs(['--history=6', '--json']).history, 6);
+  assert.equal(parseCliArgs(['--history=6', '--json']).json, true);
+  assert.equal(parseCliArgs(['--history', '--json']).history, Infinity);
+  assert.equal(parseCliArgs(['--history', '--raw']).raw, true);
+  assert.throws(() => parseCliArgs(['--history=0']));
+  assert.throws(() => parseCliArgs(['--history=abc']));
+});
+
+test('summarizeEvents reports refresh breakdown and per-provider cache age', () => {
+  const sum = summarizeEvents([
+    { ts: 100, action: 'sent', refreshed: true, refreshOk: true, refreshMs: 20000, issueMs: 16000, rpcMs: 3000, revokeMs: 1000, cacheAgeBy: { c: 200, g: 400 } },
+    { ts: 160, action: 'skipped', issueMs: 18000, rpcMs: 5000, cacheAgeBy: { c: 40, g: null } },
+    { ts: 220, action: 'skipped' },
+  ], 0, 300);
+  assert.deepEqual(sum.refresh.parts, {
+    issue: { count: 2, avgMs: 17000, maxMs: 18000 },
+    rpc: { count: 2, avgMs: 4000, maxMs: 5000 },
+    revoke: { count: 1, avgMs: 1000, maxMs: 1000 },
+  });
+  assert.deepEqual(sum.cacheAge, {
+    c: { count: 2, avgSec: 120, maxSec: 200 },
+    g: { count: 1, avgSec: 400, maxSec: 400 },
+  });
+  const text = formatHealthReport({
+    generatedAt: 300,
+    windowHours: 24,
+    pusher: { eventsFileExists: true, window: sum, historyLines: 7, state: null },
+    remote: { skipped: true, reason: '--local-only' },
+    usbLogs: { present: false },
+  });
+  assert.match(text, /Refresh parts: issue avg 17000ms\/max 18000ms, rpc avg 4000ms\/max 5000ms, revoke avg 1000ms\/max 1000ms/);
+  assert.match(text, /Cache age {3}: Claude avg 2m\/max 3m20s, Gemini avg 6m40s\/max 6m40s/);
+  assert.match(text, /History {5}: 7 line\(s\)/);
+});
+
+test('summarizeHistory finds peaks, >= 90% touches and resets per provider', () => {
+  const H = 3600;
+  const recs = parseHistoryLines([
+    JSON.stringify({ ts: 1000, t: 1000, c: { s: [50, 10 * H], w: [60, 100 * H], r: 2 }, g: null }),
+    'garbage',
+    JSON.stringify({ ts: 2000, t: 2000, c: { s: [92, 10 * H], w: [62, 100 * H], r: 2 }, g: { s: [10, 0], w: [5, 0] } }),
+    JSON.stringify({ ts: 3000, t: 3000, c: { s: [95, 10 * H], w: [64, 100 * H], r: 1 }, g: { s: [80, 0], w: [6, 0] } }),
+    // new 5h window (reset moved 5h later) and immediately high again
+    JSON.stringify({ ts: 4000, t: 4000, c: { s: [91, 15 * H], w: [70, 100 * H], r: 1 }, g: { s: [20, 0], w: [7, 0] } }),
+    JSON.stringify({ ts: 5000, t: 5000, c: { s: [3, 20 * H], w: [71, 100 * H], r: 1 }, g: { s: [25, 0], w: [7, 0] } }),
+  ]);
+  assert.equal(recs.length, 5);
+  const all = summarizeHistory(recs, -Infinity, 6000);
+  assert.equal(all.lines, 5);
+  assert.deepEqual(all.providers.c.session, { peakPct: 95, peakAt: 3000, touches90: 2, resets: 2 });
+  assert.deepEqual(all.providers.c.weekly, { peakPct: 71, peakAt: 5000, touches90: 0, resets: 0 });
+  assert.equal(all.providers.c.credits, 1);
+  // Gemini without reset times: a drop of >= 30 points counts as a reset.
+  assert.deepEqual(all.providers.g.session, { peakPct: 80, peakAt: 3000, touches90: 0, resets: 1 });
+  assert.equal(all.providers.g.samples, 4);
+
+  // Window starting at 3500: the 3000 record only seeds the previous sample.
+  const recent = summarizeHistory(recs, 3500, 6000);
+  assert.equal(recent.lines, 2);
+  assert.deepEqual(recent.providers.c.session, { peakPct: 91, peakAt: 4000, touches90: 1, resets: 2 });
+
+  const text = formatHistoryReport({ generatedAt: 6000, windowHours: 24, history: recent });
+  assert.match(text, /Claude {6}: 5h peak 91% \(33m20s ago\), >=90% 1x, 2 reset\(s\)/);
+  assert.doesNotMatch(text, /Raw lines/);
+  assert.match(formatHistoryReport({ generatedAt: 6000, windowHours: null, history: summarizeHistory([], -Infinity, 6000) }), /No history/);
+});
+
+test('formatHealthReport renders v0.3.3 watch summary fields', () => {
+  const text = formatHealthReport({
+    generatedAt: 1797325000,
+    windowHours: 24,
+    pusher: { eventsFileExists: false, window: summarizeEvents([], 0, 1797325000), state: null },
+    remote: {
+      ok: true,
+      status: 200,
+      url: 'https://example.vercel.app/api/diag',
+      data: {
+        v: 1,
+        now: 1797325000,
+        snapshot: null,
+        watch: {
+          latest: { rx: 1797324990, ver: '0.3.3' },
+          lastSeenAgeSec: 10,
+          count: 3,
+          summary: {
+            bySrc: { b: 1, g: 1, a: 1 },
+            lastNotif: { code: 'ca93', provider: 'claude', kind: 'alert', pct: 93, at: 1797321400, rx: 1797321500 },
+            ui: { pages: [12, 3, 4], start: 5, settings: 1, diagnostics: 2, open: 1, glance: 40, rx: 1797324990 },
+            clockSkewSec: { latest: 2, min: -1, max: 400, count: 3 },
+            firmware: { fw: '27.12', ciq: '5.2.0' },
+            settings: { alerts: true, at: 90 },
+            bleSkips: 3,
+            topErrors: [{ code: -104, count: 12 }, { code: -2, count: 3 }],
+          },
+          events: [],
+        },
+      },
+    },
+    usbLogs: { present: false },
+  });
+  assert.match(text, /Last Alert {2}: Claude 5h alert at 93%, 1h ago/);
+  assert.match(text, /UI Usage {4}: pages 12\/3\/4, START 5, Settings 1, Diagnostics 2, Open 1, glance 40/);
+  assert.match(text, /Settings {4}: alerts on at 90%/);
+  assert.match(text, /Clock Skew {2}: \+2s \(min -1s, max \+400s/);
+  assert.doesNotMatch(text, /WARN \(reset times/);
+  assert.match(text, /Firmware {4}: 27\.12 \(Connect IQ 5\.2\.0\)/);
+  assert.match(text, /BLE Skips {3}: 3 background/);
+  assert.match(text, /Top Errors {2}: -104 x12, -2 x3/);
+});
+
+test('health.mjs --history --json summarizes a local history file without network', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-health-hist-'));
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const file = join(dir, 'history.jsonl');
+    writeFileSync(file, [
+      JSON.stringify({ ts: now - 7200, t: now - 7200, c: { s: [40, now + 3600], w: [50, now + 86400] }, g: null }),
+      JSON.stringify({ ts: now - 60, t: now - 60, c: { s: [93, now + 3600], w: [52, now + 86400] }, g: null }),
+    ].join('\n') + '\n');
+    const out = execFileSync(process.execPath, [join(HERE, 'health.mjs'), '--history', '1', '--json'], {
+      encoding: 'utf8',
+      env: { ...process.env, HISTORY_FILE: file, PUSH_URL: 'https://invalid.example/api/usage' },
+    });
+    const parsed = JSON.parse(out);
+    assert.equal(parsed.windowHours, 1);
+    assert.equal(parsed.history.lines, 1);
+    assert.equal(parsed.history.totalLines, 2);
+    assert.equal(parsed.history.providers.c.session.peakPct, 93);
+    assert.equal(parsed.history.providers.c.session.touches90, 1);
+    assert.equal(parsed.records, undefined);
+    const raw = JSON.parse(execFileSync(process.execPath, [join(HERE, 'health.mjs'), '--history', '--raw', '--json'], {
+      encoding: 'utf8',
+      env: { ...process.env, HISTORY_FILE: file },
+    }));
+    assert.equal(raw.records.length, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

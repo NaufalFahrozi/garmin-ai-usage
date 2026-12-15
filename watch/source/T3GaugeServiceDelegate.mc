@@ -21,10 +21,12 @@ class T3GaugeServiceDelegate extends System.ServiceDelegate {
     function onTemporalEvent() as Void {
         try {
             // HP nggak tersambung (dan nggak ada jalur lain, DeviceSettings.connectionAvailable API 3.0):
-            // lewati makeWebRequest (pasti gagal -104) supaya radio nggak dipakai sia-sia. Dicatat sekali
-            // per putus, bukan tiap 5 menit, supaya Storage nggak ditulis berulang.
+            // lewati makeWebRequest (pasti gagal -104) supaya radio nggak dipakai sia-sia. Error -104 dicatat
+            // sekali per putus; counter skip ("bs" di Diag) tiap skip, sama seringnya dengan recordFetch saat
+            // HP tersambung.
             var ds = System.getDeviceSettings();
             if (!ds.phoneConnected && !((ds has :connectionAvailable) && ds.connectionAvailable)) {
+                Diag.recordSkip();
                 var err = Application.Storage.getValue("err");
                 if (!(err instanceof Number) || (err as Number) != Fetch.ERR_NO_LINK) {
                     var t = System.getTimer();

@@ -4,6 +4,27 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-16
+
+Richer telemetry and logging: enough data to debug, measure performance, and decide on future UI/UX and features. No UI changes besides two new rows in **Settings > Diagnostics**.
+
+### Watch
+- `X-T3G-Diag` is now built in priority order within a 240-byte budget (server cap 256); pairs that do not fit are dropped whole, lowest priority first, never cut mid-value. Longest realistic header: 224 bytes.
+- New fields: `wt` (watch clock, for clock-skew checks), `nk`/`nt` (last notification: provider, kind `a` threshold alert / `r` 5h reset / `w` 5h reset while 7d is still >= 90%, percent, time), `al`/`at` (alert settings), `bs` (background runs skipped while the phone was disconnected), `pv`/`ux` (cumulative page 1/2/3 views, START presses, Settings/Diagnostics opens, notification `Open` actions, glance shows), `ec` (top 3 error codes), `fw`/`cq` (firmware and Connect IQ version; moved up every 12th request and on app requests).
+- UI counters live in a new app-only `UiStats` module (no background/glance bytecode) and are saved inside the existing per-request `"dg"` write, so repeated START presses add no extra flash writes; leftover changes are saved once when the view hides. Glance shows are a separate tiny `"gs"` key.
+- Notification events in the ring buffer now carry the provider; **Settings > Diagnostics** gains `Last alert` and `Usage` rows, and `Alerts sent` shows BLE skips.
+- `Diag.APP_VERSION` is `0.3.3`. Build stats: background code 8.4 → 9.8 KB, glance code 12.1 → 13.5 KB. Simulator memory at `recordFetch` (same Storage, old vs new): background 19.5 → 21.4 KB, glance 25.4 → 27.1 KB (limit ~60 KB).
+- Verified in the simulator that app memory does not leak: with 50 automatic START refreshes, memory at `recordFetch` grows ~50 B per request only until the 16-event ring buffer is full (42.8 KB) and then stays flat; idle memory stays at 40.4 KB.
+
+### Endpoint
+- Strict whitelist and validation for the new keys (type, range, length); headers from 0.3.0–0.3.2 watches are still accepted.
+- `GET /api/diag` summary adds `lastNotif` (translated), `ui`, `clockSkewSec` (`rx - wt`: latest/min/max/count), `firmware`, `settings`, `bleSkips`, and `topErrors`.
+
+### Pusher
+- New local usage history `pusher/out/history.jsonl` (gitignored, rotated at 1 MB): one line whenever the snapshot content changes (5-minute reset rounding, same as the PUT dedupe), independent of the heartbeat.
+- `events.jsonl` adds a refresh breakdown (`issueMs` for `t3 auth session issue`, `rpcMs` for WebSocket refresh + `getConfig`, `revokeMs`) and `cacheAgeBy` (cache age per provider at run start). Tokens are never logged.
+- `health.mjs` shows all of the above (last alert, UI usage, settings, clock skew, firmware, BLE skips, top errors, refresh breakdown, cache age, history line count) and adds `--history [hours]` (peak %, times reaching >= 90%, resets per provider; `--raw` for the lines). `dev-server.mjs` prints the received `X-T3G-Diag` header and its length.
+
 ## [0.3.2] - 2026-12-15
 
 Notification overhaul for Forerunner 165 after real-watch testing (icons, anti-stale copy, edge-case hardening, and deep-link `Open` action).
