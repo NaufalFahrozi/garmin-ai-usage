@@ -15,7 +15,8 @@ import Toybox.Time;
 //!   nf         jumlah notifikasi yang ditampilkan
 //!   nk/nt      notifikasi terakhir: "<provider c/g><jenis a/r/w><persen>" (mis. "ca93") / waktunya.
 //!              Jenis: a = peringatan ambang 5h, r = reset 5h ("Ready to use"), w = reset 5h tapi 7d
-//!              masih >= 90%. Persen dihilangkan kalau nggak diketahui (-1).
+//!              masih >= 90%. Persen = persen TERPAKAI 5h (menu Diagnostics menampilkannya sebagai
+//!              sisa); dihilangkan kalau nggak diketahui (-1).
 //!   bs         jumlah background yang melewati request karena HP terputus (BLE skip)
 //!   ms/mx      latency fetch terakhir / maksimum (ms, dibatasi 0..119999)
 //!   mb/mg/ma   peak System.getSystemStats().usedMemory (byte) di background / glance / app
@@ -24,7 +25,7 @@ import Toybox.Time;
 //!   ec         {"<kode>" => jumlah}, maks 10 kode unik (kode baru setelah penuh nggak dicatat)
 //!   ev         [[ts, src, code, ms(, prov)], ...] maks 16, TERBARU DI BELAKANG. src "b"/"g"/"a" =
 //!              fetch, "n" = notifikasi (code 1 = peringatan, 2 = reset, 3 = reset tapi 7d tinggi;
-//!              ms = persen; elemen ke-5 = provider "c"/"g", sejak 0.3.3)
+//!              ms = persen terpakai 5h; elemen ke-5 = provider "c"/"g", sejak 0.3.3)
 //!
 //!
 //! Counter UI di key Storage terpisah (bukan di "dg", supaya penulisnya cuma satu proses dan nggak ada
@@ -39,7 +40,7 @@ import Toybox.Time;
 //! kalau file itu sudah dibuat (SDK docs Core_Topics/Debugging; `node watch/logs.mjs --enable`).
 (:background :glance)
 module Diag {
-    const APP_VERSION = "0.3.3";
+    const APP_VERSION = "0.4.0";
     const MAX_EV = 16;
     const MAX_EC = 10;
     //! Anggaran header X-T3G-Diag (server menolak > 256 byte; sisa 16 byte untuk jaga-jaga).
@@ -135,7 +136,8 @@ module Diag {
     }
 
     //! prov "c"/"g"; kind 1 = peringatan ambang 5h, 2 = reset 5h, 3 = reset 5h tapi 7d >= 90%;
-    //! pct = persen 5h (-1 = nggak diketahui; > 100 dipotong ke 100 supaya lolos validasi server).
+    //! pct = persen TERPAKAI 5h, sama dengan kontrak telemetri lama (-1 = nggak diketahui; > 100 dipotong
+    //! ke 100 supaya lolos validasi server). Tampilan sisa cuma di menu Diagnostics.
     function recordNotif(prov as String, kind as Number, pct as Number) as Void {
         try {
             if (pct > 100) {

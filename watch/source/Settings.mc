@@ -17,7 +17,8 @@ module Prefs {
         return (v instanceof Boolean) ? v as Boolean : Config.NOTIFY;
     }
 
-    //! Ambang persen sesi 5 jam untuk notifikasi peringatan (default 90).
+    //! Ambang persen TERPAKAI sesi 5 jam untuk notifikasi peringatan (default 90). Disimpan sebagai
+    //! persen terpakai (kompatibel dengan setelan versi lama); menu menampilkannya sebagai sisa.
     function alertAt() as Number {
         var v = Application.Storage.getValue("nAt");
         return (v instanceof Number && (v as Number) >= 50 && (v as Number) <= 100) ? v as Number : 90;
@@ -36,8 +37,9 @@ module SettingsMenu {
         WatchUi.pushView(m, new SettingsDelegate(), WatchUi.SLIDE_UP);
     }
 
+    //! "5h at 10% left" (ambang terpakai 90 -> sisa 10).
     function atText(n as Number) as String {
-        return "5h at " + n.format("%d") + "%";
+        return "5h at " + (100 - n).format("%d") + "% left";
     }
 }
 
@@ -60,7 +62,7 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
             } else if (id == :diag) {
                 DiagMenu.open(item);
             } else if (id == :at) {
-                // Putar 80 -> 90 -> 95 -> 80.
+                // Putar 80 -> 90 -> 95 -> 80 terpakai (tampil: 20 -> 10 -> 5 -> 20% left).
                 var cur = Prefs.alertAt();
                 var levels = Prefs.LEVELS;
                 var next = levels[0] as Number;
@@ -127,7 +129,8 @@ module DiagMenu {
         return [req, lat, err, ram, nf, lastAlert(d), usage(), n == 0 ? "None" : n + " latest", "v" + Diag.APP_VERSION];
     }
 
-    //! "Claude 93% · 2h ago" (peringatan), "Gemini reset · 5m ago", "Claude 7d high · 1d ago", atau "None".
+    //! "Claude 7% left · 2h ago" (peringatan), "Gemini reset · 5m ago", "Claude 7d low · 1d ago", atau
+    //! "None". Diag menyimpan persen terpakai (kontrak telemetri tetap); di sini ditampilkan sebagai sisa.
     function lastAlert(d as Dictionary) as String {
         var nk = d.get("nk");
         if (!(nk instanceof String) || (nk as String).length() < 2) {
@@ -137,7 +140,9 @@ module DiagMenu {
         var ch = k.toCharArray();
         var name = ch[0] == 'c' ? "Claude" : "Gemini";
         var pct = k.substring(2, k.length());
-        var what = ch[1] == 'a' ? (pct != null ? pct : "") + "%" : (ch[1] == 'w' ? "7d high" : "reset");
+        var used = (pct != null) ? (pct as String).toNumber() : null;
+        var what = ch[1] == 'a' ? ((used != null && (used as Number) >= 0) ? Alerts.leftText(used as Number) + " left" : "alert")
+                                : (ch[1] == 'w' ? "7d low" : "reset");
         return name + " " + what + " · " + ago(Diag.num(d, "nt"));
     }
 
@@ -196,7 +201,9 @@ module DiagMenu {
         return out;
     }
 
-    //! "BG 200 · 612ms", "APP -104 · 1.2s", "C alert · 92%", "G reset · 40%", "C 7d high · 40%".
+    //! "BG 200 · 612ms", "APP -104 · 1.2s", "C alert · 8% left", "G reset · 60% left", "C reset · 7d low".
+    //! Persen event notifikasi = persen terpakai 5h (Diag), ditampilkan sebagai sisa; event reset saat 7d
+    //! hampir habis (kode 3) sengaja tanpa angka supaya angka 5h nggak terbaca sebagai sisa 7d.
     //! Event notifikasi dari versi < 0.3.3 belum punya provider (elemen ke-5).
     function eventText(e as Array) as String {
         var src = (e[1] instanceof String) ? e[1] as String : "";
@@ -204,7 +211,10 @@ module DiagMenu {
         var v = e[3] as Number;
         if (src.equals("n")) {
             var p = (e.size() >= 5 && e[4] instanceof String) ? (e[4] as String).toUpper() + " " : "";
-            return p + (code == 1 ? "alert" : (code == 3 ? "7d high" : "reset")) + (v >= 0 ? " · " + v + "%" : "");
+            if (code == 3) {
+                return p + "reset · 7d low";
+            }
+            return p + (code == 1 ? "alert" : "reset") + (v >= 0 ? " · " + Alerts.leftText(v) + " left" : "");
         }
         var tag = src.equals("b") ? "BG" : (src.equals("g") ? "GL" : "APP");
         return tag + " " + code + " · " + msText(v);

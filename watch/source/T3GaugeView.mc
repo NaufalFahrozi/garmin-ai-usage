@@ -7,12 +7,14 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 //! Tampilan penuh, layar bulat 390x390 (fr165). Keputusan desain: docs/desain.md (putaran 5).
+//! Sejak v0.4.0 semua angka dan gauge menunjukkan SISA kuota, hitung mundur seperti baterai
+//! (cincin/bar penuh = belum terpakai); warna tetap menurut tingkat pemakaian.
 //!   Halaman 1 (ringkasan): dua gauge cincin konsentris berdampingan (Claude kiri, Gemini kanan):
 //!              cincin luar tebal = sesi 5 jam, dalam = mingguan, logo di tengah. Di bawahnya tiga
-//!              baris pendek yang masing-masing berlabel: "5h 42%" (besar), "↻ 2h14m" (kapan sesi
-//!              5 jam reset), "7d 63%".
+//!              baris pendek yang masing-masing berlabel: "5h 58% left" (besar), "↻ 2h14m" (kapan sesi
+//!              5 jam reset), "7d 37%".
 //!   Halaman 2/3 (detail Claude / detail Gemini): baris berlabel "5-hour" dan "Weekly", masing-masing
-//!              persen + bar + "Resets 4:34 AM · in 2h13m" (jam lokal + sisa waktu), lalu info khusus
+//!              "58% left" + bar + "Resets 04:34 · in 2h13m" (jam lokal 24 jam + sisa waktu), lalu info khusus
 //!              provider: reset credit Claude + kedaluwarsanya, kuota Claude/GPT di Antigravity (cuma
 //!              kalau pernah terpakai).
 //!   Footer: spinner saat mengambil data, ikon + kata singkat kalau error, status data lama
@@ -247,14 +249,14 @@ class T3GaugeView extends WatchUi.View {
         column(dc, 285, gemini, Store.isProviderStale(snap, gemini), _logoGemini);
     }
 
-    //! Satu provider: gauge + "5h 42%" + "↻ 2h14m" + "7d 63%".
+    //! Satu provider: gauge + "5h 58% left" + "↻ 2h14m" + "7d 37%" (semua angka = sisa).
     private function column(dc as Graphics.Dc, x as Number, prov as Dictionary?, stale as Boolean, logo as WatchUi.BitmapResource) as Void {
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
         var ps = Store.pct(s);
         var pw = Store.pct(w);
         gauge(dc, x, GY, ps, pw, stale, logo);
-        labelled(dc, x, ROW_A, "5h", _lblFont, Store.pctText(s), _bigFont, sessionColor(ps, stale));
+        labelled(dc, x, ROW_A, "5h", _lblFont, Store.pctText(s), _bigFont, sessionColor(ps, stale), ps >= 0 ? "left" : "");
 
         var rs = Fmt.resetText(s);
         if (rs.length() > 0) {
@@ -266,8 +268,9 @@ class T3GaugeView extends WatchUi.View {
             dc.drawText(left + 21, ROW_B, _numFont, rs, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        // Mingguan: kalau sudah >= 70% (saat itulah dia penting) ikut kapan reset-nya (ringkas 1 satuan
-        // supaya "7d 100% · 4h" nggak terpotong lengkungan layar di y=319; jam lengkap ada di hal 2/3).
+        // Mingguan: kalau sudah >= 70% terpakai (sisa <= 30%, saat itulah dia penting) ikut kapan reset-nya
+        // (ringkas 1 satuan supaya kasus terlebar "7d 30% · 59m" nggak terpotong lengkungan layar di y=319;
+        // jam lengkap ada di hal 2/3).
         var wt = Store.pctText(w);
         if (pw >= 70) {
             var rw = Store.resetShort(w);
@@ -275,7 +278,7 @@ class T3GaugeView extends WatchUi.View {
                 wt += " · " + rw;
             }
         }
-        labelled(dc, x, ROW_C, "7d", _lblFont, wt, _numFont, weekColor(pw, stale));
+        labelled(dc, x, ROW_C, "7d", _lblFont, wt, _numFont, weekColor(pw, stale), "");
     }
 
     // ---------- halaman 2/3: detail per provider ----------
@@ -324,8 +327,8 @@ class T3GaugeView extends WatchUi.View {
                 }
             }
         } else {
-            // Kuota model Claude/GPT yang dipakai lewat Antigravity: cuma tampil kalau pernah terpakai,
-            // karena 0% terus cuma bikin bingung. T3 nggak memberi waktu reset untuk window ini.
+            // Kuota model Claude/GPT yang dipakai lewat Antigravity: cuma tampil kalau pernah terpakai
+            // (a/b = persen terpakai > 0), karena "100%" sisa terus cuma bikin bingung. T3 nggak memberi waktu reset untuk window ini.
             var o = prov.get("o");
             if (o instanceof Array && o.size() >= 2) {
                 var a = (o[0] instanceof Number) ? o[0] as Number : -1;
@@ -334,7 +337,8 @@ class T3GaugeView extends WatchUi.View {
                     // Data lama: diredupkan seperti angka lain di halaman ini.
                     dc.setColor(stale ? Store.COLOR_LABEL : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(195, 276, _lblFont, "Claude & GPT in Antigravity", center);
-                    var t = "5h " + Store.pctText([a, 0]) + "  ·  7d " + Store.pctText([b, 0]);
+                    // Sisa, sama dengan angka lain ("left" sudah tertulis di blok atas halaman ini).
+                    var t = "5h " + Store.leftText(a) + "  ·  7d " + Store.leftText(b);
                     var hi = (a > b) ? a : b;
                     dc.setColor(hi >= 70 ? Store.levelColor(hi, stale) : (stale ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
                     dc.drawText(195, 303, _numFont, t, center);
@@ -343,20 +347,29 @@ class T3GaugeView extends WatchUi.View {
         }
     }
 
-    //! Satu window di halaman detail: label + persen, bar, lalu "Resets 16:40 · in 2h25m".
+    //! Satu window di halaman detail: label + "58% left", bar sisa, lalu "Resets 16:40 · in 2h25m".
     private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, stale as Boolean) as Void {
         var p = Store.pct(w);
         var vc = Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
         dc.drawText(DX1, y, _numFont, label, Graphics.TEXT_JUSTIFY_LEFT | vc);
-        dc.setColor(sessionColor(p, stale), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(DX2, y, _valFont, Store.pctText(w), Graphics.TEXT_JUSTIFY_RIGHT | vc);
+        // "58%" tebal + "left" kecil abu-abu, rata kanan di DX2 dan sebaris (baseline sama).
+        var base = y + Graphics.getFontAscent(_valFont) / 2 - 1;
+        var vx = DX2;
+        if (p >= 0) {
+            vx -= dc.getTextWidthInPixels("left", _lblFont);
+            drawBase(dc, vx, base, _lblFont, "left", Store.COLOR_TEXT2);
+            vx -= 5;
+        }
+        var vt = Store.pctText(w);
+        drawBase(dc, vx - dc.getTextWidthInPixels(vt, _valFont), base, _valFont, vt, sessionColor(p, stale));
 
         var by = y + 27;
-        dc.setColor(Store.COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(DX1, by - 5, DX2 - DX1, 10, 5);
-        if (p > 0) {
-            var fill = ((DX2 - DX1) * (p > 100 ? 100 : p)) / 100;
+        var l = Store.leftOf(p);
+        if (l > 0) {
+            var fill = ((DX2 - DX1) * l) / 100;
             dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(DX1, by - 5, fill < 10 ? 10 : fill, 10, 5);
         }
@@ -405,6 +418,7 @@ class T3GaugeView extends WatchUi.View {
     // ---------- komponen ----------
 
     //! Gauge konsentris: cincin luar (tebal) = sesi 5 jam, dalam = mingguan, logo di tengah.
+    //! ps/pw = persen terpakai; panjang busur = sisa.
     //! Cincin dalam dipertebal (10 -> 13 px) karena di jam asli susah dibaca.
     private function gauge(dc as Graphics.Dc, x as Number, y as Number, ps as Number, pw as Number,
             stale as Boolean, logo as WatchUi.BitmapResource) as Void {
@@ -413,18 +427,20 @@ class T3GaugeView extends WatchUi.View {
         dc.drawBitmap(x - logo.getWidth() / 2, y - logo.getHeight() / 2, logo);
     }
 
-    //! Jalur gelap penuh + busur searah jarum jam dari jam 12, ujungnya bulat supaya 1% tetap kelihatan
-    //! sebagai titik (di jam asli 1% tadinya terlihat seperti cincin mati). -1 = jalur saja.
+    //! Jalur gelap penuh (merah redup kalau kuota habis) + busur SISA searah jarum jam dari jam 12, jadi
+    //! cincin mengosong seperti baterai. Ujungnya bulat supaya sisa 1% tetap kelihatan sebagai titik (di
+    //! jam asli busur 1% tadinya terlihat seperti cincin mati). p = persen terpakai; -1 = jalur saja.
     private function ring(dc as Graphics.Dc, x as Number, y as Number, r as Number, w as Number, p as Number, stale as Boolean) as Void {
         dc.setPenWidth(w);
-        dc.setColor(Store.COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(x, y, r);
-        if (p > 0) {
+        var l = Store.leftOf(p);
+        if (l > 0) {
             dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
-            if (p >= 100) {
+            if (l >= 100) {
                 dc.drawCircle(x, y, r);
             } else {
-                var end = 90 - (p * 360) / 100;
+                var end = 90 - (l * 360) / 100;
                 dc.drawArc(x, y, r, Graphics.ARC_CLOCKWISE, 90, end < 0 ? end + 360 : end);
                 dc.setPenWidth(1);
                 var cap = (w - 1) / 2;
@@ -436,16 +452,20 @@ class T3GaugeView extends WatchUi.View {
         dc.setPenWidth(1);
     }
 
-    //! Label abu-abu + nilai, rata baseline, berdua di tengah x: "5h 68%".
+    //! Label abu-abu + nilai (+ akhiran abu-abu opsional), rata baseline, bersama di tengah x: "5h 58% left".
     private function labelled(dc as Graphics.Dc, x as Number, y as Number, label as String, lf as Graphics.FontType,
-            value as String, vf as Graphics.FontType, color as Number) as Void {
+            value as String, vf as Graphics.FontType, color as Number, suffix as String) as Void {
         var gap = 5;
         var wl = dc.getTextWidthInPixels(label, lf);
         var wv = dc.getTextWidthInPixels(value, vf);
-        var cx = x - (wl + gap + wv) / 2;
+        var ws = suffix.length() > 0 ? gap + dc.getTextWidthInPixels(suffix, lf) : 0;
+        var cx = x - (wl + gap + wv + ws) / 2;
         var base = y + Graphics.getFontAscent(vf) / 2 - 1;
         cx = drawBase(dc, cx, base, lf, label, Store.COLOR_TEXT2) + gap;
-        drawBase(dc, cx, base, vf, value, color);
+        cx = drawBase(dc, cx, base, vf, value, color);
+        if (ws > 0) {
+            drawBase(dc, cx + gap, base, lf, suffix, Store.COLOR_TEXT2);
+        }
     }
 
     private function drawBase(dc as Graphics.Dc, x as Number, base as Number, font as Graphics.FontType, s as String, color as Number) as Number {
@@ -464,7 +484,8 @@ class T3GaugeView extends WatchUi.View {
         return stale ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE;
     }
 
-    //! Mingguan di halaman 1: abu-abu terang selagi < 70% (tetap terbaca di jam asli), berwarna level >= 70%.
+    //! Mingguan di halaman 1: abu-abu terang selagi < 70% terpakai (sisa > 30%; tetap terbaca di jam asli),
+    //! berwarna level kalau sisa <= 30%.
     private function weekColor(p as Number, stale as Boolean) as Number {
         if (p >= 70) {
             return Store.levelColor(p, stale);

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Tulis snapshot CONTOH (angka karangan, bukan data asli) ke out/snapshot.json.
 // Dipakai untuk simulator & screenshot dokumentasi supaya nggak ada data usage pribadi di repo.
+// Angka di snapshot = persen TERPAKAI (kontrak v1); jam menampilkan sisanya (100 - x) sejak v0.4.0.
 //   node sample-snapshot.mjs            # normal: semua di bawah 70%
-//   node sample-snapshot.mjs --kritis   # Claude sesi 93%, mingguan 78%; Gemini mingguan 72%; kuota AG terpakai
+//   node sample-snapshot.mjs --kritis   # Claude sesi 93% terpakai (jam: 7% left), mingguan 78%; Gemini mingguan 72%; kuota AG terpakai
 //   node sample-snapshot.mjs --stale    # data normal tapi dicek T3 45 menit lalu (uji tampilan "basi")
 //   node sample-snapshot.mjs --pct=42,63,12,5   # persen custom: Claude 5h,week, Gemini 5h,week
 //   node sample-snapshot.mjs --laptop-off       # stale + rx 40 menit lalu -> "Laptop off"

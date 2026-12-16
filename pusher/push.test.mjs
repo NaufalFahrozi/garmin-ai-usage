@@ -11,7 +11,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
-  elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord,
+  elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -55,6 +55,18 @@ test('buildSnapshot summarizes Claude and Antigravity limits into a compact v1 p
     o: [40, 12],
   });
   assert.ok(Buffer.byteLength(JSON.stringify(snap)) < 300);
+});
+
+test('pct keeps 0 and 100 for exact values only, so the watch never shows "0% left" while quota remains', () => {
+  assert.equal(pct({ usedPercent: 0 }), 0);
+  assert.equal(pct({ usedPercent: 0.3 }), 1);
+  assert.equal(pct({ usedPercent: 41.6 }), 42);
+  assert.equal(pct({ usedPercent: 99.6 }), 99);
+  assert.equal(pct({ usedPercent: 100 }), 100);
+  assert.equal(pct({ usedPercent: 104 }), 100);
+  assert.equal(pct({ usedPercent: -2 }), 0);
+  assert.equal(pct({ usedPercent: Number.NaN }), -1);
+  assert.equal(pct(null), -1);
 });
 
 test('buildSnapshot omits credit expiry when credits are zero and normalizes missing fields', () => {

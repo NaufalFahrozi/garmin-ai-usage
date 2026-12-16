@@ -624,7 +624,16 @@ export function historyRecord(snap, ts) {
 }
 
 function findWin(ul, id) { return ul.windows.find((w) => w.id === id) ?? null; }
-function pct(w) { return w && Number.isFinite(w.usedPercent) ? Math.round(w.usedPercent) : -1; }
+// Persen terpakai dibulatkan, tapi 0 dan 100 hanya untuk nilai yang memang tepat 0/100: jam menampilkan
+// sisa (100 - pct), jadi 99,6% terpakai harus tetap terbaca "1% left", bukan "0% left" padahal masih bisa
+// dipakai (Antigravity memberi persen pecahan).
+export function pct(w) {
+  if (!w || !Number.isFinite(w.usedPercent)) return -1;
+  const v = w.usedPercent;
+  if (v <= 0) return 0;
+  if (v >= 100) return 100;
+  return Math.min(99, Math.max(1, Math.round(v)));
+}
 function win(ul, id) {
   const w = findWin(ul, id);
   if (!w) return null;

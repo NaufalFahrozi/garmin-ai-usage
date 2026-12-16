@@ -7,7 +7,8 @@ import Toybox.Time;
 //! Baca snapshot dan helper format yang dipakai glance DAN app penuh. Helper khusus app penuh ada di
 //! Fmt (tanpa :glance) supaya memori glance tetap kecil.
 //! Format snapshot (dari pusher): { v, t, c:{k, s:[pct,reset], w:[pct,reset], r}, g:{k, s, w, o:[pct,pct]} }
-//! Semua waktu detik Unix UTC; reset 0 = nggak diketahui; pct -1 = nggak ada.
+//! Semua waktu detik Unix UTC; reset 0 = nggak diketahui; pct = persen TERPAKAI (-1 = nggak ada). Yang
+//! ditampilkan jam adalah sisanya (leftOf/pctText/leftText di bawah).
 (:glance)
 module Store {
     const STALE_SEC = 1800;     // > 30 menit dianggap basi
@@ -151,7 +152,8 @@ module Store {
     }
 
     //! Warna (fr165: AMOLED 16-bit tanpa palet tetap, jadi hex bebas). Lihat docs/desain.md.
-    //! Tingkat pemakaian: aman (< 70%) hijau, menengah (70-89%) amber, hampir habis (>= 90%) merah.
+    //! Tingkat pemakaian: aman (< 70% terpakai = sisa > 30%) hijau, menengah (70-89% = sisa 11-30%)
+    //! amber, hampir habis (>= 90% = sisa <= 10%) merah.
     const COLOR_OK = 0x33DD77;
     const COLOR_WARN = 0xFFAA00;
     const COLOR_CRIT = 0xFF4040;
@@ -163,6 +165,13 @@ module Store {
     const COLOR_LABEL = 0x888888;  // label redup
     const COLOR_DIVIDER = 0x555555; // garis pemisah tipis antar angka
     const COLOR_TRACK = 0x383838;  // jalur gauge/bar kosong (masih kelihatan di luar ruangan)
+    const COLOR_EMPTY_DIM = 0x5A1C1C; // jalur kuota habis, versi data lama
+
+    //! Jalur gauge/bar: abu-abu, atau merah redup kalau kuota sudah habis (sisa 0%), supaya "kosong
+    //! karena habis" kelihatan beda dengan "kosong karena belum ada data".
+    function trackColor(p as Number, stale as Boolean) as Number {
+        return p >= 100 ? (stale ? COLOR_EMPTY_DIM : COLOR_CRIT_DIM) : COLOR_TRACK;
+    }
 
     //! Warna sesuai tingkat pemakaian; data lama = warna yang sama tapi diredupkan
     //! (tingkatnya tetap kebaca, tapi jelas bukan angka terbaru). -1 = abu-abu.
@@ -179,9 +188,9 @@ module Store {
         return stale ? COLOR_OK_DIM : COLOR_OK;
     }
 
-    //! Window yang menentukan "kapan bisa pakai lagi": kalau ada yang >= 90%, yang reset-nya
-    //! paling lama di antara itu (mis. sesi 96% + mingguan 95% -> tunggu mingguan); kalau tidak,
-    //! window yang paling penuh.
+    //! Window yang menentukan "kapan bisa pakai lagi" (semua persen di sini = terpakai): kalau ada yang
+    //! >= 90%, yang reset-nya paling lama di antara itu (mis. sesi 96% + mingguan 95% terpakai -> tunggu
+    //! mingguan); kalau tidak, window yang paling banyak terpakai (sisa paling sedikit).
     function fullest(prov as Dictionary?) as Array? {
         var s = window(prov, "s");
         var w = window(prov, "w");
@@ -236,9 +245,22 @@ module Store {
         return w[0] as Number;
     }
 
+    //! Sejak v0.4.0 angka dan gauge di jam menunjukkan SISA kuota, hitung mundur seperti baterai
+    //! (100% = belum terpakai, 0% = habis). Ambang & warna tetap dihitung dari persen terpakai (pct).
+    //! Sisa dari persen terpakai: dibatasi 0..100, -1 tetap -1 (nggak diketahui).
+    function leftOf(p as Number) as Number {
+        return p < 0 ? -1 : (p >= 100 ? 0 : 100 - p);
+    }
+
+    //! "58%" (sisa), atau "--" kalau nggak diketahui / window sudah reset.
     function pctText(w as Array?) as String {
-        var p = pct(w);
-        return p < 0 ? "--" : p.format("%d") + "%";
+        return leftText(pct(w));
+    }
+
+    //! Teks persen sisa dari persen terpakai mentah (mis. kuota Claude/GPT di Antigravity).
+    function leftText(p as Number) as String {
+        var l = leftOf(p);
+        return l < 0 ? "--" : l.format("%d") + "%";
     }
 
 }

@@ -6,11 +6,11 @@ import Toybox.WatchUi;
 
 //! Glance: strip sempit (area konten fr165 261x124 px; sisi kanan baris atas terpotong lingkaran
 //! layar, yang kelihatan ~185 px). Per provider satu baris: logo 28 px + dua bar tipis
-//! (atas 8 px = sesi 5 jam, bawah 6 px = mingguan), warna = tingkat pemakaian. Slot kanan selalu
-//! berisi persen:
-//!   normal           -> persen sesi, mis. "42%"
-//!   >= 70% (genting) -> persen window penentu (berwarna) + ikon reset + kapan reset, mis. "93% ↻1h"
-//!   data lama        -> bar & persen diredupkan + ikon jam
+//! (atas 8 px = sesi 5 jam, bawah 6 px = mingguan) yang mengosong seperti baterai (isi = sisa kuota),
+//! warna = tingkat pemakaian. Slot kanan selalu berisi persen SISA (sejak v0.4.0):
+//!   normal                   -> sisa sesi, mis. "58%"
+//!   sisa <= 30% (genting)    -> sisa window penentu (berwarna) + ikon reset + kapan reset, mis. "7% ↻1h"
+//!   data lama                -> bar & persen diredupkan + ikon jam
 //! Keputusan desain (2 ronde review): docs/desain.md.
 //! Saat tampil, glance minta data baru sendiri (paling sering tiap Fetch.GLANCE_MIN_SEC); fr165
 //! menjaga glance tetap hidup ("liveUpdates": true di simulator.json SDK), jadi hasilnya langsung
@@ -28,9 +28,10 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     // Teks error pakai vector font 22 px (kalau ada) supaya "Server error" muat di sisi kanan yang melengkung.
     private var _smallFont as Graphics.FontType = Graphics.FONT_XTINY;
     // Persen pakai Roboto Condensed Bold 30 px: setinggi FONT_XTINY tapi lebih sempit dan tegas, jadi
-    // "93%" + waktu reset muat di sisi kanan yang terpotong lingkaran layar.
+    // "30%" + waktu reset muat di sisi kanan yang terpotong lingkaran layar.
     private var _pctFont as Graphics.FontType = Graphics.FONT_XTINY;
-    // Lebar bar 46 px supaya kasus terlebar di baris atas ("100% ↻59m") nggak terpotong lingkaran layar.
+    // Lebar bar 46 px supaya kasus terlebar di baris atas nggak terpotong lingkaran layar (dulu "100% ↻59m";
+    // sejak angka sisa, waktu reset cuma muncul saat sisa <= 30%, jadi paling lebar "30% ↻59m").
     const BAR_W = 46;
     private var _logoClaude as WatchUi.BitmapResource;
     private var _logoGemini as WatchUi.BitmapResource;
@@ -147,8 +148,8 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         bar(dc, barX, y + 7, BAR_W, 6, Store.pct(w), stale);
 
         // Angka utama SELALU tampil (di jam asli, mengganti persen dengan waktu reset bikin angkanya
-        // hilang tepat saat paling penting): persen sesi 5 jam, atau persen window penentu kalau
-        // mingguan yang lebih genting. Mulai 70%, waktu reset ditambahkan di sebelahnya.
+        // hilang tepat saat paling penting): sisa sesi 5 jam, atau sisa window penentu kalau
+        // mingguan yang lebih genting. Mulai 70% terpakai (sisa <= 30%), waktu reset ditambahkan.
         var full = Store.fullest(prov);
         var pf = Store.pct(full);
         var head = (pf >= 70) ? full : s;
@@ -176,12 +177,14 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         }
     }
 
-    //! Bar tipis: jalur gelap + isi sesuai persen.
+    //! Bar tipis seperti baterai: jalur gelap (merah redup kalau habis) + isi sepanjang SISA kuota.
+    //! p = persen terpakai (warna tetap dari tingkat pemakaian).
     private function bar(dc as Graphics.Dc, x as Number, cy as Number, w as Number, hgt as Number, p as Number, stale as Boolean) as Void {
-        dc.setColor(Store.COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Store.trackColor(p, stale), Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x, cy - hgt / 2, w, hgt, hgt / 2);
-        if (p > 0) {
-            var fill = (w * (p > 100 ? 100 : p)) / 100;
+        var l = Store.leftOf(p);
+        if (l > 0) {
+            var fill = (w * l) / 100;
             dc.setColor(Store.levelColor(p, stale), Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(x, cy - hgt / 2, fill < hgt ? hgt : fill, hgt, hgt / 2);
         }

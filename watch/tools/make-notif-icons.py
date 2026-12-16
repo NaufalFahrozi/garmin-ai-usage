@@ -7,12 +7,13 @@ terpotong/ter-crop, bukan diskalakan OS. Jadi ikon dibuat tepat 56x56 dengan lat
 supaya menyatu mulus di atas gradien latar notifikasi Garmin OS.
 
 Notifikasi dikirim dari background (memori 64 KB), jadi ikonnya bitmap jadi, bukan digambar saat jalan.
-Komposisi mengikuti tampilan app: logo provider resmi di tengah cincin.
-  - warn: cincin sesi 5 jam amber 82% di atas jalur abu (80-89%, saat ambang alert diset 80%).
-  - crit: cincin sesi 5 jam merah 86% di atas jalur abu (90-99%: celah ~15 px agar jelas beda dari full).
-  - full: cincin merah tertutup penuh (100%, habis total).
+Komposisi mengikuti tampilan app: logo provider resmi di tengah cincin. Sejak v0.4.0 cincin = SISA kuota
+(mengosong seperti baterai, sama dengan app):
+  - warn: busur amber 18% (sisa) di atas jalur abu (80-89% terpakai, saat ambang alert diset 80%).
+  - crit: busur merah 10% (sisa) di atas jalur abu (90-99% terpakai).
+  - full: jalur kosong merah redup tanpa busur (100% terpakai, habis total; sama dengan jalur app).
   - reset: cincin hijau dengan kepala panah (simbol "terisi lagi").
-  - resetw: sama tapi kuning, untuk reset saat limit mingguan masih >= 90%.
+  - resetw: sama tapi kuning, untuk reset saat limit mingguan masih >= 90% terpakai (sisa <= 10%).
 
   python watch/tools/make-notif-icons.py [logo_claude.png logo_gemini.png [out_dir]]
 
@@ -31,6 +32,7 @@ TRACK = (0x4A, 0x4A, 0x4A, 255)
 CRIT = (0xFF, 0x40, 0x40, 255)
 OK = (0x33, 0xDD, 0x77, 255)
 WARN = (0xFF, 0xAA, 0x00, 255)
+EMPTY = (0xA0, 0x22, 0x22, 255)  # Store.COLOR_CRIT_DIM: jalur kuota habis di app
 RING_W = 6          # tebal cincin (px di 56x56); diameter luar 54 px, lubang dalam 42 px
 LOGO = 28           # sisi logo (px) untuk warn/crit/full (tajam seperti glance, moat 7 px/sisi)
 LOGO_RESET = 24     # jarak aman dari sayap dalam kepala panah (moat 9 px/sisi)
@@ -90,11 +92,11 @@ def make(logo, kind):
     cx = cy = (S - 1) / 2
     r = (box[2] - box[0]) / 2 - w / 2
     if kind in ('warn', 'crit', 'full'):
-        d.ellipse(box, outline=TRACK, width=w)
+        d.ellipse(box, outline=EMPTY if kind == 'full' else TRACK, width=w)
         if kind == 'warn':
-            ring(d, box, w, WARN, 0, 360 * 0.82)
-        else:
-            ring(d, box, w, CRIT, 0, 360 * 0.86 if kind == 'crit' else 360)
+            ring(d, box, w, WARN, 0, 360 * 0.18)
+        elif kind == 'crit':
+            ring(d, box, w, CRIT, 0, 360 * 0.10)
         logo_sz = LOGO
     else:
         color = OK if kind == 'reset' else WARN

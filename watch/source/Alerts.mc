@@ -1,13 +1,13 @@
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Notifications;
-import Toybox.System;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
 
 //! Notifikasi opsional (menu Settings di app; default Config.NOTIFY), dipanggil cuma dari background
-//! setelah snapshot diterima: sekali saat sesi 5 jam >= ambang (default 90%, bisa 80/95 dari menu),
-//! dan sekali lagi saat sesi itu sudah reset. Nggak ada request tambahan (numpang job 5 menit yang
+//! setelah snapshot diterima: sekali saat sesi 5 jam >= ambang terpakai (default 90% = sisa 10%, bisa
+//! 80/95 = sisa 20/5% dari menu), dan sekali lagi saat sesi itu sudah reset. Sejak v0.4.0 semua angka
+//! di teks notifikasi = SISA kuota (sama dengan app); logika ambang tetap memakai persen terpakai. Nggak ada request tambahan (numpang job 5 menit yang
 //! sudah ada). Notifications.showNotification: API 5.1.0, fr165 didukung, butuh permission
 //! "Notifications"; sample resmi SDK "Notifications" memanggilnya dari background.
 //! https://developer.garmin.com/connect-iq/api-docs/Toybox/Notifications.html
@@ -99,7 +99,7 @@ module Alerts {
             }
         }
         if (p >= at && (reset == 0 || reset > now)) {
-            // Waktu reset nggak diketahui: persen tinggi dari data basi bisa saja sudah reset, jadi
+            // Waktu reset nggak diketahui: persen terpakai tinggi dari data basi bisa saja sudah reset, jadi
             // peringatan cuma dikirim kalau T3 baru saja mengecek provider ini (<= 30 menit).
             if (reset == 0 && !fresh(prov, data, now)) {
                 return false;
@@ -110,9 +110,9 @@ module Alerts {
                 var body = weekText(pw, wReset, now);
                 body = joinLine(body, extraText(prov, key, true));
                 body = joinLine(body, otherText(data, key, now));
-                var line2 = (reset > now) ? "Resets " + clockText(reset) : (p >= 100 ? "Limit reached" : "Limit high");
+                var line2 = (reset > now) ? "Resets " + clockText(reset) : (p >= 100 ? "Limit reached" : "Running low");
                 if (!show(state, key, now,
-                        name + " 5h · " + p.format("%d") + "%\n" + line2,
+                        name + " 5h · " + leftText(p) + " left\n" + line2,
                         "5h limit", alertIcon(key, p), body)) {
                     return false;
                 }
@@ -135,10 +135,11 @@ module Alerts {
             state.remove(key);
             return true;
         }
-        // Reset: waktu reset yang diperingatkan sudah lewat, atau persen turun jelas (persen -1 = nggak
+        // Reset: waktu reset yang diperingatkan sudah lewat, atau persen terpakai turun jelas (-1 = nggak
         // diketahui, bukan tanda reset).
         if (prev instanceof Number && (((prev as Number) > 0 && (prev as Number) <= now) || (p >= 0 && p < 50))) {
-            // Jangan bilang "lega" kalau limit mingguan (yang belum lewat waktu reset-nya) masih hampir habis.
+            // Jangan bilang "lega" kalau limit mingguan (yang belum lewat waktu reset-nya) masih hampir habis
+            // (>= 90% terpakai = sisa <= 10%).
             var weekHigh = pw >= 90;
             // Kalau reset terpicu oleh prev <= now tapi snapshot belum di-refresh (reset <= now),
             // jangan tampilkan persen 5h basi di bawah judul "Ready to use".
@@ -147,7 +148,7 @@ module Alerts {
             if (pFresh < 0) {
                 info = "Waiting for update";
             } else if (pFresh > 0) {
-                info = "5h " + pFresh.format("%d") + "%" + (reset > now ? " · next " + clockText(reset) : "");
+                info = "5h " + leftText(pFresh) + " left" + (reset > now ? " · next " + clockText(reset) : "");
             }
             info = joinLine(info, weekText(pw, wReset, now));
             info = joinLine(info, extraText(prov, key, false));
@@ -155,11 +156,11 @@ module Alerts {
                 info = joinLine(info, otherText(data, key, now));
             }
             if (info.length() == 0) {
-                info = "5h 0%";
+                info = "5h 100% left";
             }
             if (!show(state, key, now,
-                    name + " 5h reset\n" + (weekHigh ? "7d still " + pw.format("%d") + "%" : "Ready to use"),
-                    weekHigh ? "7d limit high" : "5h reset", resetIcon(key, weekHigh), info)) {
+                    name + " 5h reset\n" + (weekHigh ? "7d only " + leftText(pw) + " left" : "Ready to use"),
+                    weekHigh ? "7d running low" : "5h reset", resetIcon(key, weekHigh), info)) {
                 return false;
             }
             state.remove(key);
@@ -242,12 +243,20 @@ module Alerts {
         return a.length() == 0 ? b : a + "\n" + b;
     }
 
-    //! "7d 63%", atau "7d 78% · Fri 09:00" saat >= 70% (waktu absolut anti-basi; kosong kalau nggak ada).
+    //! Persen SISA dari persen terpakai: "7%" (0..100), atau "--" kalau nggak diketahui (-1), sama dengan
+    //! Store.leftText. Body notifikasi umumnya tanpa kata "left" supaya tiap baris tetap muat 1 baris di
+    //! layar bulat: judul alert ("7% left") dan baris 5h notifikasi reset ("5h 85% left") sudah menyebutnya.
+    function leftText(p as Number) as String {
+        return p < 0 ? "--" : (p >= 100 ? 0 : 100 - p).format("%d") + "%";
+    }
+
+    //! Sisa mingguan "7d 37%", atau "7d 22% · Fri 09:00" saat sisa <= 30% (waktu absolut anti-basi;
+    //! kosong kalau nggak ada).
     function weekText(pw as Number, wReset as Number, now as Number) as String {
         if (pw < 0) {
             return "";
         }
-        return "7d " + pw.format("%d") + "%" + ((pw >= 70 && wReset > now) ? " · " + whenText(wReset) : "");
+        return "7d " + leftText(pw) + ((pw >= 70 && wReset > now) ? " · " + whenText(wReset) : "");
     }
 
     //! Reset credit Claude (saat alert juga "No reset credits": konsisten dengan hal 2 app),
@@ -271,17 +280,18 @@ module Alerts {
                 var b = (o[1] instanceof Number) ? o[1] as Number : -1;
                 if (a > 0 || b >= 70) {
                     if (b >= 70) {
-                        return "Claude/GPT " + (a > b ? "5h " + a.format("%d") : "7d " + b.format("%d")) + "%";
+                        return "Claude/GPT " + (a > b ? "5h " + leftText(a) : "7d " + leftText(b));
                     }
-                    return "Claude/GPT 5h " + a.format("%d") + "%";
+                    return "Claude/GPT 5h " + leftText(a);
                 }
             }
         }
         return "";
     }
 
-    //! Provider satunya (supaya kelihatan cadangannya): "Gemini 5h 42%", atau window penentu saat
-    //! 7d >= 90% ("Gemini 7d 94%", atau "Gemini 5h 100%" kalau 5h lebih tinggi) agar muat 1 baris.
+    //! Provider satunya (supaya kelihatan cadangannya), dalam persen sisa: "Gemini 5h 58%", atau window
+    //! penentu saat 7d >= 90% terpakai ("Gemini 7d 6%", atau "Gemini 5h 0%" kalau 5h lebih habis) agar
+    //! muat 1 baris.
     function otherText(data as Dictionary, key as String, now as Number) as String {
         var other = key.equals("c") ? "g" : "c";
         var prov = data.get(other);
@@ -304,12 +314,13 @@ module Alerts {
             }
         }
         if (pw >= 90) {
-            return otherName + " " + (ps >= 90 && ps > pw ? "5h " + ps.format("%d") : "7d " + pw.format("%d")) + "%";
+            return otherName + " " + (ps >= 90 && ps > pw ? "5h " + leftText(ps) : "7d " + leftText(pw));
         }
-        return ps >= 0 ? otherName + " 5h " + ps.format("%d") + "%" : "";
+        return ps >= 0 ? otherName + " 5h " + leftText(ps) : "";
     }
 
-    //! Ikon peringatan: amber 82% (< 90%, saat ambang 80%), merah 86% (90-99%), atau penuh (100%).
+    //! Ikon peringatan (sisa, seperti cincin app): busur amber 18% (80-89% terpakai, saat ambang 80%),
+    //! busur merah 10% (90-99%), atau cincin kosong merah redup (100% terpakai, habis).
     function alertIcon(key as String, p as Number) as ResourceId {
         if (key.equals("c")) {
             if (p >= 100) {
@@ -323,7 +334,7 @@ module Alerts {
         return p >= 90 ? Rez.Drawables.NotifGeminiCrit : Rez.Drawables.NotifGeminiWarn;
     }
 
-    //! Ikon reset: panah refresh hijau, atau kuning kalau limit mingguan masih >= 90%.
+    //! Ikon reset: panah refresh hijau, atau kuning kalau limit mingguan masih >= 90% terpakai (sisa <= 10%).
     function resetIcon(key as String, weekHigh as Boolean) as ResourceId {
         if (key.equals("c")) {
             return weekHigh ? Rez.Drawables.NotifClaudeResetW : Rez.Drawables.NotifClaudeReset;
@@ -331,15 +342,11 @@ module Alerts {
         return weekHigh ? Rez.Drawables.NotifGeminiResetW : Rez.Drawables.NotifGeminiReset;
     }
 
-    //! Jam lokal "14:35" (atau "2:35 PM" kalau jam diset 12 jam). Dipakai juga app penuh (whenText).
+    //! Jam lokal 24 jam "14:35" / "06:05", selalu (keputusan Nopal v0.4.0: tanpa AM/PM, apa pun setelan
+    //! jam 12/24 di perangkat). Dipakai juga app penuh (whenText).
     function clockText(t as Number) as String {
         var i = Gregorian.info(new Time.Moment(t), Time.FORMAT_SHORT);
-        var h = i.hour as Number;
-        var m = (i.min as Number).format("%02d");
-        if (System.getDeviceSettings().is24Hour) {
-            return h.format("%02d") + ":" + m;
-        }
-        return (h % 12 == 0 ? 12 : h % 12).format("%d") + ":" + m + (h < 12 ? " AM" : " PM");
+        return (i.hour as Number).format("%02d") + ":" + (i.min as Number).format("%02d");
     }
 
     //! Jam reset absolut, waktu lokal: "16:40" kalau hari ini, "Fri 09:00" kalau dalam seminggu,
