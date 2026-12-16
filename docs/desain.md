@@ -233,3 +233,29 @@ Audit SDK & UX setelah notifikasi `v0.3.1` tampil di Forerunner 165 asli menemuk
   - `Alerts.post` mengirim `:data => key` dan `:actions => [{:label => "Open", :data => key}]` dengan fallback 3 lapis (lengkap → tanpa `:icon` → tanpa `:icon` & `:actions`).
   - Foreground (`T3GaugeApp.getInitialView`) mendaftarkan `Notifications.registerForNotificationMessages(view.method(:onNotifMessage))` (0 byte tambahan di background/glance): memilih `"Open"` langsung membuka halaman detail provider terkait (halaman 2 Claude / halaman 3 Gemini).
 - **Verifikasi simulator (`fr165`):** jalur background penuh diuji (`Background: b 200`, `n 1 93%`, `n 2 0%`, `n 1 100%`), aksi `"Open"` terverifikasi melompat langsung ke halaman detail Claude & Gemini, RAM background ~19,1/59,9 KB, glance ~24,6/59,9 KB, app ~38,8/763,6 KB. Tiga screenshot `docs/screenshots/notifikasi*.png` diperbarui.
+
+## Putaran 6 (v0.4.0): angka sisa, hitung mundur
+
+**Keputusan Nopal (16 Des 2026):** semua angka di jam dibalik dari persen terpakai (naik 0 → 100) jadi persen sisa (turun 100 → 0).
+
+Alasannya muscle memory. Di jam, angka yang dilirik tiap hari itu baterai dan Body Battery, dan dua-duanya hitung mundur: banyak = aman, dikit = siap-siap. Kalau kuota AI naik sementara angka di sebelahnya turun, tiap lirik harus mikir dulu "ini udah kepakai segini atau tinggal segini?". Itu juga kenapa semuanya dibalik sekaligus: mencampur dua arah di satu layar malah lebih membingungkan daripada salah satunya.
+
+Yang berubah:
+- **Halaman 1:** panjang busur = sisa. Cincin penuh = belum terpakai, lalu mengosong balik ke arah jam 12. Teksnya `5h 58% left` dan `7d 37%`; kalau sisa <= 30%, baris mingguan jadi `7d 22% · 2d`.
+- **Halaman 2/3:** `58% left` di kanan label, bar = sisa. Baris `Claude & GPT in Antigravity` juga sisa.
+- **Glance:** dua bar mengosong seperti baterai, angkanya sisa (`58%`). Mulai sisa <= 30% yang tampil sisa window penentu + reset ringkas (`7% ↻1h`, `28% ↻3d`).
+- **Kuota habis:** jalur cincin/bar jadi merah redup (`0xA02222`, data lama `0x5A1C1C`). Tanpa ini, habis (busur nol) kelihatan sama persis dengan belum ada data (jalur `0x383838` doang), padahal itu dua kabar yang jauh beda.
+- **Notifikasi:** judul `Claude 5h · 7% left`, ikon ikut cincin app: busur amber 18% untuk `warn`, busur merah 10% untuk `crit`, cincin kosong merah redup untuk `full`. Ikon reset (panah hijau/kuning) tetap.
+- **Settings & Diagnostics:** `Alert at` jadi `5h at 10% left` (siklus 20/10/5% left), riwayat alert dan event juga dalam sisa.
+- **Jam 24 jam selalu (keputusan Nopal, 16 Des 2026):** semua jam reset (halaman detail, notifikasi, baris mingguan) pakai format 24 jam `18:28` / `Fri 22:08` tanpa AM/PM, apa pun setelan 12/24 jam di perangkat. Lebih pendek (nggak ada ` PM`) dan sama dengan cara Nopal baca jam.
+- **Pusher:** pembulatan persen nggak boleh lagi membulatkan ke 0 atau 100. Dulu 99,6% terpakai jadi 100 nggak terlalu kerasa, sekarang itu artinya jam bilang `0% left` padahal masih bisa dipakai.
+
+Yang sengaja nggak berubah:
+- **Kontrak data.** Snapshot `v:1`, endpoint, dan telemetri tetap persen terpakai; `100 - x` cuma terjadi di jam saat menampilkan. Ambang alert juga tetap disimpan 80/90/95 terpakai, jadi setelan lama terbawa tanpa migrasi.
+- **Ambang & warna tetap dihitung dari persen terpakai.** Titik pindahnya sama persis dengan dulu, cuma kalau dibaca dari sisi sisa jadi: hijau > 30%, amber 11–30%, merah <= 10%.
+- **Kata `left` cuma dipasang di tempat yang muat dan perlu:** angka 5h di halaman 1, angka di halaman detail, dan judul notifikasi. Glance, baris `7d`, baris Antigravity, dan body notifikasi tanpa `left` supaya nggak terpotong layar bulat atau wrap; konteksnya sudah dibawa angka di dekatnya.
+- **Layout.** Posisi, font, ukuran cincin, dan struktur 3 halaman sama dengan putaran 5.
+
+Catatan buat yang baca putaran-putaran di atas: semua contoh angka, arti busur/bar, dan ikon di sana ditulis waktu jam masih menampilkan persen terpakai, jadi sekarang bacanya terbalik. Misalnya "warna = tingkat pemakaian" masih benar soal dari mana warnanya dihitung, tapi merah sekarang muncul saat angkanya kecil. Dan alasan lama "cincin hijau penuh sengaja nggak dipakai karena di app cincin penuh artinya habis" sudah nggak berlaku: di app sekarang cincin hijau penuh justru artinya belum terpakai. Teks lamanya dibiarkan sebagai riwayat.
+
+Screenshot aktif di `screenshots/` diambil ulang dari simulator dengan data contoh yang sama; `media/hero.webp` dan `media/dial-anatomy-*.svg` ikut dibuat ulang.

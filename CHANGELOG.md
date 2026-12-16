@@ -4,6 +4,27 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+Every percentage on the watch now shows the quota **left** instead of the quota used, counting down from 100% to 0% like a battery or Body Battery. The snapshot contract, endpoint, and telemetry are unchanged (they still carry percent used); the watch converts at display time.
+
+### Watch
+- Page 1: ring arcs are the quota left (a full ring is untouched and drains back toward 12 o'clock), with `5h 58% left` and `7d 37%` readouts. At `≤ 30%` left the weekly row adds its compact reset (`7d 22% · 2d`).
+- Pages 2 and 3: `58% left` next to each `5-hour` / `Weekly` label and bars that show the quota left; the `Claude & GPT in Antigravity` line is also in percent left.
+- Glance: both bars drain like a battery and the percentage is what's left (`58%`); at `≤ 30%` left it shows the lowest window with its reset (`7% ↻1h`, `28% ↻3d`).
+- Colors keep their meaning: green above 30% left, amber at 11–30%, red at 10% or less. A spent window (0% left) gets a dim red track, so "empty because it's used up" doesn't look like "empty because there's no data".
+- Notifications: `Claude 5h · 7% left` / `Resets 20:12` (or `Limit reached` / `Running low` when the reset time is unknown), body lines in percent left, and `7d only 4% left` on a 5-hour reset while the week is nearly spent. Regenerated the alert icons to match the rings: short amber arc for `warn`, short red arc for `crit`, empty dim red ring for `full`.
+- Reset clock times always use the 24-hour format (`Resets 18:28 · in 1h19m`, `Fri 22:08`) on every page and in notifications, whatever the watch's 12/24-hour setting.
+- **Settings > Alert at** shows `5h at 10% left` and cycles 20% / 10% / 5% left. The threshold is still stored as percent used (80 / 90 / 95), so an existing setting carries over with no migration.
+- **Settings > Diagnostics** shows alerts and notification events in percent left (`Claude 7% left · 2h ago`, `C alert · 8% left`, `7d low`).
+- `Diag.APP_VERSION` is `0.4.0`. Quota projections, previously planned as 0.4.0, move to 0.5.0 and are still on hold.
+
+### Pusher
+- Percent rounding now returns 0 or 100 only for values that really are 0 or 100 (99.6% used is sent as 99, 0.3% as 1), so the watch never shows `0% left` while there is still quota. Added a unit test.
+
+### Docs
+- Refreshed the simulator screenshots, `hero.webp`, the dial anatomy SVGs, and the README for the countdown display; design notes are in `docs/desain.md` (round 6).
+
 ## [0.3.3] - 2026-12-16
 
 Richer telemetry and logging: enough data to debug, measure performance, and decide on future UI/UX and features. No UI changes besides two new rows in **Settings > Diagnostics**.
@@ -137,7 +158,8 @@ First public release.
 - Tested in the Connect IQ simulator; first sideload to a real watch is in progress.
 - The read token is compiled into the `.prg`, so builds are personal and no binary is attached to releases.
 
-[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/NaufalFahrozi/t3-gauge/compare/v0.3.0...v0.3.1

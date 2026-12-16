@@ -4,7 +4,7 @@
 
 **Your AI limits, one glance away.**
 
-A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that shows your Claude &amp; Gemini (Antigravity) usage limits, synced from [T3 Code](https://github.com/pingdotgg/t3code).
+A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that shows how much of your Claude &amp; Gemini (Antigravity) usage limits you have left, synced from [T3 Code](https://github.com/pingdotgg/t3code).
 
 [![CI](https://img.shields.io/github/actions/workflow/status/NaufalFahrozi/t3-gauge/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NaufalFahrozi/t3-gauge/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/NaufalFahrozi/t3-gauge?style=flat-square&label=Release)](https://github.com/NaufalFahrozi/t3-gauge/releases)
@@ -14,19 +14,19 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 
 [Screens](#screens) · [Reading the dial](#reading-the-dial) · [Controls](#controls) · [How it works](#how-it-works) · [Setup](#setup) · [Docs](#docs)
 
-<img src="docs/media/hero.webp" width="300" alt="Garmin Forerunner 165 displaying Claude and Gemini usage rings, detail pages, and limit notification">
+<img src="docs/media/hero.webp" width="300" alt="Garmin Forerunner 165 showing Claude and Gemini rings counting down the quota left, then both detail pages and a 7% left notification">
 
 </div>
 
 ## Screens
 
-| Glance | Glance · ≥ 70% | Page 1 · Overview | Page 1 · Near limit |
+| Glance | Glance · ≤ 30% left | Page 1 · Overview | Page 1 · Near limit |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/glance.png" width="185" alt="Glance with Claude at 42% and Gemini at 12%"> | <img src="docs/screenshots/glance-kritis.png" width="185" alt="Glance showing 93% with 1h reset countdown and 72% with 3d countdown"> | <img src="docs/screenshots/app.png" width="185" alt="Page 1 overview with concentric green rings for Claude and Gemini"> | <img src="docs/screenshots/app-kritis.png" width="185" alt="Page 1 critical state with Claude at 93% red and 78% amber"> |
+| <img src="docs/screenshots/glance.png" width="185" alt="Glance with Claude at 58% left and Gemini at 88% left"> | <img src="docs/screenshots/glance-kritis.png" width="185" alt="Glance showing Claude at 7% left with a 1h reset countdown and Gemini at 28% left with a 3d countdown"> | <img src="docs/screenshots/app.png" width="185" alt="Page 1 overview with mostly full green rings, Claude 5h 58% left and Gemini 5h 88% left"> | <img src="docs/screenshots/app-kritis.png" width="185" alt="Page 1 near the limit: Claude 5h 7% left in red and 7d 22% left in amber, Gemini 5h 65% left and 7d 28% left"> |
 
 | Page 2 · Claude | Page 3 · Gemini | Settings (hold UP) | Alert notification |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/app-claude.png" width="185" alt="Page 2 Claude detail bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-gemini.png" width="185" alt="Page 3 Gemini detail bars and Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu for toggling alerts, cycling 80/90/95% threshold, and opening Diagnostics"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with Claude logo inside a red ring, Claude 5h 93%, Resets 8:12 PM"> |
+| <img src="docs/screenshots/app-claude.png" width="185" alt="Page 2 Claude detail with 7% and 22% left bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-gemini.png" width="185" alt="Page 3 Gemini detail with 65% and 28% left bars and the Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu with an Alerts toggle, Alert at set to 5h at 10% left, and Diagnostics"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with the Claude logo inside a nearly empty red ring, Claude 5h · 7% left, Resets 18:41"> |
 
 <details>
 <summary>More states: stale data, errors &amp; reset notifications</summary>
@@ -35,22 +35,24 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 
 | Stale · Laptop off | Glance · Stale | Error + data age | Reset alert | Opened alert |
 |:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/app-data-lama.png" width="150" alt="Dimmed rings with Laptop off · 45m ago footer"> | <img src="docs/screenshots/glance-data-lama.png" width="150" alt="Glance with clock icon and dimmed percentages"> | <img src="docs/screenshots/app-error.png" width="150" alt="Error icon with data age and START retry arc"> | <img src="docs/screenshots/notifikasi-reset.png" width="150" alt="Reset notification with green refresh arrow around Claude logo"> | <img src="docs/screenshots/notifikasi-detail.png" width="150" alt="Expanded notification showing reset clock time, weekly quota, credits, and Gemini session"> |
+| <img src="docs/screenshots/app-data-lama.png" width="150" alt="Dimmed rings with Laptop off · 45m ago footer"> | <img src="docs/screenshots/glance-data-lama.png" width="150" alt="Glance with clock icon and dimmed percentages"> | <img src="docs/screenshots/app-error.png" width="150" alt="Error icon with data age and START retry arc"> | <img src="docs/screenshots/notifikasi-reset.png" width="150" alt="Reset notification with green refresh arrow around Claude logo"> | <img src="docs/screenshots/notifikasi-detail.png" width="150" alt="Expanded notification showing reset clock time, weekly quota left, reset credit, and Gemini session left"> |
 
 </details>
 
 ## Reading the dial
 
+Every number on the watch is what you have **left**. It counts down from 100% to 0% like a battery (or Body Battery), and the rings and bars drain with it. Colors tell you how close you are: green above `30%` left, amber at `11–30%`, red at `10%` or less. A window that's completely spent gets a dim red track.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dial-anatomy-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/media/dial-anatomy-light.svg">
-  <img src="docs/media/dial-anatomy-light.svg" width="980" alt="Anatomy of the concentric ring dial on Garmin Forerunner 165">
+  <img src="docs/media/dial-anatomy-light.svg" width="980" alt="Anatomy of the concentric ring dial on Garmin Forerunner 165: outer ring is the 5-hour quota left, inner ring is the weekly quota left">
 </picture>
 
-- **Glance:** logo, 5-hour bar (`8 px`), weekly bar (`6 px`), and a permanent percentage. At `≥ 70%`, the readout switches to the fullest window with its compact reset countdown (`93% ↻1h`, `72% ↻3d`); stale data adds a dimmed clock icon.
-- **Pages 2 &amp; 3:** `5-hour` and `Weekly` bars with local reset clock times (`Resets 4:27 AM · in 1h19m`), Claude reset credits with expiry (`refills 5h & 7d · until Dec 20`), and `Claude & GPT in Antigravity` only when `> 0%`.
+- **Glance:** logo, 5-hour bar (`8 px`), weekly bar (`6 px`), and a permanent percentage left (`58%`). At `≤ 30%` left, the readout switches to whichever window is running lowest, with its compact reset countdown (`7% ↻1h`, `28% ↻3d`); stale data adds a dimmed clock icon.
+- **Pages 2 &amp; 3:** `5-hour` and `Weekly` bars with the percentage left (`7% left`) and local 24-hour reset clock times (`Resets 18:41 · in 1h19m`), Claude reset credits with expiry (`refills 5h & 7d · until Dec 21`), and `Claude & GPT in Antigravity` only once some of that quota has been used.
 - **Stale footer:** after 30 minutes without a fresh check, rings dim and the footer distinguishes `Laptop off` (no push received in `> 15m`) from `T3 closed` (pusher active, T3 Code not checking).
-- **Sync &amp; alerts:** fetches on open (if `≥ 10s` old), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts use stale-proof local reset times, fire once at your watch threshold (`80%` / `90%` / `95%`, default `90%`) and again on reset (amber arrow if weekly is still `≥ 90%`), and include a <kbd>START</kbd> → **Open** action that jumps straight to the matching provider's detail page.
+- **Sync &amp; alerts:** fetches on open (if `≥ 10s` old), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts use stale-proof local reset times, fire once when the 5-hour quota drops to your threshold (`20%` / `10%` / `5%` left, default `10%`) and again on reset (amber arrow if weekly is still at `10%` left or less), and include a <kbd>START</kbd> → **Open** action that jumps straight to the matching provider's detail page.
 
 ## Controls
 
@@ -58,7 +60,7 @@ A read-only Garmin Connect IQ watch app + glance for the **Forerunner 165** that
 |---|---|
 | <kbd>START</kbd> | Refresh immediately (shows footer spinner) |
 | <kbd>UP</kbd> / <kbd>DOWN</kbd> | Cycle Page 1 (Overview), Page 2 (Claude), and Page 3 (Gemini) |
-| <kbd>Hold UP</kbd> | Open **Settings** (`Alerts` on/off, `Alert at` `80%` / `90%` / `95%`, **Diagnostics**) |
+| <kbd>Hold UP</kbd> | Open **Settings** (`Alerts` on/off, `Alert at` `20%` / `10%` / `5%` left, **Diagnostics**) |
 | <kbd>BACK</kbd> | Exit Settings or return to the glance list |
 
 ## How it works
@@ -119,7 +121,7 @@ Connect IQ glances and background services have no direct internet access (phone
 
 Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 
-1. Write sample data: `node pusher/sample-snapshot.mjs` (`--kritis`, `--stale`, `--laptop-off`, `--t3-closed`, `--pct=c5,cw,g5,gw`).
+1. Write sample data: `node pusher/sample-snapshot.mjs` (`--kritis`, `--stale`, `--laptop-off`, `--t3-closed`, `--pct=c5,cw,g5,gw`; snapshot values are percent *used*).
 2. Start the local server: `node pusher/dev-server.mjs` (`127.0.0.1:8787`).
 3. Open `simulator.exe` (in your SDK `bin` folder) and turn off *Settings &gt; Use Device HTTPS Requirements* for local HTTP.
 4. Build and launch: `node watch/build.mjs --run`. The simulator opens in glance mode; to preview full-screen pages directly, build a temp copy without `getGlanceView()`.
@@ -142,7 +144,7 @@ Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 <details>
 <summary>Adding another provider later</summary>
 
-Each provider sits under its own snapshot key (`c`, `g`) with `{ k, s: [pct, resetEpoch], w: [pct, resetEpoch] }`:
+Each provider sits under its own snapshot key (`c`, `g`) with `{ k, s: [pct, resetEpoch], w: [pct, resetEpoch] }`, where `pct` is the percent used (the watch does the `100 - pct`):
 
 1. Add an entry to `PROVIDERS` in `pusher/push.mjs` with the snapshot key, T3 provider instance ID, and window IDs from `~/.t3/caches/<instance>.json`.
 2. Read the provider with `Store.provider(snap, "<key>")`, extract windows via `Store.window(prov, "s" | "w")`, and feed percentages/windows into the existing gauge, bar, and countdown helpers.

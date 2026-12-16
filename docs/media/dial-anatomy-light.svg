@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 342" width="980" height="342" role="img" aria-label="Anatomy of the Forerunner 165 concentric gauge dial">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 342" width="980" height="342" role="img" aria-label="Anatomy of the Forerunner 165 gauge dial: rings and numbers show the quota left">
   <style>
     .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -20,18 +20,18 @@
   <circle cx="490" cy="146" r="134" fill="#E5E7EB" stroke="#D0D7DE" stroke-width="1.5" />
   <circle cx="490" cy="146" r="124" fill="#000000" stroke="#1F242A" stroke-width="1" />
 
-  <!-- Outer ring (5h session, 93% red) -->
+  <!-- Outer ring (5h session, 7% left, red) -->
   <circle cx="490" cy="126" r="62" fill="none" stroke="#383838" stroke-width="14" />
   <circle cx="490" cy="126" r="62" fill="none" stroke="#FF4040" stroke-width="14"
           stroke-linecap="round"
-          stroke-dasharray="362.29 389.56"
+          stroke-dasharray="27.27 389.56"
           transform="rotate(-90 490 126)" />
 
-  <!-- Inner ring (7d weekly, 78% amber) -->
+  <!-- Inner ring (7d weekly, 22% left, amber) -->
   <circle cx="490" cy="126" r="43" fill="none" stroke="#383838" stroke-width="11" />
   <circle cx="490" cy="126" r="43" fill="none" stroke="#FFAA00" stroke-width="11"
           stroke-linecap="round"
-          stroke-dasharray="210.74 270.18"
+          stroke-dasharray="59.44 270.18"
           transform="rotate(-90 490 126)" />
 
   <!-- Official Claude logo centered inside inner ring -->
@@ -39,7 +39,7 @@
 
   <!-- Three compact readout rows matching Page 1 -->
   <text class="sans" x="490" y="210" text-anchor="middle">
-    <tspan class="watch-lbl">5h </tspan><tspan class="watch-5h">93%</tspan>
+    <tspan class="watch-lbl">5h </tspan><tspan class="watch-5h">7%</tspan><tspan class="watch-lbl"> left</tspan>
   </text>
   <g transform="translate(460, 219)">
     <path d="M5,0 a5,5 0 1,1 -4.3,2.5" fill="none" stroke="#FF4040" stroke-width="1.6" stroke-linecap="round" />
@@ -47,67 +47,70 @@
   </g>
   <text class="sans watch-rst" x="500" y="229" text-anchor="middle">1h19m</text>
   <text class="sans" x="490" y="247" text-anchor="middle">
-    <tspan class="watch-lbl">7d </tspan><tspan class="watch-7d">78% · 2d</tspan>
+    <tspan class="watch-lbl">7d </tspan><tspan class="watch-7d">22% · 2d</tspan>
   </text>
 
   <!-- Left callouts (elbows stay outside bezel x=344, strictly non-crossing) -->
-  <!-- 1. Rounded arc caps -> 93% red cap tip at (465, 69) -->
-  <text class="sans lbl-title" x="276" y="48" text-anchor="end">Rounded arc caps</text>
-  <text class="sans lbl-sub" x="276" y="65" text-anchor="end">Even 1% stays visible as a dot</text>
-  <polyline class="leader" points="286,52 368,52 465,69" />
+  <!-- 1. Countdown -> used (grey) part of the outer ring at (446, 82) -->
+  <text class="sans lbl-title" x="276" y="48" text-anchor="end">Counts down like a battery</text>
+  <text class="sans lbl-sub" x="276" y="65" text-anchor="end">Arc = what’s left · even 1% stays as a dot</text>
+  <polyline class="leader" points="286,52 368,52 446,82" />
   <circle class="anchor" cx="286" cy="52" r="2.5" />
-  <circle class="anchor-dial" cx="465" cy="69" r="3.5" />
+  <circle class="anchor-dial" cx="446" cy="82" r="3.5" />
 
   <!-- 2. Outer ring -> 9 o'clock outer ring (428, 126) -->
   <text class="sans lbl-title" x="276" y="122" text-anchor="end">Outer ring</text>
-  <text class="sans lbl-sub" x="276" y="139" text-anchor="end">5-hour rolling session</text>
+  <text class="sans lbl-sub" x="276" y="139" text-anchor="end">5-hour session, % left</text>
   <polyline class="leader" points="286,126 426,126" />
   <circle class="anchor" cx="286" cy="126" r="2.5" />
   <circle class="anchor-dial" cx="426" cy="126" r="3.5" />
 
   <!-- 3. Inner ring -> 7:30 o'clock inner ring (459, 157) -->
   <text class="sans lbl-title" x="276" y="196" text-anchor="end">Inner ring</text>
-  <text class="sans lbl-sub" x="276" y="213" text-anchor="end">7-day weekly limit</text>
+  <text class="sans lbl-sub" x="276" y="213" text-anchor="end">7-day weekly limit, % left</text>
   <polyline class="leader" points="286,200 344,200 459,157" />
   <circle class="anchor" cx="286" cy="200" r="2.5" />
   <circle class="anchor-dial" cx="459" cy="157" r="3.5" />
 
   <!-- Right callouts (elbows stay outside bezel x=636, strictly non-crossing) -->
-  <!-- 1. Color thresholds -> 2 o'clock outer red ring (544, 95) -->
+  <!-- 1. Color thresholds -> red 7% arc (503, 65) -->
   <text class="sans lbl-title" x="704" y="48" text-anchor="start">Color thresholds</text>
-  <text class="sans lbl-sub" x="704" y="65" text-anchor="start">Green &lt;70% · Amber 70–89% · Red ≥90%</text>
-  <polyline class="leader" points="694,52 612,52 544,95" />
+  <text class="sans lbl-sub" x="704" y="65" text-anchor="start">Green &gt; 30% left · Amber 11–30% · Red ≤ 10%</text>
+  <polyline class="leader" points="694,52 612,52 503,65" />
   <circle class="anchor" cx="694" cy="52" r="2.5" />
-  <circle class="anchor-dial" cx="544" cy="95" r="3.5" />
+  <circle class="anchor-dial" cx="503" cy="65" r="3.5" />
 
   <!-- 2. 5h readout & reset -> beside 5h 93% row (533, 203) -->
   <text class="sans lbl-title" x="704" y="122" text-anchor="start">5h readout &amp; reset timer</text>
-  <text class="sans lbl-sub" x="704" y="139" text-anchor="start">Bold session value · permanent countdown</text>
+  <text class="sans lbl-sub" x="704" y="139" text-anchor="start">Session % left · permanent reset countdown</text>
   <polyline class="leader" points="694,126 636,126 533,203" />
   <circle class="anchor" cx="694" cy="126" r="2.5" />
   <circle class="anchor-dial" cx="533" cy="203" r="3.5" />
 
-  <!-- 3. Compact weekly reset -> beside 7d 78% · 2d row (544, 243) -->
+  <!-- 3. Compact weekly reset -> beside 7d 22% · 2d row (544, 243) -->
   <text class="sans lbl-title" x="704" y="196" text-anchor="start">Compact weekly reset</text>
-  <text class="sans lbl-sub" x="704" y="213" text-anchor="start">7d reset joins at ≥70% (78% · 2d)</text>
+  <text class="sans lbl-sub" x="704" y="213" text-anchor="start">7d reset joins at ≤ 30% left (22% · 2d)</text>
   <polyline class="leader" points="694,200 636,200 544,243" />
   <circle class="anchor" cx="694" cy="200" r="2.5" />
   <circle class="anchor-dial" cx="544" cy="243" r="3.5" />
 
-  <!-- Bottom color threshold legend strip (evenly balanced inside x=100..880) -->
-  <rect class="legend-box" x="100" y="294" width="780" height="36" rx="8" />
-  <circle cx="148" cy="312" r="5" fill="#33DD77" />
-  <text class="sans legend-txt" x="160" y="316">&lt; 70% Safe</text>
+  <!-- Bottom legend strip: colors by quota left, spent, stale -->
+  <rect class="legend-box" x="60" y="294" width="860" height="36" rx="8" />
+  <circle cx="97" cy="312" r="5" fill="#33DD77" />
+  <text class="sans legend-txt" x="109" y="316">&gt; 30% left</text>
 
-  <circle cx="306" cy="312" r="5" fill="#FFAA00" />
-  <text class="sans legend-txt" x="318" y="316">70–89% Caution</text>
+  <circle cx="220" cy="312" r="5" fill="#FFAA00" />
+  <text class="sans legend-txt" x="232" y="316">11–30% left</text>
 
-  <circle cx="486" cy="312" r="5" fill="#FF4040" />
-  <text class="sans legend-txt" x="498" y="316">≥ 90% Critical</text>
+  <circle cx="351" cy="312" r="5" fill="#FF4040" />
+  <text class="sans legend-txt" x="363" y="316">≤ 10% left</text>
 
-  <g transform="translate(662, 312)">
+  <circle cx="478" cy="312" r="5" fill="#000000" stroke="#A02222" stroke-width="2.6" />
+  <text class="sans legend-txt" x="491" y="316">0% left (dim red track)</text>
+
+  <g transform="translate(688, 312)">
     <circle cx="0" cy="0" r="5" fill="none" stroke="#57606A" stroke-width="1.4" />
     <polyline points="0,-3 0,0 2.5,0" fill="none" stroke="#57606A" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
   </g>
-  <text class="sans legend-muted" x="674" y="316">&gt; 30m Stale (dimmed + age)</text>
+  <text class="sans legend-muted" x="700" y="316">&gt; 30m Stale (dimmed + age)</text>
 </svg>
