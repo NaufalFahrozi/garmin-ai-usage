@@ -34,6 +34,9 @@ TEMP_ROOT = Path(os.environ["TEMP"]) / "t3-gauge-ss"
 APPDATA = Path(os.environ["APPDATA"])
 SIM_INI = APPDATA / "Garmin" / "ConnectIQ" / "simulator.ini"
 SIM_DATA_DIR = Path(os.environ["TEMP"]) / "com.garmin.connectiq" / "GARMIN" / "APPS" / "DATA"
+# Sample snapshot served to the simulator; kept out of pusher/out/ so a real --dry-run snapshot is never touched.
+SNAP_FILE = TEMP_ROOT / "snapshot.json"
+SNAP_ENV = {**os.environ, "SNAPSHOT_FILE": str(SNAP_FILE)}
 OUT_DIR = Path(os.environ.get("SS_OUT", str(REPO / "docs" / "screenshots")))
 
 # Win32 constants & structs
@@ -372,7 +375,7 @@ def clear_sim_storage():
 
 
 def run_sample(flags: list[str]):
-    subprocess.run(["node", str(REPO / "pusher" / "sample-snapshot.mjs"), *flags], check=True)
+    subprocess.run(["node", str(REPO / "pusher" / "sample-snapshot.mjs"), *flags], check=True, env=SNAP_ENV)
 
 
 def run_monkeydo(sdk: Path, prg: Path):
@@ -432,41 +435,50 @@ def main():
         prgs[name] = prg
     print("All 7 temporary PRGs compiled with 0 errors!")
 
-    # Stop any running simulator, disable HTTPS check temporarily
-    subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.6)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     TEMP_ROOT.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SIM_INI, TEMP_ROOT / "simulator.ini.bak")
-    ini_txt = SIM_INI.read_text(encoding="utf-8")
-    if "UseHttpsRequirements=0" not in ini_txt:
-        if not ini_txt.endswith("\n"):
-            ini_txt += "\n"
-        SIM_INI.write_text(ini_txt + "UseHttpsRequirements=0\n", encoding="utf-8")
-
-    # Start dev-server and simulator
-    dev_srv = subprocess.Popen(
-        ["node", str(REPO / "pusher" / "dev-server.mjs")],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    sim_proc = subprocess.Popen([str(sdk / "bin" / "simulator.exe")])
-    hwnd = 0
-    for _ in range(30):
-        time.sleep(0.4)
-        hwnd = find_simulator_hwnd()
-        if hwnd:
-            break
-    if not hwnd:
-        raise RuntimeError("Simulator window did not appear")
-    user32.ShowWindow(hwnd, SW_MAXIMIZE)
-    time.sleep(1.5)
-
     only = set(filter(None, os.environ.get("SS_ONLY", "").split(",")))
     warm = [False]
+    dev_srv = None
+    hwnd = 0
+    ini_backup = TEMP_ROOT / "simulator.ini.bak"
+    ini_changed = False
     try:
+        # Stop any running simulator, disable the HTTPS check temporarily (restored in finally).
+        subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.6)
+        shutil.copy2(SIM_INI, ini_backup)
+        ini_changed = True
+        ini_txt = SIM_INI.read_text(encoding="utf-8")
+        if "UseHttpsRequirements=0" not in ini_txt:
+            if not ini_txt.endswith("\n"):
+                ini_txt += "\n"
+            SIM_INI.write_text(ini_txt + "UseHttpsRequirements=0\n", encoding="utf-8")
+
+        # Start dev-server (serving SNAP_FILE) and the simulator
+        dev_srv = subprocess.Popen(
+            ["node", str(REPO / "pusher" / "dev-server.mjs")],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=SNAP_ENV,
+        )
+        subprocess.Popen([str(sdk / "bin" / "simulator.exe")])
+        for _ in range(30):
+            time.sleep(0.4)
+            hwnd = find_simulator_hwnd()
+            if hwnd:
+                break
+        if not hwnd:
+            raise RuntimeError("Simulator window did not appear")
+        user32.ShowWindow(hwnd, SW_MAXIMIZE)
+        time.sleep(1.5)
+
         def snap_and_save(prg_name: str, sample_flags: list[str] | None, out_name: str,
-                          clear: bool = True, wait_sec: float = 2.8, press_down: bool = False):
-            if only and out_name not in only:
+                          clear: bool = True, wait_sec: float = 2.8, press_down: bool = False,
+                          seed: bool = False):
+            # seed=True: run the step even when SS_ONLY skips it (it prepares a later shot), without saving it.
+            save = not only or out_name in only
+            if not save and not seed:
                 return
             if clear:
                 clear_sim_storage()
@@ -481,6 +493,8 @@ def main():
                 click_down_button(hwnd, crop_box, raw_tmp)
                 time.sleep(0.8)
             raw = print_window_image(hwnd)
+            if not save:
+                return
             clean = extract_watch_rgba(raw, crop_box)
             out_path = OUT_DIR / out_name
             clean.save(out_path)
@@ -505,7 +519,6 @@ def main():
         snap_and_save("notif_crit", ["--kritis"], "notifikasi-detail.png", clear=True, wait_sec=2.8, press_down=True)
         snap_and_save("notif_reset", ["--pct=2,81,12,5"], "notifikasi-reset.png", clear=True, wait_sec=2.8)
 
-        # 6. App error (No update · 45m ago): re-seed stale storage, wait until 65s since "ok" if needed, then 404
         # Extra check shots (spent quota, notification bodies), not used by the README.
         extra = os.environ.get("SS_EXTRA") == "1"
         if extra:
@@ -516,14 +529,17 @@ def main():
             snap_and_save("notif_reset", ["--pct=2,81,12,5"], "x-notif-reset-detail.png", clear=True, wait_sec=2.8, press_down=True)
             snap_and_save("notif_crit", ["--pct=96,91,94,93"], "x-notif-week-detail.png", clear=True, wait_sec=2.8, press_down=True)
 
-        snap_and_save("app_p0", ["--stale", "--laptop-off"], "app-data-lama.png")
+        # 6. Stale data, then App error (error icon + data age footer): the stale step seeds Storage for the error shot
+        # (also when SS_ONLY asks for app-error.png alone), then the snapshot is removed so the next fetch is a
+        # 404, after waiting 65 s so Fetch.secondsSince("ok") >= 60.
+        need_error = not only or "app-error.png" in only
+        snap_and_save("app_p0", ["--stale", "--laptop-off"], "app-data-lama.png", seed=need_error)
         t_stale = time.time()
-        if only and "app-error.png" not in only:
+        if not need_error:
             return
-        # Note: clear=False preserves the stale snapshot in Storage; wait 65s so Fetch.persist records 404
-        snap_file = REPO / "pusher" / "out" / "snapshot.json"
-        if snap_file.exists():
-            snap_file.unlink()
+        # Note: clear=False preserves the stale snapshot in Storage
+        if SNAP_FILE.exists():
+            SNAP_FILE.unlink()
         rem = 65.0 - (time.time() - t_stale)
         if rem > 0:
             print(f"Waiting {rem:.1f}s for Fetch.secondsSince('ok') >= 60...")
@@ -539,15 +555,15 @@ def main():
         except Exception:
             pass
         subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        dev_srv.terminate()
-        try:
-            dev_srv.wait(timeout=3)
-        except Exception:
-            dev_srv.kill()
+        if dev_srv is not None:
+            dev_srv.terminate()
+            try:
+                dev_srv.wait(timeout=3)
+            except Exception:
+                dev_srv.kill()
 
-        bak = TEMP_ROOT / "simulator.ini.bak"
-        if bak.exists():
-            shutil.copy2(bak, SIM_INI)
+        if ini_changed and ini_backup.exists():
+            shutil.copy2(ini_backup, SIM_INI)
             print("Restored simulator.ini from backup")
 
     print("DONE capturing all screenshots!")

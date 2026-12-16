@@ -51,7 +51,7 @@
   </text>
 
   <!-- Left callouts (elbows stay outside bezel x=344, strictly non-crossing) -->
-  <!-- 1. Countdown -> used (grey) part of the outer ring at (446, 82) -->
+  <!-- 1. Countdown -> remaining arc of the outer ring at (503, 65) -->
   <text class="sans lbl-title" x="276" y="48" text-anchor="end">Counts down like a battery</text>
   <text class="sans lbl-sub" x="276" y="65" text-anchor="end">Arc = what’s left · even 1% stays as a dot</text>
   <polyline class="leader" points="286,52 368,52 446,82" />
@@ -80,7 +80,7 @@
   <circle class="anchor" cx="694" cy="52" r="2.5" />
   <circle class="anchor-dial" cx="503" cy="65" r="3.5" />
 
-  <!-- 2. 5h readout & reset -> beside 5h 93% row (533, 203) -->
+  <!-- 2. 5h readout & reset -> beside the 5h 7% left row (533, 203) -->
   <text class="sans lbl-title" x="704" y="122" text-anchor="start">5h readout &amp; reset timer</text>
   <text class="sans lbl-sub" x="704" y="139" text-anchor="start">Session % left · permanent reset countdown</text>
   <polyline class="leader" points="694,126 636,126 533,203" />

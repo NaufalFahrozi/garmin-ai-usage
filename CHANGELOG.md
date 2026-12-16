@@ -4,6 +4,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Docs tooling
+- `docs/tools/capture_sim.py` now always restores `simulator.ini` and stops the dev server even if the simulator fails to start, creates the `SS_OUT` folder, seeds the stale state when `SS_ONLY` asks for `app-error.png` alone, and serves its sample snapshot from a temp file instead of `pusher/out/snapshot.json`. CI also syntax-checks `docs/tools/*.py`.
+
 ## [0.4.0] - 2026-12-16
 
 Every percentage on the watch now shows the quota **left** instead of the quota used, counting down from 100% to 0% like a battery or Body Battery. The snapshot contract, endpoint, and telemetry are unchanged (they still carry percent used); the watch converts at display time.
