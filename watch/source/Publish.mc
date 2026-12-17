@@ -47,9 +47,11 @@ module Publish {
     }
 
     //! Angka sisa + "%", atau "--" kalau nggak ada data / basi (tipe Complications.Value nggak menerima null).
+    //! :unit selalu dikirim: field yang nggak dikirim mempertahankan nilai update sebelumnya (SDK docs
+    //! Complications.updateComplication), jadi tanpa UNIT_INVALID "--" bisa tampil sebagai "--%".
     function numeric(v as Number?) as Complications.Data {
         if (v == null) {
-            return {:value => "--"};
+            return {:value => "--", :unit => Complications.UNIT_INVALID};
         }
         return {:value => v as Number, :unit => "%"};
     }

@@ -107,6 +107,10 @@ class T3GaugeView extends WatchUi.View {
             UiStats.bump(UiStats.PAGE + _page);
             if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
                 refresh();
+            } else {
+                // Snapshot baru saja disimpan glance (proses glance nggak menerbitkan complication):
+                // terbitkan sekarang supaya watch face langsung kebagian.
+                Publish.update();
             }
         }
     }
