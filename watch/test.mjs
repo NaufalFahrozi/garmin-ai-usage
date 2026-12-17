@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log('Pakai: node watch/test.mjs');
+  console.log('Pakai: node watch/test.mjs [--face]');
   console.log('  Build watch/bin/T3Gauge-test.prg (--unit-test) lalu jalankan semua (:test) di simulator.');
+  console.log('  --face  unit test watch face (face/) ke bin/T3GaugeFace-test.prg');
   process.exit(0);
 }
 
@@ -21,14 +22,15 @@ const sdk = process.env.CIQ_SDK || readCurrentSdk();
 if (!sdk || !existsSync(sdk)) fail('SDK Connect IQ nggak ketemu; set CIQ_SDK.');
 const device = process.env.CIQ_DEVICE || 'fr165';
 
+const face = process.argv.includes('--face');
 try {
-  execFileSync(process.execPath, [join(HERE, 'build.mjs'), '--test'], { stdio: 'inherit' });
+  execFileSync(process.execPath, [join(HERE, 'build.mjs'), '--test', ...(face ? ['--face'] : [])], { stdio: 'inherit' });
 } catch {
   fail('Build unit test gagal.');
 }
 
 ensureSimulator();
-const prg = join(HERE, 'bin', 'T3Gauge-test.prg');
+const prg = join(HERE, 'bin', face ? 'T3GaugeFace-test.prg' : 'T3Gauge-test.prg');
 const run = spawnSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), prg, device, '/t'], { encoding: 'utf8', timeout: 180_000 });
 const output = `${run.stdout || ''}${run.stderr || ''}`;
 process.stdout.write(output);

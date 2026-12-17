@@ -1,0 +1,4 @@
+project.manifest = manifest.xml
+# source-default/Sample.mc = tanpa data contoh. build.mjs --face --sample <state> menambah sample.jungle
+# (gitignored) yang memakai source-sample/ untuk simulator & screenshot.
+base.sourcePath = source;source-default;../shared

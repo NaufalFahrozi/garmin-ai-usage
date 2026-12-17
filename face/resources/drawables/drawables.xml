@@ -1,0 +1,8 @@
+<drawables>
+    <bitmap id="LauncherIcon" filename="launcher_icon.png" />
+    <!-- Logo monokrom 18x18 dari logo resmi (watch/resources/drawables/LOGOS.md), dibuat face/tools/make-assets.py. -->
+    <bitmap id="LogoClaude" filename="logo_claude_mono.png" />
+    <bitmap id="LogoGemini" filename="logo_gemini_mono.png" />
+    <bitmap id="LogoClaudeDim" filename="logo_claude_dim.png" />
+    <bitmap id="LogoGeminiDim" filename="logo_gemini_dim.png" />
+</drawables>

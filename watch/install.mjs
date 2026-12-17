@@ -22,8 +22,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const APP_FILE = 'T3Gauge.prg';
-const LEGACY_FILE = 'AiUsage.prg';
+const FACE_MODE = process.argv.includes('--face');
+const APP_FILE = FACE_MODE ? 'T3GaugeFace.prg' : 'T3Gauge.prg';
+const LEGACY_FILE = FACE_MODE ? '' : 'AiUsage.prg';
 
 const PS = String.raw`
 param([string]$Prg, [string]$Device, [string]$TargetFile, [string]$LegacyFile)
@@ -143,17 +144,19 @@ try {
   ({ values: args } = parseArgs({
     options: {
       build: { type: 'boolean' },
+      face: { type: 'boolean' },
       device: { type: 'string' },
       prg: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   }));
 } catch (e) {
-  fail(`${e.message}\nPakai: node watch/install.mjs [--build] [--device "<nama>"] [--prg <path>]`);
+  fail(`${e.message}\nPakai: node watch/install.mjs [--face] [--build] [--device "<nama>"] [--prg <path>]`);
 }
 
 if (args.help) {
-  console.log('Pakai: node watch/install.mjs [--build] [--device "<nama>"] [--prg <path>]');
+  console.log('Pakai: node watch/install.mjs [--face] [--build] [--device "<nama>"] [--prg <path>]');
+  console.log('  --face            Pasang watch face (bin/T3GaugeFace.prg) alih-alih app');
   console.log('  --build           Build watch/bin/T3Gauge.prg dulu (watch/build.mjs) lalu salin ke jam');
   console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
   console.log('  --prg <path>      Salin T3Gauge.prg dari lokasi lain');
@@ -167,7 +170,7 @@ if (args.build && args.prg) fail('Pilih salah satu: --build atau --prg.');
 
 if (args.build) {
   try {
-    execFileSync(process.execPath, [join(HERE, 'build.mjs')], { stdio: 'inherit' });
+    execFileSync(process.execPath, [join(HERE, 'build.mjs'), ...(FACE_MODE ? ['--face'] : [])], { stdio: 'inherit' });
   } catch {
     fail('Build gagal; nggak ada yang disalin.');
   }

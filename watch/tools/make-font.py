@@ -3,21 +3,64 @@
 Resource compiler Connect IQ membaca font BMFont (SDK docs Core Topics > Resources > Fonts).
 Dipakai untuk angka di app: subset digit + "%" + huruf satuan waktu, supaya kecil di memori.
 
-    python watch/tools/make-font.py <font.ttf> <ukuran_px> <out_prefix> [glyph]
+    python watch/tools/make-font.py <font.ttf> <ukuran_px> <out_prefix> [glyph] [--plain-zero]
+
+--plain-zero: buang kontur terkecil glyph "zero" (titik di tengah nol JetBrains Mono) lewat fontTools
+sebelum rasterisasi, supaya nol polos (keputusan desain watch face, docs/desain-watchface.md).
 
 Contoh (font ini diuji di ronde 3 lalu nggak dipakai, lihat docs/desain.md):
     python watch/tools/make-font.py BarlowCondensed-Medium.ttf 26 watch/resources/fonts/num
-Butuh Pillow.
+Butuh Pillow (dan fontTools untuk --plain-zero).
 """
 import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 
+def plain_zero(ttf: str) -> str:
+    """Salinan TTF sementara dengan nol polos: kontur glyph "zero" yang paling kecil (titik) dibuang."""
+    from fontTools.pens.boundsPen import BoundsPen
+    from fontTools.pens.recordingPen import RecordingPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import TTFont
+
+    f = TTFont(ttf)
+    gs = f.getGlyphSet()
+    rec = RecordingPen()
+    gs["zero"].draw(rec)
+    contours, cur = [], []
+    for op, args in rec.value:
+        cur.append((op, args))
+        if op in ("closePath", "endPath"):
+            contours.append(cur)
+            cur = []
+
+    def area(c):
+        bp = BoundsPen(gs)
+        for op, args in c:
+            getattr(bp, op)(*args)
+        x0, y0, x1, y1 = bp.bounds
+        return (x1 - x0) * (y1 - y0)
+
+    if len(contours) == 3:  # luar, dalam, titik
+        pen = TTGlyphPen(gs)
+        for c in sorted(contours, key=area)[1:]:
+            for op, args in c:
+                getattr(pen, op)(*args)
+        f["glyf"]["zero"] = pen.glyph()
+    tmp = Path(tempfile.mkdtemp(prefix="plain0-")) / Path(ttf).name
+    f.save(tmp)
+    return str(tmp)
+
+
 def main() -> None:
-    ttf, size, out = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3])
-    glyphs = sys.argv[4] if len(sys.argv) > 4 else "0123456789%-hmd "
+    args = [a for a in sys.argv[1:] if a != "--plain-zero"]
+    ttf, size, out = args[0], int(args[1]), Path(args[2])
+    glyphs = args[3] if len(args) > 3 else "0123456789%-hmd "
+    if "--plain-zero" in sys.argv:
+        ttf = plain_zero(ttf)
     font = ImageFont.truetype(ttf, size)
     ascent, descent = font.getmetrics()
     pad = 1

@@ -48,3 +48,7 @@ desktop.ini
 .idea/
 *.swp
 *.tmp
+
+# Watch face: data contoh simulator (dibuat watch/build.mjs --face --sample)
+face/source-sample/
+face/sample.jungle
