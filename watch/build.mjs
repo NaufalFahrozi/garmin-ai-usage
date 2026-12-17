@@ -31,13 +31,14 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FACE = join(HERE, '..', 'face');
 // Data contoh watch face (angka karangan, persen TERPAKAI seperti snapshot; waktu relatif saat build).
-// [ageMin, c5u, c5rMin, c7u, c7rMin, g5u, g5rMin, g7u, g7rMin, hr, batt]
+// [ageMin, c5u, c5rMin, c7u, c7rMin, g5u, g5rMin, g7u, g7rMin, hr, batt, jam HHMM, detik (-1 = tanpa jarum detik)]
+// Jam dipatok supaya screenshot sama dengan mockup dan menguji jarum yang menimpa angka/bar/gelombang.
 const SAMPLES = {
-  normal: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78],
-  low: [0, 90, 72, 70, 2900, 50, 200, 40, 5000, 148, 17],
-  weekly: [0, 12, 200, 94, 1400, 100, 40, 80, 3000, 96, 100],
-  stale: [45, 42, 134, 63, 4620, 12, 270, 5, 8640, 60, 76],
-  est: [0, 42, -10, 63, 4620, -1, 0, -1, 0, -1, 7],
+  normal: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36],
+  low: [0, 90, 72, 70, 2900, 50, 200, 40, 5000, 148, 17, 1427, -1],
+  weekly: [0, 12, 200, 94, 1400, 100, 40, 80, 3000, 96, 100, 1201, -1],
+  stale: [45, 42, 134, 63, 4620, 12, 270, 5, 8640, 60, 76, 630, -1],
+  est: [0, 42, -10, 63, 4620, -1, 0, -1, 0, -1, 7, 2000, -1],
   empty: null,
 };
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
@@ -113,20 +114,17 @@ function buildFace() {
     if (!(state in SAMPLES)) fail(`--sample harus salah satu: ${Object.keys(SAMPLES).join(', ')}`);
     const now = Math.floor(Date.now() / 1000);
     const s = SAMPLES[state];
-    let payload = '', hr = -1, batt = -1;
+    let payload = '', hr = 62, batt = 78, clock = 820, sec = -1;
     if (s) {
       const [age, c5u, c5r, c7u, c7r, g5u, g5r, g7u, g7r] = s;
       const rel = (u, m) => (u < 0 ? 0 : now + m * 60);
       payload = [1, now - age * 60, c5u, rel(c5u, c5r), c7u, rel(c7u, c7r), g5u, rel(g5u, g5r), g7u, rel(g7u, g7r)].join('|');
-      hr = s[9];
-      batt = s[10];
-    } else {
-      hr = 62;
-      batt = 78;
+      [hr, batt, clock, sec] = s.slice(9);
     }
     mkdirSync(sampleDir, { recursive: true });
     writeFileSync(join(sampleDir, 'Sample.mc'), '// DIBUAT OTOMATIS oleh watch/build.mjs --sample. Jangan commit.\nimport Toybox.Lang;\n\nmodule Sample {\n' +
-      `    const PAYLOAD = "${payload}";\n    const HR = ${hr};\n    const BATT = ${batt};\n}\n`);
+      `    const PAYLOAD = "${payload}";\n    const HR = ${hr};\n    const BATT = ${batt};\n` +
+      `    const CLOCK = ${clock};\n    const SEC = ${sec};\n    const FORCE = true;\n}\n`);
     writeFileSync(sampleJungle, '# DIBUAT OTOMATIS oleh build.mjs --sample. Jangan commit.\nbase.sourcePath = source;source-sample;../shared\n');
     jungles.push(sampleJungle);
     console.log(`watch face: data contoh "${state}"`);

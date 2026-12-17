@@ -15,3 +15,9 @@ function test_age_text(logger as Logger) as Boolean {
 function test_vital_text(logger as Logger) as Boolean {
     return FaceText.vital(null).equals("--") && FaceText.vital(-1).equals("--") && FaceText.vital(62).equals("62");
 }
+
+(:test)
+function test_batt_color(logger as Logger) as Boolean {
+    return FaceText.battColor(7) == 0xE07B39 && FaceText.battColor(10) == 0xE07B39 && FaceText.battColor(17) == 0xE5A23D
+        && FaceText.battColor(20) == 0xE5A23D && FaceText.battColor(21) == -1 && FaceText.battColor(78) == -1;
+}

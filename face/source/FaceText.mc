@@ -24,4 +24,10 @@ module FaceText {
     function vital(v as Number?) as String {
         return (v == null || v < 0) ? "--" : v.format("%d");
     }
+
+    //! Warna baterai yang menimpa warna normal: oranye <= 10%, amber <= 20%, -1 = pakai warna normal.
+    //! Sengaja bukan merah: merah di watch face cuma berarti kuota kritis.
+    function battColor(p as Number) as Number {
+        return p <= 10 ? 0xE07B39 : (p <= 20 ? 0xE5A23D : -1);
+    }
 }
