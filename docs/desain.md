@@ -374,3 +374,15 @@ Nopal: tulisan `T3 GAUGE` nggak penting; jarum dauphine "kayak jam beneran, ngga
 | Sonnet | L2 | H1 tanpa kanal (H3: ujung terakota bisa terbaca peringatan) | Tidak, kecuali titik merah saat ≤ 10% |
 
 Keputusan: **L2 + H3** (mayoritas), ujung terakota dipendekkan ke 10 px; titik merah mingguan ≤ 10% dari Sonnet diambil. Perbaikan gabungan: jarum subdial jadi `#A8ACB2` (dulu sama putihnya dengan jarum utama sehingga di 14:27 melebur), knockout logo dihapus (dulu memotong jarum subdial di nilai 40–60) dan logo diredupkan saat tertimpa jarum, subdial baterai punya ikon baterai + tukar posisi angka, indeks datar, kotak tanggal border datar, `THU` · tanggal · HR sebaris di jam 12, label data basi dipindah ke bawah subdial baterai.
+
+### Ronde 8: Nopal menolak ikon baterai dan cluster jam 12
+
+Nopal: ikon baterai di subdial "jelek banget"; cluster `THU [17] ♡62` "kurang sreg, rombak". Empat konsep: **T1** teks melengkung (tanggal kiri atas, HR kanan atas), **T2** quad (subdial HR 40–180 di jam 12 + jendela tanggal jam 4–5), **T3** angka HR besar di jam 12, **T4** satu baris melengkung.
+
+| Juri | Pilihan | Baterai tanpa ikon |
+|---|---|---|
+| Sonnet | T2 (satu-satunya yang terasa didesain utuh; teks lengkung 15 px terlalu kecil) | Cukup; `%` 13 px |
+| Hydrogen | T1 (siluet tri-compax tetap murni, tengah atas bersih) | Tambah label `BAT` 9 px |
+| Neon | T1 (T2 kepenuhan; jarum skala 40–180 cuma bergerak sedikit di HR harian) | Cukup, jangan tambah label; `%` 13 px, center dinamis |
+
+Keputusan: **T1** (mayoritas), dengan kekhawatiran Sonnet soal ukuran dijawab dengan 16 px dan radius ditarik ke r=142 (celah dari indeks). Baterai **tanpa ikon dan tanpa label** (mayoritas), `%` 13 px, angka 16 px saat 100. Always-on menampilkan angka tanggal dan HR melengkung di posisi yang sama supaya nggak lompat saat bangun.
