@@ -25,6 +25,9 @@ A second watch face (**Hairline**), fresher Gemini numbers, honest per-provider 
 - Hourly watch battery history (14-day ring buffer in one Redis hash, about one extra command per hour) and a drain rate in `%/day` for 24 hours and 7 days that skips charging and long gaps, in `GET /api/diag` (`batteryHistory`, raw series with `?battery=N`) and in `health.mjs` (`Drain`).
 - Checked hosting regions: the function and Redis are both in `iad1`; moving both to `sin1` would save about 0.3 s per request but needs a new Redis database, so it is deferred.
 
+### Docs
+- README showcases both watch faces (Hairline section, refreshed Cermin screenshots with the new dot, a "only Gemini stale" state), `hero.webp` and the Cermin anatomy SVGs redrawn with the dot under the pivot, and the architecture diagram lists both faces. 137 automated tests (68 Node + 16 app + 26 Cermin + 27 Hairline).
+
 ## [0.5.0] - 2026-12-17
 
 Dedicated chronograph watch face (**T3 Gauge Face**, "Cermin" design), complication bridge from the companion app, offline reset estimates, and a refreshed README visual showcase. Verified on a real Garmin Forerunner 165 (`fw 29.52`, Connect IQ `5.2.0`): private complication subscription works with 0 extra fetches (`23.2 KB / 60 KB` app background peak RAM, `0` crashes), live Garmin HR and battery display properly, hand auto-swap keeps numbers legible, Always-On Display renders cleanly, and touch-and-hold launches the T3 Gauge app.
