@@ -25,7 +25,9 @@ class HairView extends WatchUi.WatchFace {
     const Y_QUOTA = 255;
     const Y_VITAL = 308;
     const SLOT = 64;
-    const LOGO = 16;
+    //! Pusat titik mingguan kritis di bawah baseline kuota: 10 px di bawah alas angka, 39 px di atas baris vital.
+    const WEEK_DY = 11;
+    const LOGO = 14;
     const LOGO_GAP = 6;
 
     var _data as FaceData;
@@ -131,7 +133,7 @@ class HairView extends WatchUi.WatchFace {
         var r = Hair.ARC_R;
 
         dc.setPenWidth(Hair.ARC_W);
-        dc.setColor(spent ? 0x3A1214 : (none ? 0x1C1C1C : 0x2A2A2A), Graphics.COLOR_TRANSPARENT);
+        dc.setColor(spent ? 0x3A1214 : (none ? 0x222222 : 0x2A2A2A), Graphics.COLOR_TRANSPARENT);
         var full = Hair.arcCiq(side, 100);
         dc.drawArc(C, C, r, dir, full[0], full[1]);
 
@@ -153,10 +155,10 @@ class HairView extends WatchUi.WatchFace {
         var rad = Math.toRadians(Hair.arcDeg(side, v));
         var bx = C + r * Math.sin(rad);
         var by = C - r * Math.cos(rad);
-        var br = Hair.beadR(v);
-        dc.fillCircle(bx, by, br);
+        var bead = Hair.bead(v);
+        dc.fillCircle(bx, by, bead[0]);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(bx, by, br - 1.6);
+        dc.fillCircle(bx, by, bead[0] - bead[1]);
     }
 
     //! "THU 17 DEC" kapital bertracking; kalau ada provider basi, " · 45M" amber (umur provider basi paling tua).
@@ -165,7 +167,7 @@ class HairView extends WatchUi.WatchFace {
         var main = date[0] + " " + date[1] + " " + date[2];
         var w = Ink.trackedWidth(dc, _fDate, main, tr);
         var suffix = age > 0 ? FaceText.ageShort(age) : "";
-        var sepW = 22.0;
+        var sepW = 28.0;
         if (age > 0) {
             w += sepW + Ink.trackedWidth(dc, _fDate, suffix, tr);
         }
@@ -201,18 +203,22 @@ class HairView extends WatchUi.WatchFace {
         dc.fillCircle(cx, mid + gap, aod ? 2.5 : 3.0);
     }
 
-    //! Grup logo monokrom + angka sisa 5 jam di slot cx ± SLOT. Warna level saat sisa <= 30%, abu saat
-    //! basi/perkiraan ("~100"), "--" tanpa data; titik merah kecil di kanan atas kalau sisa mingguan <= 10%.
+    //! Grup logo monokrom 14 px + angka sisa 5 jam di slot cx ± SLOT. Warna level saat sisa <= 30%, abu saat
+    //! basi/perkiraan ("~100"), "--" tanpa data. Sisa mingguan <= 10%: titik merah di tengah slot tepat di
+    //! bawah grup (posisinya tetap walau lebar angka berubah). Always-on: angka abu, merah redup saat sisa
+    //! 5 jam <= 10% (bahasa busur merah redup Cermin always-on), tanpa titik mingguan.
     function drawQuota(dc as Graphics.Dc, cx as Number, y as Number, side as Number, v as Number, est as Boolean, week as Number, stale as Boolean, aod as Boolean) as Void {
         var none = v < 0;
         var txt = none ? "--" : ((est ? "~" : "") + v.format("%d"));
         var w = dc.getTextWidthInPixels(txt, _fNum);
-        var x = Hair.groupLeft(cx + (side == 0 ? -SLOT : SLOT), LOGO + LOGO_GAP + w);
-        dc.drawBitmap(x, y - 15, _logo[side * 2 + ((none || stale || aod) ? 1 : 0)]);
+        var sx = cx + (side == 0 ? -SLOT : SLOT);
+        var x = Hair.groupLeft(sx, LOGO + LOGO_GAP + w);
+        // Digit 18 px menempati y-13..y-1; logo 14 px y-14..y-1, jadi alas logo rata dengan alas angka.
+        dc.drawBitmap(x, y - LOGO, _logo[side * 2 + ((none || stale || aod) ? 1 : 0)]);
 
         var col;
         if (aod) {
-            col = none ? 0x3E3E3E : (stale ? 0x4A4A47 : 0x7A7A76);
+            col = none ? 0x3E3E3E : (stale ? 0x4A4A47 : (v <= 10 ? 0x7E2A2D : 0x7A7A76));
         } else if (none) {
             col = 0x555555;
         } else if (stale || est) {
@@ -225,7 +231,7 @@ class HairView extends WatchUi.WatchFace {
         Ink.textB(dc, nx, y, _fNum, txt, Graphics.TEXT_JUSTIFY_LEFT);
         if (!aod && !none && week >= 0 && week <= 10) {
             dc.setColor(LV[2], Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(nx + w + 5, y - 12, 2.5);
+            dc.fillCircle(sx, y + WEEK_DY, 3);
         }
     }
 
@@ -244,10 +250,12 @@ class HairView extends WatchUi.WatchFace {
         var wb = dc.getTextWidthInPixels(bv, _fVital);
         var w1 = aod ? 0 : inner + Ink.trackedWidth(dc, _fLbl, "BPM", tr);
         var w2 = aod ? 0 : inner + Ink.trackedWidth(dc, _fLbl, bl, tr);
-        var x = cx - (wh + w1 + gap + wb + w2) / 2;
+        // Always-on: titik "detak" (r 2 + celah 5) ikut dihitung lebarnya supaya seluruh baris tetap di tengah.
+        var dot = (aod && hr != null) ? 9 : 0;
+        var x = cx - (dot + wh + w1 + gap + wb + w2) / 2 + dot;
 
         var lblC = 0x80848A;
-        if (aod && hr != null) {
+        if (dot > 0) {
             dc.setColor(0x7A4232, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(x - 7, y - 6, 2);
         }

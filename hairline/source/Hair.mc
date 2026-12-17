@@ -34,9 +34,10 @@ module Hair {
         return [Ink.ciqF(arcDeg(side, 0)), Ink.ciqF(arcDeg(side, p))];
     }
 
-    //! Jari-jari luar bead berlubang: lebih kecil saat kritis (<= 10%) supaya nggak terbaca "masih banyak".
-    function beadR(v as Number) as Float {
-        return v <= 10 ? 3.5 : 4.5;
+    //! Bead berlubang [jari-jari luar, tebal cincin]: sedikit lebih kecil saat kritis (<= 10%) supaya nggak
+    //! terbaca "masih banyak", tapi lubangnya (r 2,6) tetap terbaca sebagai bead berlubang, bukan titik pejal.
+    function bead(v as Number) as [Float, Float] {
+        return v <= 10 ? [4.0, 1.4] : [4.5, 1.6];
     }
 
     //! "HH", "MM" 24 jam (selalu, apa pun setelan jam): 9:05 -> ["09", "05"].

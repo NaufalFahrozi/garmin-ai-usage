@@ -1,9 +1,9 @@
 <drawables>
     <!-- Dibuat face/tools/make-assets.py (target hairline). -->
     <bitmap id="LauncherIcon" filename="launcher_icon.png" />
-    <!-- Logo monokrom 16x16 dari logo resmi (watch/resources/drawables/LOGOS.md). -->
-    <bitmap id="LogoClaude" filename="logo_claude_mono.png" />
-    <bitmap id="LogoGemini" filename="logo_gemini_mono.png" />
-    <bitmap id="LogoClaudeDim" filename="logo_claude_dim.png" />
-    <bitmap id="LogoGeminiDim" filename="logo_gemini_dim.png" />
+    <!-- Logo monokrom 14x14 (tanpa dithering supaya tepi anti-alias halus) dari logo resmi (watch/resources/drawables/LOGOS.md). -->
+    <bitmap id="LogoClaude" filename="logo_claude_mono.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoGemini" filename="logo_gemini_mono.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoClaudeDim" filename="logo_claude_dim.png" automaticPalette="false" dithering="none" />
+    <bitmap id="LogoGeminiDim" filename="logo_gemini_dim.png" automaticPalette="false" dithering="none" />
 </drawables>

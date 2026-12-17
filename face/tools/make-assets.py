@@ -1,15 +1,16 @@
 """Buat aset watch face T3 Gauge (Cermin di face/, Hairline di hairline/): bitmap font (subset) + logo monokrom.
 
     python face/tools/make-assets.py [--target face|hairline|all] [--jbm <folder berisi JetBrainsMono-*.ttf>]
-                                     [--rc <RobotoCondensed[wght].ttf>]
+                                     [--rc <RobotoCondensed[wght].ttf>] [--logos <folder berisi claude.png, gemini.png>]
 
 Angka: JetBrains Mono (nol polos). Teks kecil (hari/tanggal, BPM/PWR/LOW/AGO): Roboto Condensed Medium
 (wght 500) dari font variabel Google Fonts, karena fr165 cuma punya vektor RobotoCondensedBold/Regular.
 Tanpa --jbm / --rc, rilis resmi JetBrains Mono v2.304 dan Roboto Condensed[wght] (keduanya SIL OFL 1.1)
 diunduh ke folder sementara. Hasil: <proyek>/resources/fonts/*.fnt + *_0.png, OFL.txt (JetBrains Mono),
 OFL-RobotoCondensed.txt (Cermin), <proyek>/resources/drawables/logo_*_{mono,dim}.png, dan launcher icon
-Hairline. Logo monokrom dibuat dari logo resmi di watch/resources/drawables (lihat LOGOS.md). Default
---target all. Butuh Pillow + fontTools.
+Hairline. Logo monokrom Cermin dibuat dari logo resmi 48 px di watch/resources/drawables (lihat LOGOS.md);
+logo Hairline 14 px langsung dari logo resmi resolusi tinggi (URL di LOGOS.md, diunduh kalau --logos nggak
+diberikan) dengan filter area, supaya tepinya halus. Default --target all. Butuh Pillow + fontTools.
 """
 import math
 import io
@@ -90,9 +91,34 @@ def rc_files(arg: str | None) -> tuple[Path, Path | None]:
     return ttf, ofl
 
 
-def mono_logo(src: Path, dst: Path, size: int, level: float) -> None:
-    """Logo resmi -> abu-abu dengan kecerahan `level` (0..1) di atas hitam; alpha dipertahankan."""
-    im = Image.open(src).convert("RGBA").resize((size, size), Image.LANCZOS)
+# Logo resmi resolusi tinggi (sama dengan watch/resources/drawables/LOGOS.md).
+LOGO_URLS = {
+    "claude": "https://claude.com/icon.png",
+    "gemini": "https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png",
+}
+
+
+def official_logo(prov: str, folder: str | None) -> Image.Image:
+    """Logo resmi resolusi tinggi (192/512 px), margin transparan dipotong lalu dijadikan persegi."""
+    if folder:
+        im = Image.open(Path(folder) / f"{prov}.png")
+    else:
+        print(f"unduh logo resmi {prov} -> memori")
+        # Tanpa User-Agent browser, claude.com menolak urllib (403).
+        req = urllib.request.Request(LOGO_URLS[prov], headers={"User-Agent": "Mozilla/5.0"})
+        im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=60).read()))
+    im = im.convert("RGBA")
+    im = im.crop(im.getbbox())
+    side = max(im.size)
+    sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    sq.paste(im, ((side - im.size[0]) // 2, (side - im.size[1]) // 2))
+    return sq
+
+
+def mono_logo(src: Path | Image.Image, dst: Path, size: int, level: float, resample=Image.LANCZOS) -> None:
+    """Logo resmi -> abu-abu dengan kecerahan `level` (0..1) di atas hitam; alpha dipertahankan.
+    resample=Image.BOX (rata-rata area) untuk sumber resolusi tinggi: tanpa ringing Lanczos di 14 px."""
+    im = (src if isinstance(src, Image.Image) else Image.open(src)).convert("RGBA").resize((size, size), resample)
     r, g, b, a = im.split()
     gray = Image.merge("RGB", (r, g, b)).convert("L").point(lambda v: round(max(v, 170) * level))
     out = Image.merge("RGBA", (gray, gray, gray, a))
@@ -153,7 +179,7 @@ def make_face(src: Path, rc_arg: str | None) -> None:
         mono_logo(src_logo, DRAW / f"logo_{prov}_dim.png", 18, 0.35 * boost)  # basi / tertimpa jarum
 
 
-def make_hairline(src: Path) -> None:
+def make_hairline(src: Path, logos: str | None) -> None:
     fonts = HL / "fonts"
     draw = HL / "drawables"
     fonts.mkdir(parents=True, exist_ok=True)
@@ -164,17 +190,19 @@ def make_hairline(src: Path) -> None:
     ofl = src / "OFL.txt"
     if ofl.exists():
         (fonts / "OFL.txt").write_bytes(ofl.read_bytes())
-    # Logo 16 px (grup logo + angka 18 px); Gemini lebih terang karena bintangnya lebih tipis, sama dengan Cermin.
+    # Logo 14 px = tinggi digit angka kuota 18 px (13 px); dari logo resmi resolusi tinggi dengan filter area
+    # (sumber 48 px + Lanczos bergerigi di 16 px). Gemini lebih terang karena bintangnya lebih tipis, sama dengan Cermin.
     for prov, boost in (("claude", 1.0), ("gemini", 1.2)):
-        src_logo = ROOT / "watch" / "resources" / "drawables" / f"logo_{prov}_48.png"
-        mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 16, 0.78 * boost)  # normal
-        mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 16, 0.34 * boost)   # basi / tanpa data
+        src_logo = official_logo(prov, logos)
+        mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 14, 0.78 * boost, Image.BOX)  # normal
+        mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 14, 0.34 * boost, Image.BOX)   # basi / tanpa data
     hairline_icon(draw / "launcher_icon.png")
 
 
 def main() -> None:
     arg = sys.argv[sys.argv.index("--jbm") + 1] if "--jbm" in sys.argv else None
     rc_arg = sys.argv[sys.argv.index("--rc") + 1] if "--rc" in sys.argv else None
+    logos = sys.argv[sys.argv.index("--logos") + 1] if "--logos" in sys.argv else None
     target = sys.argv[sys.argv.index("--target") + 1] if "--target" in sys.argv else "all"
     if target not in ("face", "hairline", "all"):
         sys.exit("--target harus face, hairline, atau all")
@@ -183,7 +211,7 @@ def main() -> None:
         FONTS.mkdir(parents=True, exist_ok=True)
         make_face(src, rc_arg)
     if target in ("hairline", "all"):
-        make_hairline(src)
+        make_hairline(src, logos)
 
 
 if __name__ == "__main__":

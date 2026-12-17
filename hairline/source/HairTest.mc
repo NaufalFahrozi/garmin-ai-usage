@@ -26,7 +26,13 @@ function test_hair_arc_ciq(logger as Logger) as Boolean {
 
 (:test)
 function test_hair_bead(logger as Logger) as Boolean {
-    return nearF(Hair.beadR(58), 4.5) && nearF(Hair.beadR(11), 4.5) && nearF(Hair.beadR(10), 3.5) && nearF(Hair.beadR(0), 3.5);
+    var ok = Hair.bead(58);
+    var lo = Hair.bead(11);
+    var cr = Hair.bead(10);
+    var z = Hair.bead(0);
+    // Lubang (luar - cincin) selalu >= 2,6 px supaya bead tetap berlubang di semua state.
+    return nearF(ok[0], 4.5) && nearF(ok[1], 1.6) && nearF(lo[0], 4.5) && nearF(cr[0], 4.0) && nearF(cr[1], 1.4)
+        && nearF(z[0], 4.0) && cr[0] - cr[1] >= 2.59 && ok[0] - ok[1] >= 2.59;
 }
 
 //! Selalu 24 jam dengan nol di depan.
