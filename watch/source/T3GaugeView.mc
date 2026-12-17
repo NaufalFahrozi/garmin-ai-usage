@@ -152,6 +152,7 @@ class T3GaugeView extends WatchUi.View {
         }
         Fetch.persist(responseCode, data, start);
         Diag.recordFetch("a", Fetch.resultCode(responseCode, data), System.getTimer() - start, false);
+        Publish.update();
         reload();
         WatchUi.requestUpdate();
     }

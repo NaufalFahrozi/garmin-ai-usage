@@ -27,8 +27,9 @@ module Quota {
                 var used = -1;
                 var reset = 0;
                 if (w instanceof Array && (w as Array).size() >= 2) {
-                    used = numOr((w as Array)[0], -1);
-                    reset = numOr((w as Array)[1], 0);
+                    var arr = w as Array<Object?>;
+                    used = numOr(arr[0], -1);
+                    reset = numOr(arr[1], 0);
                 }
                 out += "|" + used.format("%d") + "|" + reset.format("%d");
             }

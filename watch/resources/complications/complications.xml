@@ -1,0 +1,12 @@
+<!-- Complication yang diterbitkan app (Publish.mc). id harus tetap antar versi: watch face menyimpannya. -->
+<resources>
+    <complications>
+        <complication id="0" access="public" longLabel="@Strings.CompClaude" shortLabel="@Strings.CompClaudeShort" icon="@Drawables.ComplicationIcon">
+            <faceIt defaultText="@Strings.CompClaude" />
+        </complication>
+        <complication id="1" access="public" longLabel="@Strings.CompGemini" shortLabel="@Strings.CompGeminiShort" icon="@Drawables.ComplicationIcon">
+            <faceIt defaultText="@Strings.CompGemini" />
+        </complication>
+        <complication id="2" access="private" longLabel="@Strings.CompData" shortLabel="@Strings.CompDataShort" icon="@Drawables.ComplicationIconPrivate" />
+    </complications>
+</resources>

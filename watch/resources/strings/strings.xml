@@ -1,3 +1,10 @@
 <strings>
     <string id="AppName">T3 Gauge</string>
+    <!-- Label complication (Publish.mc); CompData dibaca watch face T3 Gauge lewat longLabel, jangan diganti. -->
+    <string id="CompClaude">T3 Claude 5h</string>
+    <string id="CompClaudeShort">CL</string>
+    <string id="CompGemini">T3 Gemini 5h</string>
+    <string id="CompGeminiShort">GM</string>
+    <string id="CompData">T3 Gauge data</string>
+    <string id="CompDataShort">T3</string>
 </strings>

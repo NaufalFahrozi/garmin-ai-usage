@@ -1,5 +1,8 @@
 <drawables>
     <bitmap id="LauncherIcon" filename="launcher_icon.png" />
+    <!-- Ikon complication: SVG wajib untuk akses public (SDK Core_Topics/Complications); cincin gauge buatan proyek, bukan logo merek. -->
+    <bitmap id="ComplicationIcon" filename="complication.svg" />
+    <bitmap id="ComplicationIconPrivate" filename="complication.svg" />
     <!-- Logo provider 28x28 RGBA. Sumber & catatan merek: watch/resources/drawables/LOGOS.md -->
     <bitmap id="LogoClaude" filename="logo_claude.png" scope="glance" />
     <bitmap id="LogoGemini" filename="logo_gemini.png" scope="glance" />
