@@ -359,12 +359,15 @@ class T3FaceView extends WatchUi.WatchFace {
             dc.setColor(0x8A8A8A, Graphics.COLOR_TRANSPARENT);
             textB(dc, cx - w / 2 - 3, numY - 11, _fTilde, "~", Graphics.TEXT_JUSTIFY_RIGHT);
         }
+        // Titik mingguan kritis di sumbu tengah subdial, tepat di bawah poros jarum (keputusan Nopal
+        // 18 Des 2026: simetris, bukan di kanan atas angka). Normal: di tengah celah poros (cy+3) dan
+        // puncak angka (~cy+25). Saat angka pindah ke atas, titik tetap di bawah poros, di atas logo (cy+22).
         if (!none && week >= 0 && week <= 10) {
-            var dx = cx + w / 2 + 8;
+            var dy = cy + (swap ? 12 : 14);
             dc.setColor(0x0B0C0E, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(dx, numY - 14, 4.5);
+            dc.fillCircle(cx, dy, 4.5);
             dc.setColor(LV[2], Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(dx, numY - 14, 3.5);
+            dc.fillCircle(cx, dy, 3.5);
         }
     }
 
