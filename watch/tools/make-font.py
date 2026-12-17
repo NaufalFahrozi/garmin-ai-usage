@@ -3,10 +3,12 @@
 Resource compiler Connect IQ membaca font BMFont (SDK docs Core Topics > Resources > Fonts).
 Dipakai untuk angka di app: subset digit + "%" + huruf satuan waktu, supaya kecil di memori.
 
-    python watch/tools/make-font.py <font.ttf> <ukuran_px> <out_prefix> [glyph] [--plain-zero]
+    python watch/tools/make-font.py <font.ttf> <ukuran_px> <out_prefix> [glyph] [--plain-zero] [--wght <n>]
 
 --plain-zero: buang kontur terkecil glyph "zero" (titik di tengah nol JetBrains Mono) lewat fontTools
 sebelum rasterisasi, supaya nol polos (keputusan desain watch face, docs/desain-watchface.md).
+--wght <n>: untuk font variabel (misalnya Roboto Condensed[wght]), set sumbu bobot ke n (500 = Medium)
+lewat Pillow FreeTypeFont.set_variation_by_axes.
 
 Contoh (font ini diuji di ronde 3 lalu nggak dipakai, lihat docs/desain.md):
     python watch/tools/make-font.py BarlowCondensed-Medium.ttf 26 watch/resources/fonts/num
@@ -56,12 +58,22 @@ def plain_zero(ttf: str) -> str:
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if a != "--plain-zero"]
+    argv = sys.argv[1:]
+    wght = None
+    if "--wght" in argv:
+        i = argv.index("--wght")
+        wght = float(argv[i + 1])
+        del argv[i : i + 2]
+    args = [a for a in argv if a != "--plain-zero"]
     ttf, size, out = args[0], int(args[1]), Path(args[2])
     glyphs = args[3] if len(args) > 3 else "0123456789%-hmd "
-    if "--plain-zero" in sys.argv:
+    if "--plain-zero" in argv:
         ttf = plain_zero(ttf)
     font = ImageFont.truetype(ttf, size)
+    if wght is not None:
+        axes = font.get_variation_axes()
+        # Font variabel bisa punya sumbu lain; selain wght dipakai nilai default-nya.
+        font.set_variation_by_axes([wght if a["name"] in (b"Weight", "Weight") else a["default"] for a in axes])
     ascent, descent = font.getmetrics()
     pad = 1
 
@@ -99,6 +111,8 @@ def main() -> None:
     png = out.with_name(out.name + "_0.png")
     atlas.save(png)
     name = font.getname()
+    if wght is not None:
+        name = (name[0], f"wght{wght:g}")
     fnt = [
         f'info face="{name[0]} {name[1]}" size={size} bold=0 italic=0 charset="" unicode=1 '
         f"stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=1,1 outline=0",
