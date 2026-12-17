@@ -11,7 +11,7 @@ Sekarang untuk melihat kuota harus geser ke glance atau buka app. Nopal mau kuot
 ## Tujuan, bukan tujuan, dan yang harus dihindari
 
 **Tujuan**
-- Watch face khusus T3 Gauge: jam 24 jam, tanggal, kuota sesi 5 jam Claude + Gemini, **heart rate** dan **baterai jam** (wajib, keputusan Nopal).
+- Watch face khusus T3 Gauge: jam, kuota sesi 5 jam Claude + Gemini, **heart rate**, **baterai jam**, serta **hari dan tanggal** (semuanya wajib, keputusan Nopal; hari + tanggal ditegaskan 17 Des 2026: "wajib ada day and date, jangan dihapus").
 - Tenang dan estetik; nuansa "engineer/coding" yang halus (angka monospace), bukan gimmick.
 - Data HR dan baterai **dari Garmin sendiri** (complication bawaan), kita cuma menata tampilannya (keputusan Nopal).
 - App T3 Gauge ikut menyiarkan kuota sebagai **complication**, supaya (a) watch face kita membaca data tanpa ambil data sendiri, dan (b) kalau ternyata didukung, watch face bawaan Garmin / Face It juga bisa menampilkannya.
