@@ -237,12 +237,19 @@ module Store {
         return reset > 0 && reset <= Time.now().value();
     }
 
-    //! Persen terpakai; -1 kalau nggak ada atau window sudah reset sejak data diambil.
+    //! Persen terpakai; -1 kalau nggak ada. Window yang waktu reset-nya sudah lewat sejak data diambil
+    //! dianggap terpakai 0 (penuh lagi) sebagai PERKIRAAN (lihat isEst): kuota pasti terisi ulang saat
+    //! reset, walau pemakaian setelah itu belum kebaca (laptop mati). Ditampilkan redup dengan "~".
     function pct(w as Array?) as Number {
-        if (w == null || !(w[0] instanceof Number) || isReset(w)) {
+        if (w == null || !(w[0] instanceof Number) || (w[0] as Number) < 0) {
             return -1;
         }
-        return w[0] as Number;
+        return isReset(w) ? 0 : w[0] as Number;
+    }
+
+    //! true kalau angka window ini perkiraan (reset sudah lewat, data baru belum datang).
+    function isEst(w as Array?) as Boolean {
+        return pct(w) >= 0 && isReset(w);
     }
 
     //! Sejak v0.4.0 angka dan gauge di jam menunjukkan SISA kuota, hitung mundur seperti baterai
@@ -252,9 +259,9 @@ module Store {
         return p < 0 ? -1 : (p >= 100 ? 0 : 100 - p);
     }
 
-    //! "58%" (sisa), atau "--" kalau nggak diketahui / window sudah reset.
+    //! "58%" (sisa), "~100%" kalau perkiraan setelah reset, atau "--" kalau nggak diketahui.
     function pctText(w as Array?) as String {
-        return leftText(pct(w));
+        return isEst(w) ? "~100%" : leftText(pct(w));
     }
 
     //! Teks persen sisa dari persen terpakai mentah (mis. kuota Claude/GPT di Antigravity).

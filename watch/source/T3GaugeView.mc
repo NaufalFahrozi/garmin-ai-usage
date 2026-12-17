@@ -255,8 +255,11 @@ class T3GaugeView extends WatchUi.View {
         var w = Store.window(prov, "w");
         var ps = Store.pct(s);
         var pw = Store.pct(w);
-        gauge(dc, x, GY, ps, pw, stale, logo);
-        labelled(dc, x, ROW_A, "5h", _lblFont, Store.pctText(s), _bigFont, sessionColor(ps, stale), ps >= 0 ? "left" : "");
+        // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama.
+        var dimS = stale || Store.isEst(s);
+        var dimW = stale || Store.isEst(w);
+        gauge(dc, x, GY, ps, pw, dimS, dimW, logo);
+        labelled(dc, x, ROW_A, "5h", _lblFont, Store.pctText(s), _bigFont, sessionColor(ps, dimS), ps >= 0 ? "left" : "");
 
         var rs = Fmt.resetText(s);
         if (rs.length() > 0) {
@@ -278,7 +281,7 @@ class T3GaugeView extends WatchUi.View {
                 wt += " · " + rw;
             }
         }
-        labelled(dc, x, ROW_C, "7d", _lblFont, wt, _numFont, weekColor(pw, stale), "");
+        labelled(dc, x, ROW_C, "7d", _lblFont, wt, _numFont, weekColor(pw, dimW), "");
     }
 
     // ---------- halaman 2/3: detail per provider ----------
@@ -348,8 +351,9 @@ class T3GaugeView extends WatchUi.View {
     }
 
     //! Satu window di halaman detail: label + "58% left", bar sisa, lalu "Resets 16:40 · in 2h25m".
-    private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, stale as Boolean) as Void {
+    private function windowBlock(dc as Graphics.Dc, y as Number, label as String, w as Array?, dataStale as Boolean) as Void {
         var p = Store.pct(w);
+        var stale = dataStale || Store.isEst(w);
         var vc = Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
         dc.drawText(DX1, y, _numFont, label, Graphics.TEXT_JUSTIFY_LEFT | vc);
@@ -395,8 +399,8 @@ class T3GaugeView extends WatchUi.View {
     //! Belum ada data: cincin kosong + logo; spinner, atau ikon + kata singkat kalau error.
     //! Busur dekat tombol START = petunjuk "tekan START untuk ambil data" (juga saat error, untuk retry).
     private function drawEmpty(dc as Graphics.Dc, err as Number?) as Void {
-        gauge(dc, 105, GY, -1, -1, false, _logoClaude);
-        gauge(dc, 285, GY, -1, -1, false, _logoGemini);
+        gauge(dc, 105, GY, -1, -1, false, false, _logoClaude);
+        gauge(dc, 285, GY, -1, -1, false, false, _logoGemini);
         if (_loading) {
             spinner(dc, 195, ROW_B);
             return;
@@ -421,9 +425,9 @@ class T3GaugeView extends WatchUi.View {
     //! ps/pw = persen terpakai; panjang busur = sisa.
     //! Cincin dalam dipertebal (10 -> 13 px) karena di jam asli susah dibaca.
     private function gauge(dc as Graphics.Dc, x as Number, y as Number, ps as Number, pw as Number,
-            stale as Boolean, logo as WatchUi.BitmapResource) as Void {
-        ring(dc, x, y, 72, 16, ps, stale);
-        ring(dc, x, y, 50, 13, pw, stale);
+            dimS as Boolean, dimW as Boolean, logo as WatchUi.BitmapResource) as Void {
+        ring(dc, x, y, 72, 16, ps, dimS);
+        ring(dc, x, y, 50, 13, pw, dimW);
         dc.drawBitmap(x - logo.getWidth() / 2, y - logo.getHeight() / 2, logo);
     }
 

@@ -144,8 +144,9 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
         var barX = logo.getWidth() + 6;
-        bar(dc, barX, y - 6, BAR_W, 8, Store.pct(s), stale);
-        bar(dc, barX, y + 7, BAR_W, 6, Store.pct(w), stale);
+        // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama.
+        bar(dc, barX, y - 6, BAR_W, 8, Store.pct(s), stale || Store.isEst(s));
+        bar(dc, barX, y + 7, BAR_W, 6, Store.pct(w), stale || Store.isEst(w));
 
         // Angka utama SELALU tampil (di jam asli, mengganti persen dengan waktu reset bikin angkanya
         // hilang tepat saat paling penting): sisa sesi 5 jam, atau sisa window penentu kalau
@@ -161,8 +162,9 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
             Store.drawClockIcon(dc, x + 6, y, Store.COLOR_TEXT2);
             x += 16;
         }
-        var color = stale ? (ph >= 70 ? Store.levelColor(ph, true) : Store.COLOR_TEXT2)
-                          : (ph >= 70 ? Store.levelColor(ph, false) : Graphics.COLOR_WHITE);
+        var dim = stale || Store.isEst(head);
+        var color = dim ? (ph >= 70 ? Store.levelColor(ph, true) : Store.COLOR_TEXT2)
+                        : (ph >= 70 ? Store.levelColor(ph, false) : Graphics.COLOR_WHITE);
         var pt = Store.pctText(head);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, y, _pctFont, pt, vc);

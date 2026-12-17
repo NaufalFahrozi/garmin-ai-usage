@@ -8,6 +8,7 @@
 //   node sample-snapshot.mjs --pct=42,63,12,5   # persen custom: Claude 5h,week, Gemini 5h,week
 //   node sample-snapshot.mjs --laptop-off       # stale + rx 40 menit lalu -> "Laptop off"
 //   node sample-snapshot.mjs --t3-closed        # stale + rx baru -> "T3 closed"
+//   node sample-snapshot.mjs --reset-passed     # reset sesi Claude sudah lewat 10 menit lalu -> jam: "~100%" (perkiraan)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ const OUT = process.env.SNAPSHOT_FILE || join(HERE, 'out', 'snapshot.json');
 const now = Math.floor(Date.now() / 1000);
 const args = new Set(process.argv.slice(2));
 if (args.has('--help') || args.has('-h')) {
-  console.log('Pakai: node pusher/sample-snapshot.mjs [--kritis] [--stale] [--laptop-off] [--t3-closed] [--pct=c5,cw,g5,gw]');
+  console.log('Pakai: node pusher/sample-snapshot.mjs [--kritis] [--stale] [--laptop-off] [--t3-closed] [--reset-passed] [--pct=c5,cw,g5,gw]');
   process.exit(0);
 }
 const stale = args.has('--stale') || args.has('--laptop-off') || args.has('--t3-closed');
@@ -50,6 +51,8 @@ if (custom) {
   snap.g.s[0] = g5;
   snap.g.w[0] = gw;
 }
+
+if (args.has('--reset-passed')) snap.c.s[1] = now - 10 * 60;
 
 // rx biasanya ditambahkan endpoint saat GET; dev-server menyajikan file apa adanya.
 if (args.has('--laptop-off')) snap.rx = now - 40 * 60;
