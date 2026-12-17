@@ -386,3 +386,27 @@ Nopal: ikon baterai di subdial "jelek banget"; cluster `THU [17] ♡62` "kurang 
 | Neon | T1 (T2 kepenuhan; jarum skala 40–180 cuma bergerak sedikit di HR harian) | Cukup, jangan tambah label; `%` 13 px, center dinamis |
 
 Keputusan: **T1** (mayoritas), dengan kekhawatiran Sonnet soal ukuran dijawab dengan 16 px dan radius ditarik ke r=142 (celah dari indeks). Baterai **tanpa ikon dan tanpa label** (mayoritas), `%` 13 px, angka 16 px saat 100. Always-on menampilkan angka tanggal dan HR melengkung di posisi yang sama supaya nggak lompat saat bangun.
+
+### Ronde 9: Nopal menolak versi lengkung dan fuel gauge, minta eksplorasi tri-compax yang jujur
+
+Nopal menolak teks lengkung dan subdial baterai bergaya mobil (`E/F`), lalu menjelaskan: dia suka bi-compax, tri-compax cuma ingin dicoba, dan area atas bi-compax yang kosong setelah `T3 GAUGE` dibuang harus dimanfaatkan. Neon diminta mendesain mandiri (opsi: quad tanpa tanggal, subdial telemetri HR + tanggal, tumpukan terbuka "Cathedral"), Opus membuat tiga versi (quad, tanggal sebagai angka 12, gabungan). Nopal: empat subdial terlalu penuh; hari + tanggal **wajib**. Dari situ lahir **"Cermin"**: bi-compax, atas gaya Neon C (hari/tanggal + HR), bawah dicerminkan (bar + angka baterai), sehingga baterai terbaca dari bahasa bar tanpa ikon.
+
+| Juri | Pilihan (B1 Cermin / B2 tanggal di 12 / T tri-compax) |
+|---|---|
+| Sonnet | B1 (T: dial ketiga berebut mata dengan kuota; B2: `17` mencuri peran indeks 12, angka kembar) |
+| Hydrogen | B1 (T terasa tiga dial kuota) |
+| Neon | B1 (T: baterai jadi "provider AI ketiga"; B2: sup angka 2×2) |
+
+Kesepakatan perbaikan: HR dan baterai harus beda sekilas (label `BPM`/`PWR`), angka HR/baterai lebih kecil dari angka kuota, HR tidak pernah merah, blok didorong keluar dari sapuan jarum jam, bar lebih tebal.
+
+### Ronde 10: HR jadi gelombang jantung, review menyeluruh (Opus, Neon, Hydrogen)
+
+Nopal suka sekali Cermin, minta review lagi dan minta HR pakai **gelombang jantung** (bar cukup untuk baterai). Tiga gaya: E1 satu detak + titik, E2 jumlah detak ikut HR, E3 sapuan monitor memudar.
+
+| Reviewer | EKG | Catatan penting lain |
+|---|---|---|
+| Opus | E1 (E3 memudar jadi coklat kotor, E2 jadi "cacing") | halo jarum lebih tebal, buang cincin halus subdial, busur AOD lebih redup, titik mingguan lebih besar |
+| Hydrogen | E3, maks 3 detak | baterai kritis jangan merah, label lebih terang, HR tinggi terakota |
+| Neon | E3, maks 3 detak | baterai kritis oranye + `LOW`, teks mikro 12 px, `~` + 3 digit, jarum AOD berisi hitam |
+
+Keputusan: **E3** (mayoritas) dengan ambang detak Hydrogen (1 di bawah 75, jadi saat istirahat tetap satu detak bersih seperti maunya Opus) dan kepala 2 px / ekor 1,2 px; merah eksklusif kuota; label 12 px; titik mingguan r=3,5; angka 3 digit 21 px + tilde superscript; halo jarum 3 px; yang diredupkan saat tertimpa jarum cuma bar/gelombang (angka tetap terang). Cincin halus subdial **dipertahankan** (Neon/Hydrogen memujinya, hanya Opus yang mau membuang).
