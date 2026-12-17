@@ -12,6 +12,7 @@ import {
 function createFakeRedis() {
   const kv = new Map<string, unknown>();
   const lists = new Map<string, string[]>();
+  const hashes = new Map<string, Record<string, unknown>>();
   const calls: string[] = [];
   const fake = {
     async get(key: string) {
@@ -40,6 +41,13 @@ function createFakeRedis() {
           });
           return pipe;
         },
+        hset(key: string, fields: Record<string, unknown>) {
+          ops.push(() => {
+            calls.push(`hset:${key}`);
+            hashes.set(key, { ...(hashes.get(key) ?? {}), ...fields });
+          });
+          return pipe;
+        },
         async exec() {
           ops.forEach((op) => op());
           return [];
@@ -47,12 +55,17 @@ function createFakeRedis() {
       };
       return pipe;
     },
+    async hgetall(key: string) {
+      calls.push(`hgetall:${key}`);
+      const h = hashes.get(key);
+      return h && Object.keys(h).length > 0 ? h : null;
+    },
     async lrange(key: string, start: number, stop: number) {
       calls.push(`lrange:${key}`);
       return (lists.get(key) ?? []).slice(start, stop + 1);
     },
   };
-  return { redis: fake as unknown as RedisClient, calls };
+  return { redis: fake as unknown as RedisClient, calls, hashes };
 }
 
 const ENV = {

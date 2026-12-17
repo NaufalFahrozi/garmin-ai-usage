@@ -154,6 +154,20 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 
 - Server menambahkan `rx` (waktu terima, Unix detik) lalu `LPUSH` + `LTRIM 0 199` (pipeline) ke list Redis `t3-gauge:diag:watch` (bisa diganti lewat env `DIAG_STORAGE_KEY`). Hanya **200 entri terakhir** yang disimpan.
 - Biaya kuota: +2 command Upstash per `GET /api/usage` ber-header (total 3 command per GET: `GET` snapshot + pipeline `LPUSH`/`LTRIM`), dengan **0 invocation Vercel tambahan**. Memperhitungkan background 5 menit + glance + app, tambahannya ~21.500–26.300 command/bulan (lihat `docs/kuota-layanan.md`).
+- Kalau header memuat `bat`, pipeline yang sama menambah satu `HSET` ke riwayat baterai per jam (bagian 3b). `HSET` cuma dikirim kalau pasangan (jam, `bat`) berbeda dari yang terakhir ditulis instance itu, jadi biasanya ~1–2 command per jam, bukan per request.
+
+### 3b. Riwayat baterai jam (per jam, 14 hari)
+
+Tujuan: angka objektif pemakaian baterai per hari supaya optimasi jam bisa diukur sebelum/sesudah.
+
+- **Penyimpanan:** satu hash Redis `t3-gauge:diag:battery` (ganti lewat env `BATTERY_STORAGE_KEY`) yang dipakai sebagai ring buffer 336 slot (14 hari x 24 jam). Field = `floor(rx / 3600) % 336`, nilai = `rx:bat:src` (mis. `1797252120:98:b`, `src` `-` kalau header nggak menyebutnya). Request berikutnya di jam yang sama menimpa slot itu (sampel terakhir menang), dan slot milik 14 hari lalu tertimpa slot yang sama hari ini, jadi hash nggak pernah lebih dari 336 field (~9 KB) dan nggak butuh `LTRIM`/`HDEL`/`EXPIRE`. Waktu sampel = waktu terima server (`rx`), bukan jam jam tangan.
+- **Biaya:** `HSET` ikut pipeline `LPUSH`/`LTRIM` yang sudah ada (tetap 1 HTTP round trip). Dedupe di memori instance: `HSET` dilewati kalau (jam, `bat`) sama dengan yang terakhir ditulis. Biasanya ~1–2 command per jam (~1,5–3 ribu/bulan); batas atas kalau semua `GET` menulis ~13 ribu/bulan. Dedupe itu best effort per instance (instance dingin menulis ulang sekali), nggak memengaruhi kebenaran data selain kemungkinan selisih 1% di jam yang sama.
+- **Laju pengurasan** (`GET /api/diag` -> `watch.batteryHistory.drain.h24` dan `.d7`, jendela 24 jam dan 7 hari mundur dari sekarang). Sampel diurutkan, lalu tiap pasangan berurutan (a, b) diperlakukan begini:
+  - `b.bat > a.bat` = cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.chargingHours`;
+  - jarak waktu > 3 jam = jam jauh dari HP atau mati, bisa menyembunyikan sesi cas, pasangan **dibuang** dan waktunya dihitung ke `excluded.gapHours`;
+  - selain itu: `turun = a.bat - b.bat` selama `dt` detik (bat sama = turun 0).
+  - `pctPerDay = jumlah(turun) / jumlah(dt) x 86400`, satu desimal. `dataHours` = jumlah `dt` yang dipakai, `pairs` = jumlah pasangan. `null` kalau belum ada pasangan yang bisa dipakai.
+  - Keterbatasan: baterai dalam bilangan bulat (selisih beruntun saling menghapus kecuali di ujung segmen, jadi galat ~±1% per segmen tanpa cas), dan saat jam di charger penuh (100% terus) waktunya dihitung sebagai turun 0 sehingga laju sedikit terlalu rendah. Bandingkan dua kondisi lewat `dataHours` yang cukup (> ~20 jam untuk 24h) dan jam yang sama-sama tanpa cas panjang.
 
 ---
 
@@ -163,7 +177,9 @@ Untuk debugging dari laptop, bukan untuk jam.
 
 **Autentikasi:** `Authorization: Bearer <PUSH_SECRET>` (wajib, perbandingan timing-safe). `READ_TOKEN` dan `?t=` ditolak `401`.
 
-**Query:** `?limit=N` = jumlah `events` yang dikembalikan, default 50, di-clamp ke 1..200 (nilai bukan bilangan bulat jatuh ke default).
+**Query:**
+- `?limit=N` = jumlah `events` yang dikembalikan, default 50, di-clamp ke 1..200 (nilai bukan bilangan bulat jatuh ke default).
+- `?battery=N` = sertakan `N` sampel baterai per jam terbaru di `watch.batteryHistory.series` (terlama dulu), 0..336; default 0 (tanpa seri).
 
 **Response `200 OK`** (`Content-Type: application/json`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`):
 
@@ -190,12 +206,25 @@ Untuk debugging dari laptop, bukan untuk jam.
       "bleSkips": 3,
       "topErrors": [ { "code": -104, "count": 12 }, { "code": -2, "count": 3 } ]
     },
+    "batteryHistory": {
+      "windowDays": 14,
+      "samples": 300,
+      "firstAt": 1796044800,
+      "lastAt": 1797252120,
+      "drain": {
+        "h24": { "pctPerDay": 18.2, "dataHours": 20, "pairs": 20 },
+        "d7": { "pctPerDay": 21, "dataHours": 140.5, "pairs": 140 }
+      },
+      "excluded": { "chargingHours": 6, "gapHours": 0 },
+      "series": [ { "t": 1797248520, "bat": 91, "src": "b" } ]
+    },
     "events": [ { "v": 1, "src": "b", "rx": 1797252120 } ]
   }
 }
 ```
 *(angka contoh karangan)*
 
+- `watch.batteryHistory`: ringkasan riwayat baterai per jam (bagian 3b; `series` hanya muncul dengan `?battery=N`). `null` kalau pembacaannya gagal, bagian lain laporan tetap keluar.
 - `snapshot`: info snapshot usage terakhir (`null` kalau belum ada atau gagal dibaca).
 - `watch.latest` / `lastSeenAgeSec`: entri terbaru dan umurnya (`null` kalau belum ada).
 - `watch.count` dan `summary` dihitung dari **semua entri tersimpan (maks 200)**; `events` (terbaru dulu) dipotong sesuai `limit`.
@@ -268,6 +297,8 @@ Suite `test/usage.test.ts` menguji:
 
 Suite `test/store.test.ts` menguji store snapshot dan store diag memakai satu client Redis bersama (client palsu bisa di-inject).
 - End-to-end HTTP `fetch()` ke server lokal
+
+Suite `test/battery.test.ts` menguji sandi/urai sampel, ring buffer 336 slot (slot 14 hari lalu tertimpa), dedupe `HSET`, perhitungan laju pengurasan (pasangan cas dan jarak > 3 jam dibuang, jendela 24 jam/7 hari), `?battery=N`, dan `batteryHistory: null` saat cuma pembacaan baterai yang gagal.
 
 Suite `test/diag.test.ts` menguji:
 - Parser `X-T3G-Diag`: semua key valid, wajib `v=1`, key asing & nilai di luar batas dibuang, header > 256 byte / non-ASCII ditolak, key dobel dan `__proto__` tidak bisa menimpa apa pun

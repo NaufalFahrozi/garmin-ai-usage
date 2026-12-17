@@ -8,8 +8,9 @@ Satu request ke endpoint = 1 invocation Vercel Function:
 
 - `GET /api/usage` (tanpa header diag) → `store.get()` → **1 command Redis** (`GET`)
 - `GET /api/usage` (dengan header `X-T3G-Diag` dari jam v0.3.0+) → `store.get()` + pipeline `LPUSH` & `LTRIM 0 199` → **3 command Redis** (masih **1 invocation Vercel**)
+- `GET /api/usage` dengan header diag yang memuat `bat`: pipeline yang sama menambah `HSET` riwayat baterai per jam, tapi cuma kalau pasangan (jam, `bat`) berbeda dari yang terakhir ditulis instance itu → **+1 command, kira-kira 1–2 kali per jam** (bukan tiap request)
 - `PUT /api/usage` → `store.set()` → **1 command Redis** (`SET`)
-- `GET /api/diag` (manual dari laptop via `pusher/health.mjs`) → `store.get()` + `LRANGE` → **2 command Redis**
+- `GET /api/diag` (manual dari laptop via `pusher/health.mjs`) → `store.get()` + `LRANGE` + `HGETALL` riwayat baterai → **3 command Redis**
 
 Request yang ditolak (401/413) nggak menyentuh Redis, tapi tetap dihitung sebagai invocation.
 
@@ -33,11 +34,12 @@ T3 sendiri juga memperbarui cache limit tanpa disuruh. Waktu dicek, umur cache b
 | GET background (3 cmd/GET) | 8.640 / 8.640 | 25.920 / 25.920 |
 | GET glance (3 cmd/GET) | ~3.000 / ~1.500 | ~9.000 / ~4.500 |
 | GET app + START (3 cmd/GET) | ~1.500 / ~600 | ~4.500 / ~1.800 |
-| **Total** | **~56.300 / ~20.700** | **~82.600 / ~42.200** |
+| HSET riwayat baterai (per jam, dedupe) | 0 (ikut GET di atas) | ~13.100 (batas atas: semua GET menulis) / ~2.000 |
+| **Total** | **~56.300 / ~20.700** | **~95.700 / ~44.200** |
 
 *(Asumsi PUT: worst = angka berubah tiap menit 24/7; realistis = laptop nyala ~12 jam/hari, heartbeat 10 menit + perubahan saat dipakai. Glance: 100x vs 50x lihat/hari; app: 50x vs 20x/hari. `GET /api/diag` manual dari laptop kecil banget dan diabaikan.)*
 
-- **Upstash free tier: 500.000 command per bulan**, tanpa batas harian. Termasuk telemetri `X-T3G-Diag`, worst case terpakai **~16,5%**, realistis **~8,4%**. Bandwidth: ~300 byte x 56 ribu ≈ 17 MB dari jatah 10 GB. Sejak jam v0.3.3 header diag bisa sampai ~240 byte (anggaran jam; server tetap membatasi 256 byte) dan tiap entri JSON di Redis jadi ~350–450 byte: jumlah command **nggak berubah** (tetap 3 per GET), bandwidth naik jadi kira-kira ~500 byte x 56 ribu ≈ 28 MB, dan list 200 entri ≈ 90 KB dari 256 MB data.
+- **Upstash free tier: 500.000 command per bulan**, tanpa batas harian. Termasuk telemetri `X-T3G-Diag` dan riwayat baterai, worst case terpakai **~19,1%**, realistis **~8,8%**. Bandwidth: ~300 byte x 56 ribu ≈ 17 MB dari jatah 10 GB. Sejak jam v0.3.3 header diag bisa sampai ~240 byte (anggaran jam; server tetap membatasi 256 byte) dan tiap entri JSON di Redis jadi ~350–450 byte: jumlah command **nggak berubah** (tetap 3 per GET), bandwidth naik jadi kira-kira ~500 byte x 56 ribu ≈ 28 MB, dan list 200 entri ≈ 90 KB dari 256 MB data. Hash riwayat baterai paling banyak 336 field (~9 KB).
 - **Vercel Hobby:** docs saat ini menulis 1.000.000 invocation per bulan. Ada halaman lama dan laporan komunitas yang menyebut 100.000. Karena telemetri menumpang di `GET /api/usage`, jumlah invocation nggak bertambah—pakai angka terkecil pun, worst case cuma ~56% dan yang realistis ~21%.
 
 ## Sumber (dicek 14 Des 2026)

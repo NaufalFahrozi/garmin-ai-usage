@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  batterySlot,
+  summarizeBattery,
+  encodeBatterySample,
+  samplesFromHash,
+} from '../lib/battery.ts';
+import {
   MAX_DIAG_HEADER_BYTES,
   parseDiagHeader,
   parseDotted,
@@ -58,13 +64,25 @@ function createMemoryStore(initial: StoredSnapshot | null = null): UsageStore {
 }
 
 /** Mirrors the Upstash store: LPUSH + LTRIM 0..199, JSON round-trip on read. */
-function createMemoryDiagStore(): DiagStore & { raw: string[] } {
+function createMemoryDiagStore(): DiagStore & { raw: string[]; batteryHash: Record<string, string> } {
   const raw: string[] = [];
+  const batteryHash: Record<string, string> = {};
   return {
     raw,
+    batteryHash,
     async pushDiag(entry) {
       raw.unshift(JSON.stringify(entry));
       raw.length = Math.min(raw.length, 200);
+      if (entry.bat !== undefined) {
+        batteryHash[batterySlot(entry.rx)] = encodeBatterySample({
+          ts: entry.rx,
+          bat: entry.bat,
+          src: entry.src ?? null,
+        });
+      }
+    },
+    async getBattery(nowSec) {
+      return samplesFromHash(batteryHash, nowSec);
     },
     async getDiags(limit) {
       return raw
@@ -80,6 +98,9 @@ const failingDiagStore: DiagStore = {
     throw new Error('redis down');
   },
   async getDiags() {
+    throw new Error('redis down');
+  },
+  async getBattery() {
     throw new Error('redis down');
   },
 };
@@ -528,6 +549,9 @@ describe('X-T3G-Diag piggyback on GET /api/usage', () => {
       async getDiags() {
         return [];
       },
+      async getBattery() {
+        return [];
+      },
     };
     const start = Date.now();
     const res = await handleUsageRequest(usageGet(FULL_HEADER), {
@@ -597,6 +621,7 @@ describe('GET /api/diag', () => {
         lastSeenAgeSec: null,
         count: 0,
         summary: summarizeDiags([]),
+        batteryHistory: summarizeBattery([], 5000),
         events: [],
       },
     });

@@ -16,6 +16,7 @@ import {
   createResetTracker,
   parseHistoryLines,
   formatHistoryReport,
+  formatBatteryDrain,
   redact,
   describeError,
 } from './health.mjs';
@@ -573,4 +574,60 @@ test('health.mjs --history --raw prints raw lines and reads the rotated history.
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('formatBatteryDrain renders drain rates and degrades gracefully', () => {
+  const history = {
+    windowDays: 14,
+    samples: 200,
+    drain: {
+      h24: { pctPerDay: 18.2, dataHours: 20, pairs: 20 },
+      d7: { pctPerDay: 21, dataHours: 150.5, pairs: 150 },
+    },
+    excluded: { chargingHours: 3, gapHours: 0 },
+  };
+  assert.equal(
+    formatBatteryDrain(history),
+    '18.2%/day (24h, 20h data), 21%/day (7d, 150.5h data), excl. charging; skipped 3h charging + 0h gaps (7d)',
+  );
+  assert.equal(formatBatteryDrain(undefined), null);
+  assert.equal(formatBatteryDrain({ samples: 0, drain: history.drain }), 'no hourly battery samples yet (collected from the next watch request)');
+  assert.match(
+    formatBatteryDrain({ samples: 3, drain: { h24: { pctPerDay: null, dataHours: 0 }, d7: { pctPerDay: null, dataHours: 0 } } }),
+    /^n\/a \(24h\), n\/a \(7d\), excl\. charging/,
+  );
+});
+
+test('formatHealthReport shows the Drain line in the remote section only when the endpoint sends batteryHistory', () => {
+  const base = (batteryHistory) => formatHealthReport({
+    generatedAt: 1797325000,
+    windowHours: 24,
+    pusher: { eventsFileExists: false },
+    remote: {
+      ok: true,
+      status: 200,
+      url: 'https://t3-gauge.vercel.app/api/diag',
+      data: {
+        v: 1,
+        now: 1797325000,
+        snapshot: null,
+        watch: {
+          latest: { rx: 1797324980, src: 'b', bat: 98, ver: '0.5.0' },
+          lastSeenAgeSec: 20,
+          count: 5,
+          summary: { battery: { latest: 98, min: 82, max: 100 } },
+          batteryHistory,
+          events: [],
+        },
+      },
+    },
+    usbLogs: { present: false, path: 'watch/out/logs' },
+  });
+  const withDrain = base({
+    samples: 100,
+    drain: { h24: { pctPerDay: 18, dataHours: 22 }, d7: { pctPerDay: 21, dataHours: 140 } },
+    excluded: { chargingHours: 0, gapHours: 0 },
+  });
+  assert.match(withDrain, /Drain       : 18%\/day \(24h, 22h data\), 21%\/day \(7d, 140h data\), excl\. charging\n/);
+  assert.doesNotMatch(base(undefined), /Drain/);
 });

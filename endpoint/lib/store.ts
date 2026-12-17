@@ -1,5 +1,12 @@
 import { Redis } from '@upstash/redis';
 import {
+  batterySlot,
+  encodeBatterySample,
+  hourIndex,
+  samplesFromHash,
+  type BatterySample,
+} from './battery.ts';
+import {
   MAX_DIAG_ENTRIES,
   sanitizeDiagEntry,
   type DiagEntry,
@@ -17,14 +24,20 @@ export interface UsageStore {
 }
 
 export interface DiagStore {
-  /** Prepends an entry and keeps only the newest MAX_DIAG_ENTRIES. */
+  /**
+   * Prepends an entry and keeps only the newest MAX_DIAG_ENTRIES. An entry with `bat` also
+   * updates the hourly battery ring buffer in the same pipeline (one HTTP round trip).
+   */
   pushDiag(entry: DiagEntry): Promise<void>;
   /** Newest first; invalid entries are skipped. */
   getDiags(limit: number): Promise<DiagEntry[]>;
+  /** Hourly battery samples of the last 14 days, oldest first. */
+  getBattery(nowSec: number): Promise<BatterySample[]>;
 }
 
 const DEFAULT_STORAGE_KEY = 't3-gauge:latest';
 const DEFAULT_DIAG_STORAGE_KEY = 't3-gauge:diag:watch';
+const DEFAULT_BATTERY_STORAGE_KEY = 't3-gauge:diag:battery';
 
 function isValidStoredSnapshot(value: unknown): value is StoredSnapshot {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -41,7 +54,7 @@ function isValidStoredSnapshot(value: unknown): value is StoredSnapshot {
 }
 
 /** The subset of the Upstash client the stores use; tests inject a fake. */
-export type RedisClient = Pick<Redis, 'get' | 'set' | 'pipeline' | 'lrange'>;
+export type RedisClient = Pick<Redis, 'get' | 'set' | 'pipeline' | 'lrange' | 'hgetall'>;
 
 export function createRedis(env: Record<string, string | undefined>): Redis {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
@@ -100,13 +113,28 @@ export function createUpstashDiagStore(
   redis: RedisClient = getDefaultRedis(env),
 ): DiagStore {
   const key = env.DIAG_STORAGE_KEY || DEFAULT_DIAG_STORAGE_KEY;
+  const batteryKey = env.BATTERY_STORAGE_KEY || DEFAULT_BATTERY_STORAGE_KEY;
+  // Last battery sample this process wrote, so the many requests inside one hour that
+  // report the same percentage cost no extra Redis command (best effort, per instance).
+  let lastBattery: { hour: number; bat: number } | null = null;
 
   return {
     async pushDiag(entry: DiagEntry): Promise<void> {
       const pipeline = redis.pipeline();
       pipeline.lpush(key, JSON.stringify(entry));
       pipeline.ltrim(key, 0, MAX_DIAG_ENTRIES - 1);
+
+      let written: { hour: number; bat: number } | null = null;
+      if (entry.bat !== undefined) {
+        const hour = hourIndex(entry.rx);
+        if (lastBattery?.hour !== hour || lastBattery.bat !== entry.bat) {
+          const sample: BatterySample = { ts: entry.rx, bat: entry.bat, src: entry.src ?? null };
+          pipeline.hset(batteryKey, { [batterySlot(entry.rx)]: encodeBatterySample(sample) });
+          written = { hour, bat: entry.bat };
+        }
+      }
       await pipeline.exec();
+      if (written) lastBattery = written;
     },
 
     async getDiags(limit: number): Promise<DiagEntry[]> {
@@ -118,6 +146,11 @@ export function createUpstashDiagStore(
         if (entry) entries.push(entry);
       }
       return entries;
+    },
+
+    async getBattery(nowSec: number): Promise<BatterySample[]> {
+      const hash = await redis.hgetall<Record<string, unknown>>(batteryKey);
+      return samplesFromHash(hash, nowSec);
     },
   };
 }

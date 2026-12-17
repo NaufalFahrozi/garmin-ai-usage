@@ -3,6 +3,7 @@ import {
   extractReadToken,
   timingSafeTokenEqual,
 } from './auth.ts';
+import { MAX_BATTERY_SERIES, summarizeBattery, type BatteryHistory } from './battery.ts';
 import {
   DIAG_HEADER,
   MAX_DIAG_ENTRIES,
@@ -238,6 +239,18 @@ export function parseDiagLimit(request: Request): number {
   return Math.min(MAX_DIAG_ENTRIES, Math.max(1, n));
 }
 
+/** `?battery=N`: include the newest N raw hourly battery samples (0 or absent = none; max 336). */
+export function parseBatterySeriesLimit(request: Request): number {
+  let raw: string | null = null;
+  try {
+    raw = new URL(request.url).searchParams.get('battery');
+  } catch {
+    return 0;
+  }
+  if (raw === null || !/^-?\d{1,9}$/.test(raw.trim())) return 0;
+  return Math.min(MAX_BATTERY_SERIES, Math.max(0, Number(raw.trim())));
+}
+
 async function handleDiagGet(
   request: Request,
   deps: ResolvedDeps,
@@ -256,6 +269,7 @@ async function handleDiagGet(
   }
 
   const limit = parseDiagLimit(request);
+  const seriesLimit = parseBatterySeriesLimit(request);
   const now = deps.nowSec();
 
   const snapshotPromise = (async () => {
@@ -278,20 +292,42 @@ async function handleDiagGet(
     }
   })();
 
+  const diagStore = (() => {
+    try {
+      return deps.diagStore ?? getDefaultDiagStore();
+    } catch {
+      return null;
+    }
+  })();
+
+  // Battery history is optional: a failure here must not hide the rest of the report.
+  const batteryPromise = (async (): Promise<BatteryHistory | null> => {
+    try {
+      if (!diagStore) return null;
+      return summarizeBattery(await diagStore.getBattery(now), now, seriesLimit);
+    } catch (err) {
+      console.error(
+        '[api/diag] failed to read battery history:',
+        err instanceof Error ? err.message : 'unknown error',
+      );
+      return null;
+    }
+  })();
+
   let entries;
   try {
-    const diagStore = deps.diagStore ?? getDefaultDiagStore();
+    if (!diagStore) throw new Error('diag store unavailable');
     // Summary always covers everything kept (up to 200); events are sliced.
     entries = await diagStore.getDiags(MAX_DIAG_ENTRIES);
   } catch (err) {
-    await snapshotPromise;
+    await Promise.all([snapshotPromise, batteryPromise]);
     console.error(
       '[api/diag] failed to read diags:',
       err instanceof Error ? err.message : 'unknown error',
     );
     return jsonResponse({ error: 'storage_error' }, 500);
   }
-  const snapshot = await snapshotPromise;
+  const [snapshot, batteryHistory] = await Promise.all([snapshotPromise, batteryPromise]);
 
   const latest = entries[0] ?? null;
   return jsonResponse(
@@ -304,6 +340,7 @@ async function handleDiagGet(
         lastSeenAgeSec: latest ? Math.max(0, now - latest.rx) : null,
         count: entries.length,
         summary: summarizeDiags(entries),
+        batteryHistory,
         events: entries.slice(0, limit),
       },
     },

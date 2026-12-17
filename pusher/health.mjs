@@ -438,6 +438,35 @@ export function summarizeHistory(records, sinceSec = -Infinity, nowSec = Math.fl
   };
 }
 
+/**
+ * One-line battery drain from /api/diag `watch.batteryHistory`, e.g.
+ * `18.2%/day (24h, 20.0h data), 21.0%/day (7d, 150.0h data), excl. charging`.
+ * Returns null when the endpoint predates the feature or no hourly samples exist yet.
+ */
+export function formatBatteryDrain(history) {
+  if (!history || typeof history !== 'object') return null;
+  const parts = [];
+  for (const [key, label] of [['h24', '24h'], ['d7', '7d']]) {
+    const w = history.drain?.[key];
+    if (!w) continue;
+    if (Number.isFinite(w.pctPerDay)) {
+      const hours = Number.isFinite(w.dataHours) ? `, ${w.dataHours}h data` : '';
+      parts.push(`${w.pctPerDay}%/day (${label}${hours})`);
+    } else {
+      parts.push(`n/a (${label})`);
+    }
+  }
+  if (!parts.length) return null;
+  if (!Number.isFinite(history.samples) || history.samples === 0) {
+    return `no hourly battery samples yet (collected from the next watch request)`;
+  }
+  const ex = history.excluded;
+  const skipped = ex && (ex.chargingHours > 0 || ex.gapHours > 0)
+    ? `; skipped ${ex.chargingHours ?? 0}h charging + ${ex.gapHours ?? 0}h gaps (7d)`
+    : '';
+  return `${parts.join(', ')}, excl. charging${skipped}`;
+}
+
 export function formatHistoryReport(out) {
   const h = out.history;
   const nowSec = out.generatedAt ?? Math.floor(Date.now() / 1000);
@@ -906,6 +935,8 @@ export function formatHealthReport(report) {
           : '';
         lines.push(`  Battery     : ${sum.battery.latest}%${minMax}`);
       }
+      const drainLine = formatBatteryDrain(watch.batteryHistory);
+      if (drainLine) lines.push(`  Drain       : ${drainLine}`);
       if (sum.lastError && sum.lastError.code != null) {
         const atTxt = Number.isFinite(sum.lastError.at)
           ? ` (${fmtDuration(Math.max(0, remoteNow - sum.lastError.at))} ago)`
