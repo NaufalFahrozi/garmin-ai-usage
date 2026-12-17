@@ -11,6 +11,7 @@
 //   node watch/build.mjs            # build watch/bin/T3Gauge.prg
 //   node watch/build.mjs --run      # build lalu jalankan di simulator (simulator harus sudah terbuka)
 //   node watch/build.mjs --profile  # build dengan profiling (-k): jam asli menulis GARMIN/APPS/LOGS/T3GAUGE.PRF
+//   node watch/build.mjs --test     # build dengan unit test (--unit-test) ke bin/T3Gauge-test.prg (dipakai watch/test.mjs)
 //                                   # (buka di simulator File > View Profiler > Load; SDK docs Core_Topics/Profiling)
 //
 // Env (atau isi watch/.env):
@@ -28,10 +29,11 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log('Pakai: node watch/build.mjs [--run] [--profile]');
+  console.log('Pakai: node watch/build.mjs [--run] [--profile] [--test]');
   console.log('  --run       Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
   console.log('  --profile   Build dengan profiling (monkeyc -k); di jam asli menghasilkan GARMIN/APPS/LOGS/T3GAUGE.PRF');
   console.log('              (tarik pakai node watch/logs.mjs, buka di simulator: File > View Profiler > Load)');
+  console.log('  --test      Build dengan unit test (monkeyc --unit-test) ke bin/T3Gauge-test.prg; jalankan lewat node watch/test.mjs');
   console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
   process.exit(0);
 }
@@ -62,7 +64,7 @@ if (url || token || process.env.NOTIFY === '0') {
     `    const READ_TOKEN = ${mcString(token)};\n` +
     `    const NOTIFY = ${process.env.NOTIFY === '0' ? 'false' : 'true'};\n` +
     '}\n');
-  writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local\n');
+  writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local;../shared\n');
   jungles.push(localJungle);
   console.log(`config lokal: URL ${url ? maskUrl(url) : 'server lokal simulator'}, token ${token ? 'ada' : 'kosong'}, notifikasi ${process.env.NOTIFY === '0' ? 'mati' : 'nyala'}`);
 } else {
@@ -71,11 +73,12 @@ if (url || token || process.env.NOTIFY === '0') {
   console.log('config default: server lokal simulator, tanpa token');
 }
 
-const out = join(HERE, 'bin', 'T3Gauge.prg');
+const unitTest = process.argv.includes('--test');
+const out = join(HERE, 'bin', unitTest ? 'T3Gauge-test.prg' : 'T3Gauge.prg');
 mkdirSync(dirname(out), { recursive: true });
 const profile = process.argv.includes('--profile');
 execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
-  '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(profile ? ['-k'] : [])], { stdio: 'inherit' });
+  '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(profile ? ['-k'] : []), ...(unitTest ? ['--unit-test'] : [])], { stdio: 'inherit' });
 if (profile) console.log('build profiling (-k): pasang ke jam, jalankan app, lalu tarik T3GAUGE.PRF pakai node watch/logs.mjs');
 
 if (process.argv.includes('--run')) {

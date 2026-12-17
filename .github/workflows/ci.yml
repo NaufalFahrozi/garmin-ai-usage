@@ -52,6 +52,7 @@ jobs:
           node watch/build.mjs --help > /dev/null
           node watch/install.mjs --help > /dev/null
           node watch/logs.mjs --help > /dev/null
+          node watch/test.mjs --help > /dev/null
       - name: Sample snapshots (normal, critical, stale)
         run: |
           for flags in "" "--kritis" "--stale" "--laptop-off" "--t3-closed"; do
