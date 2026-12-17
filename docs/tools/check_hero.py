@@ -2,8 +2,10 @@
 
   python docs/tools/check_hero.py docs/media/hero.webp <sheet.png>
 """
-import sys, numpy as np
+import sys
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
 src, out = sys.argv[1], sys.argv[2]
 im = Image.open(src)
 frames, t = [], 0
@@ -15,11 +17,25 @@ for i in range(im.n_frames):
     frames.append((t, f))
     t += d
     a = np.array(f)[:, :, 3]
-    border_max = max(border_max, int(a[0].max()), int(a[-1].max()),
-                     int(a[:40, :40].max()), int(a[:40, -40:].max()), int(a[-40:, :40].max()), int(a[-40:, -40:].max()))
+    border_max = max(
+        border_max,
+        int(a[:40, :40].max()),
+        int(a[:40, -40:].max()),
+        int(a[-40:, :40].max()),
+        int(a[-40:, -40:].max()),
+    )
 print("frames", im.n_frames, "size", im.size, "duration_ms", t, "loop", im.info.get("loop"), "max alpha in corners", border_max)
-picks = [(500, "0.5s normal"), (2200, "2.2s draining"), (3700, "3.7s near limit"), (4150, "4.15s slide"),
-         (5000, "5.0s Claude"), (6500, "6.5s Gemini"), (7800, "7.8s alert"), (8700, "8.7s refill")]
+
+picks = [
+    (500, "0.5s face healthy"),
+    (2400, "2.4s draining"),
+    (3600, "3.6s AOD"),
+    (4380, "4.38s hold launch"),
+    (5100, "5.1s app P1"),
+    (6050, "6.05s Claude"),
+    (7050, "7.05s Gemini"),
+    (8000, "8.0s alert"),
+]
 w, h = im.size
 s = 0.62
 tw, th = int(w * s), int(h * s)

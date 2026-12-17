@@ -2,28 +2,32 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-17
 
-Version 0.5.0 in progress: a dedicated watch face. Installed on the real watch for testing; not released yet.
+Dedicated chronograph watch face (**T3 Gauge Face**, "Cermin" design), complication bridge from the companion app, offline reset estimates, and a refreshed README visual showcase. Verified on a real Garmin Forerunner 165 (`fw 29.52`, Connect IQ `5.2.0`): private complication subscription works with 0 extra fetches (`23.2 KB / 60 KB` app background peak RAM, `0` crashes), live Garmin HR and battery display properly, hand auto-swap keeps numbers legible, Always-On Display renders cleanly, and touch-and-hold launches the T3 Gauge app.
 
 ### Watch face (new, `face/`)
-- **T3 Gauge Face** ("Cermin" design, `docs/desain-watchface.md`): bi-compax chronograph with Claude (9 o'clock) and Gemini (3 o'clock) subdials showing the 5-hour quota left, day and date plus heart rate with a heartbeat trace at the top, a 10-bar battery meter at the bottom, block hands with a terracotta cursor tip. Red is reserved for critical quota (battery low is orange, high heart rate is terracotta). A small red dot marks a provider whose weekly quota is at 10% or less.
-- Always-on layout with skeleton hands, dim quota arcs and a 4-step burn-in shift (about 2–3.5% of pixels lit in the simulator). Touch and hold opens the T3 Gauge app.
-- Quota comes from the app through a private complication (no second background fetch); heart rate and battery come from Garmin's own complications. Fonts: JetBrains Mono (plain zero) and Roboto Condensed Medium bitmap subsets (both OFL).
-- Build and install: `node watch/build.mjs --face [--sample <state>]`, `node watch/install.mjs --face`, unit tests `node watch/test.mjs --face`.
+- **T3 Gauge Face** ("Cermin" design, `docs/desain-watchface.md`): bi-compax chronograph with Claude (9 o'clock) and Gemini (3 o'clock) 270° subdials showing 5-hour quota left, day/date plus live heart rate with a sweeping monitor EKG trace (`1`/`2`/`3` beats by HR zone, flat line off-wrist) at 12 o'clock, a 10-bar battery meter at 6 o'clock, and rhodium block hands with a `3 px` black halo and terracotta cursor tip.
+- Red is reserved exclusively for critical quota (`≤ 10%` left or weekly critical dot); high heart rate (`≥ 145 BPM`) shifts to terracotta, and low battery shifts to amber (`≤ 20%`) / orange `LOW` (`≤ 10%`). Subdial numerals automatically swap above the hub whenever the main hands cross them.
+- Always-on layout with skeleton hands, dimmed thin quota arcs, and a 4-step burn-in shift (`~2–3.5%` lit pixels in the simulator). Touch and hold anywhere on the dial opens the T3 Gauge app (`Complications.exitTo`).
+- Quota comes from the companion app through a private complication (`"T3 Gauge data"`, `0` extra network fetches); heart rate and battery come from Garmin's native complications. Fonts: JetBrains Mono (plain zero) and Roboto Condensed Medium bitmap subsets (both OFL).
+- Build, test, and install: `node watch/build.mjs --face [--sample <state>]`, `node watch/install.mjs --face`, `node watch/test.mjs --face` (16 unit tests).
 
 ### Watch app
-- Publishes three complications: Claude and Gemini 5-hour quota left (public, for any watch face that supports Connect IQ complications) and a private data payload for T3 Gauge Face. Published after every background run and foreground fetch.
-- After a window's reset time passes without new data, the app and glance show an estimated `~100%` (dimmed) instead of `--`. Notifications are unchanged.
+- Publishes three complications: Claude and Gemini 5-hour quota left (public, for compatible watch faces) and a private data payload for T3 Gauge Face. Published after every background run, glance fetch, and foreground app fetch (`23.2 KB / 60 KB` background peak RAM verified on FR165).
+- After a window's reset time passes without new data, the app and glance show a dimmed estimated `~100%` instead of `--`. Notifications are unchanged.
 - `Diag.APP_VERSION` is `0.5.0`.
 
-### Shared / tooling
-- `shared/Quota.mc`: payload encode/decode and display rules shared by the app and the watch face, with Run No Evil unit tests (`node watch/test.mjs`).
+### Shared & tooling
+- `shared/Quota.mc`: payload encode/decode and display rules shared by the app and watch face, with Connect IQ Run No Evil unit tests (`node watch/test.mjs` — 8 app tests + 16 face tests).
 - `pusher/sample-snapshot.mjs --reset-passed`; `watch/tools/make-font.py --plain-zero --wght`.
 - Quota projections are cancelled (owner decision).
 
-### Docs tooling
-- `docs/tools/capture_sim.py` now always restores `simulator.ini` and stops the dev server even if the simulator fails to start, creates the `SS_OUT` folder, seeds the stale state when `SS_ONLY` asks for `app-error.png` alone, and serves its sample snapshot from a temp file instead of `pusher/out/snapshot.json`. CI also syntax-checks `docs/tools/*.py`.
+### Docs & README showcase
+- Upgraded `docs/media/hero.webp` (`60 FPS`, 2x supersampled, transparent RGBA, `1.25 MB`, 9.6s seamless loop): Cermin watch face with sweeping second hand, live EKG, quota drain, Always-On Display, touch-and-hold launch ripple, app pages, and critical alert.
+- Added theme-aware animated watch face anatomy diagrams (`docs/media/face-anatomy-{dark,light}.svg` via `docs/tools/make_face_svgs.py`) and upgraded the 2-tier v0.5.0 architecture diagram (`docs/media/architecture-{dark,light}.svg` via `docs/tools/make_arch_svgs.py`).
+- Extended `docs/tools/capture_sim.py` with `SS_FACE=1` (plus `shared/` app support and forced Always-On capture) and added 7 simulator watch face screenshots (`docs/screenshots/face-*.png`). Always restores `simulator.ini` and stops the dev server cleanly even on error.
+- Rebuilt `README.md` with the Watch Face showcase, real hardware engineering metrics, and updated dual-PRG setup steps.
 
 ## [0.4.0] - 2026-12-16
 

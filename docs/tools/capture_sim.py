@@ -9,7 +9,9 @@ PrintWindow (works in the background), and cuts the watch out on a transparent 5
 simulator.ini is backed up, set to UseHttpsRequirements=0 for the local http server, and restored.
 
   python docs/tools/capture_sim.py                       # all README screenshots -> docs/screenshots
+  SS_FACE=1 python docs/tools/capture_sim.py             # also capture T3 Gauge Face shots (face-*.png)
   SS_ONLY=app.png,glance.png python docs/tools/capture_sim.py
+  SS_ONLY=face-normal.png,face-aod.png SS_FACE=1 python docs/tools/capture_sim.py
   SS_OUT=<folder> SS_EXTRA=1 python docs/tools/capture_sim.py   # also extra check shots (x-*.png)
 
 Needs watch/.env with CIQ_DEV_KEY, Python with opencv-python, numpy and Pillow, and Node.
@@ -95,6 +97,7 @@ def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
     src_dir = vdir / "source"
     shutil.copytree(REPO / "watch" / "source", src_dir)
     shutil.copytree(REPO / "watch" / "source-default", vdir / "source-default")
+    shutil.copytree(REPO / "shared", vdir / "shared")
 
     res_dir = vdir / "resources"
     shutil.copytree(REPO / "watch" / "resources", res_dir)
@@ -167,11 +170,67 @@ def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
     jungle = vdir / "monkey.jungle"
     jungle.write_text(
         "project.manifest = manifest.xml\n"
-        "base.sourcePath = source;source-default\n"
+        "base.sourcePath = source;source-default;shared\n"
         "base.resourcePath = resources\n",
         encoding="utf-8",
     )
     return vdir
+
+
+def build_face_sample(state: str, out_prg: Path) -> None:
+    """Build T3GaugeFace-sample.prg via watch/build.mjs --face --sample <state> and copy to out_prg."""
+    out_prg.parent.mkdir(parents=True, exist_ok=True)
+    res = subprocess.run(
+        ["node", str(REPO / "watch" / "build.mjs"), "--face", "--sample", state],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        print(f"FACE BUILD FAILED for {state}:\n{res.stdout}\n{res.stderr}")
+        raise RuntimeError(f"build.mjs --face --sample {state} failed")
+    shutil.copy2(REPO / "watch" / "bin" / "T3GaugeFace-sample.prg", out_prg)
+
+
+def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path) -> None:
+    """Build a temporary watch face variant forced into Always-On (sleep) mode with normal sample data."""
+    vdir = TEMP_ROOT / "variants" / "face_aod"
+    if vdir.exists():
+        shutil.rmtree(vdir)
+    vdir.mkdir(parents=True)
+    shutil.copy2(REPO / "face" / "manifest.xml", vdir / "manifest.xml")
+    shutil.copytree(REPO / "face" / "source", vdir / "source")
+    shutil.copytree(REPO / "face" / "resources", vdir / "resources")
+    shutil.copytree(REPO / "shared", vdir / "shared")
+
+    now = int(time.time())
+    payload = f"1|{now}|42|{now + 134 * 60}|63|{now + 4620 * 60}|12|{now + 270 * 60}|5|{now + 8640 * 60}"
+    sdir = vdir / "source-sample"
+    sdir.mkdir(parents=True)
+    (sdir / "Sample.mc").write_text(
+        "import Toybox.Lang;\n\nmodule Sample {\n"
+        f'    const PAYLOAD = "{payload}";\n'
+        "    const HR = 62;\n"
+        "    const BATT = 78;\n"
+        "    const CLOCK = 1009;\n"
+        "    const SEC = -1;\n"
+        "    const FORCE = true;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    view_mc = vdir / "source" / "T3FaceView.mc"
+    vtxt = view_mc.read_text(encoding="utf-8")
+    assert "    var _awake as Boolean = true;" in vtxt
+    vtxt = vtxt.replace("    var _awake as Boolean = true;", "    var _awake as Boolean = false;", 1)
+    view_mc.write_text(vtxt, encoding="utf-8")
+
+    (vdir / "monkey.jungle").write_text(
+        "project.manifest = manifest.xml\n"
+        "base.sourcePath = source;source-sample;shared\n"
+        "base.resourcePath = resources\n",
+        encoding="utf-8",
+    )
+    build_variant(sdk, dev_key, vdir, out_prg)
 
 
 def build_variant(sdk: Path, dev_key: str, vdir: Path, out_prg: Path) -> None:
@@ -416,28 +475,48 @@ def main():
     sdk = read_sdk()
     dev_key = read_dev_key()
 
-    # Build variants
-    variants_spec = [
-        ("glance", dict(remove_glance=False, page=0)),
-        ("app_p0", dict(remove_glance=True, page=0)),
-        ("app_p1", dict(remove_glance=True, page=1)),
-        ("app_p2", dict(remove_glance=True, page=2)),
-        ("app_settings", dict(remove_glance=True, page=0, open_settings=True)),
-        ("notif_crit", dict(remove_glance=True, page=0, notif_mode="crit")),
-        ("notif_reset", dict(remove_glance=True, page=0, notif_mode="reset")),
-    ]
-    prgs = {}
-    for name, kw in variants_spec:
-        print(f"Preparing & building {name}...")
-        vdir = prepare_variant(name, **kw)
-        prg = TEMP_ROOT / "bin" / f"{name}.prg"
-        build_variant(sdk, dev_key, vdir, prg)
-        prgs[name] = prg
-    print("All 7 temporary PRGs compiled with 0 errors!")
-
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     TEMP_ROOT.mkdir(parents=True, exist_ok=True)
     only = set(filter(None, os.environ.get("SS_ONLY", "").split(",")))
+    want_face = os.environ.get("SS_FACE") == "1" or any(n.startswith("face-") for n in only)
+
+    face_states = ["normal", "low", "weekly", "stale", "est", "empty"]
+    face_targets = [f"face-{s}.png" for s in face_states] + ["face-aod.png"]
+    need_face_names = [n for n in face_targets if want_face and (not only or n in only)]
+    need_app = (not only) or any(not n.startswith("face-") for n in only)
+
+    prgs = {}
+    if need_app:
+        # Build app variants
+        variants_spec = [
+            ("glance", dict(remove_glance=False, page=0)),
+            ("app_p0", dict(remove_glance=True, page=0)),
+            ("app_p1", dict(remove_glance=True, page=1)),
+            ("app_p2", dict(remove_glance=True, page=2)),
+            ("app_settings", dict(remove_glance=True, page=0, open_settings=True)),
+            ("notif_crit", dict(remove_glance=True, page=0, notif_mode="crit")),
+            ("notif_reset", dict(remove_glance=True, page=0, notif_mode="reset")),
+        ]
+        for name, kw in variants_spec:
+            print(f"Preparing & building {name}...")
+            vdir = prepare_variant(name, **kw)
+            prg = TEMP_ROOT / "bin" / f"{name}.prg"
+            build_variant(sdk, dev_key, vdir, prg)
+            prgs[name] = prg
+        print("All 7 temporary app PRGs compiled with 0 errors!")
+
+    for out_name in need_face_names:
+        key = out_name[:-4]  # face-normal, face-aod, ...
+        prg = TEMP_ROOT / "bin" / f"{key}.prg"
+        if key == "face-aod":
+            print("Preparing & building face-aod...")
+            build_face_aod_variant(sdk, dev_key, prg)
+        else:
+            state = key[len("face-"):]
+            print(f"Building watch face sample '{state}'...")
+            build_face_sample(state, prg)
+        prgs[key] = prg
+
     warm = [False]
     dev_srv = None
     hwnd = 0
@@ -447,21 +526,23 @@ def main():
         # Stop any running simulator, disable the HTTPS check temporarily (restored in finally).
         subprocess.run(["taskkill", "/IM", "simulator.exe", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(0.6)
-        shutil.copy2(SIM_INI, ini_backup)
-        ini_changed = True
-        ini_txt = SIM_INI.read_text(encoding="utf-8")
-        if "UseHttpsRequirements=0" not in ini_txt:
-            if not ini_txt.endswith("\n"):
-                ini_txt += "\n"
-            SIM_INI.write_text(ini_txt + "UseHttpsRequirements=0\n", encoding="utf-8")
+        if need_app:
+            shutil.copy2(SIM_INI, ini_backup)
+            ini_changed = True
+            ini_txt = SIM_INI.read_text(encoding="utf-8")
+            if "UseHttpsRequirements=0" not in ini_txt:
+                if not ini_txt.endswith("\n"):
+                    ini_txt += "\n"
+                SIM_INI.write_text(ini_txt + "UseHttpsRequirements=0\n", encoding="utf-8")
 
-        # Start dev-server (serving SNAP_FILE) and the simulator
-        dev_srv = subprocess.Popen(
-            ["node", str(REPO / "pusher" / "dev-server.mjs")],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=SNAP_ENV,
-        )
+            # Start dev-server (serving SNAP_FILE)
+            dev_srv = subprocess.Popen(
+                ["node", str(REPO / "pusher" / "dev-server.mjs")],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=SNAP_ENV,
+            )
+
         subprocess.Popen([str(sdk / "bin" / "simulator.exe")])
         for _ in range(30):
             time.sleep(0.4)
@@ -499,6 +580,13 @@ def main():
             out_path = OUT_DIR / out_name
             clean.save(out_path)
             print(f"Captured {out_name} -> {clean.size} (crop={crop_box})")
+
+        # Watch face shots (SS_FACE=1 or SS_ONLY=face-...)
+        for out_name in need_face_names:
+            snap_and_save(out_name[:-4], None, out_name, clear=False, wait_sec=2.0)
+
+        if not need_app:
+            return
 
         # 1. Glance normal, critical, stale
         snap_and_save("glance", [], "glance.png")

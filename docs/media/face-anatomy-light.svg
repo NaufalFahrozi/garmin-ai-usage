@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img" aria-label="Anatomy of the T3 Gauge Face (Cermin) chronograph watch face on Forerunner 165">
+  <defs>
+    <clipPath id="oledClip">
+      <circle cx="195.0" cy="195.0" r="195" />
+    </clipPath>
+    <linearGradient id="ecgGrad" x1="159" y1="0" x2="231" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#502C22" />
+      <stop offset="35%" stop-color="#8A4A38" />
+      <stop offset="72%" stop-color="#D97757" />
+      <stop offset="100%" stop-color="#D97757" />
+    </linearGradient>
+  </defs>
+  <style>
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .dial-mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .dial-cond { font-family: "Roboto Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .lbl-title { fill: #1F2328; font-size: 13px; font-weight: 600; }
+    .lbl-sub { fill: #57606A; font-size: 11px; }
+    .leader { fill: none; stroke: #8C959F; stroke-width: 1; }
+    .anchor { fill: #57606A; }
+    .anchor-dial { fill: #E6EDF3; stroke: #000000; stroke-width: 1.5; }
+    .anchor-ring { fill: none; stroke: #FFFFFF; stroke-width: 1.25; }
+    .legend-box { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: 1; }
+    .legend-txt { fill: #57606A; font-size: 11px; }
+    .legend-hl { fill: #1F2328; font-weight: 600; }
+
+    .ecg-sweep {
+      stroke-dasharray: 22 100;
+      stroke-dashoffset: 122;
+      animation: ecgSweep 2.4s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+    }
+    .ecg-dot {
+      animation: ecgDot 2.4s ease-in-out infinite;
+    }
+    .ecg-halo {
+      opacity: 0;
+      animation: ecgHalo 2.4s ease-out infinite;
+    }
+    .sec-hand {
+      transform-origin: 195.0px 195.0px;
+      transform: rotate(150deg);
+      animation: secSweep 60s linear infinite;
+    }
+    @keyframes ecgSweep {
+      0% { stroke-dashoffset: 122; opacity: 0; }
+      10% { opacity: 0.95; }
+      82% { stroke-dashoffset: -12; opacity: 0.95; }
+      95%, 100% { stroke-dashoffset: -12; opacity: 0; }
+    }
+    @keyframes ecgDot {
+      0%, 70%, 100% { opacity: 0.78; }
+      82% { opacity: 1; }
+    }
+    @keyframes ecgHalo {
+      0%, 72% { opacity: 0; }
+      82% { opacity: 0.48; }
+      100% { opacity: 0; }
+    }
+    @keyframes secSweep {
+      from { transform: rotate(150deg); }
+      to { transform: rotate(510deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ecg-sweep, .ecg-dot, .ecg-halo, .sec-hand { animation: none; }
+      .ecg-sweep { opacity: 0; }
+      .ecg-halo { opacity: 0; }
+      .ecg-dot { opacity: 1; }
+    }
+  </style>
+
+  <!-- Forerunner 165 dark bezel & circular AMOLED face -->
+  <circle cx="490" cy="166" r="144" fill="#E5E7EB" stroke="#D0D7DE" stroke-width="1.5" />
+  <circle cx="490" cy="166" r="138" fill="#0D0F12" stroke="#1F242A" stroke-width="1" />
+  <circle cx="490" cy="166" r="134" fill="#000000" />
+
+  <!-- Authentic Cermin chronograph watch face (native 390x390 scaled cleanly to OLED) -->
+  <g transform="translate(490.00, 166.00) scale(0.687179) translate(-195.0, -195.0)" clip-path="url(#oledClip)">
+    <circle cx="195.0" cy="195.0" r="193" fill="none" stroke="#222222" stroke-width="1" />
+    <line x1="214.23" y1="12.01" x2="214.86" y2="6.04" stroke="#686868" stroke-width="1.2" />
+    <line x1="233.26" y1="15.02" x2="234.50" y2="9.15" stroke="#686868" stroke-width="1.2" />
+    <line x1="251.86" y1="20.01" x2="253.71" y2="14.30" stroke="#686868" stroke-width="1.2" />
+    <line x1="269.84" y1="26.91" x2="272.28" y2="21.43" stroke="#686868" stroke-width="1.2" />
+    <line x1="303.15" y1="46.14" x2="306.68" y2="41.29" stroke="#686868" stroke-width="1.2" />
+    <line x1="318.12" y1="58.26" x2="322.13" y2="53.80" stroke="#686868" stroke-width="1.2" />
+    <line x1="331.74" y1="71.88" x2="336.20" y2="67.87" stroke="#686868" stroke-width="1.2" />
+    <line x1="343.86" y1="86.85" x2="348.71" y2="83.32" stroke="#686868" stroke-width="1.2" />
+    <line x1="363.09" y1="120.16" x2="368.57" y2="117.72" stroke="#686868" stroke-width="1.2" />
+    <line x1="369.99" y1="138.14" x2="375.70" y2="136.29" stroke="#686868" stroke-width="1.2" />
+    <line x1="374.98" y1="156.74" x2="380.85" y2="155.50" stroke="#686868" stroke-width="1.2" />
+    <line x1="377.99" y1="175.77" x2="383.96" y2="175.14" stroke="#686868" stroke-width="1.2" />
+    <line x1="377.99" y1="214.23" x2="383.96" y2="214.86" stroke="#686868" stroke-width="1.2" />
+    <line x1="374.98" y1="233.26" x2="380.85" y2="234.50" stroke="#686868" stroke-width="1.2" />
+    <line x1="369.99" y1="251.86" x2="375.70" y2="253.71" stroke="#686868" stroke-width="1.2" />
+    <line x1="363.09" y1="269.84" x2="368.57" y2="272.28" stroke="#686868" stroke-width="1.2" />
+    <line x1="343.86" y1="303.15" x2="348.71" y2="306.68" stroke="#686868" stroke-width="1.2" />
+    <line x1="331.74" y1="318.12" x2="336.20" y2="322.13" stroke="#686868" stroke-width="1.2" />
+    <line x1="318.12" y1="331.74" x2="322.13" y2="336.20" stroke="#686868" stroke-width="1.2" />
+    <line x1="303.15" y1="343.86" x2="306.68" y2="348.71" stroke="#686868" stroke-width="1.2" />
+    <line x1="269.84" y1="363.09" x2="272.28" y2="368.57" stroke="#686868" stroke-width="1.2" />
+    <line x1="251.86" y1="369.99" x2="253.71" y2="375.70" stroke="#686868" stroke-width="1.2" />
+    <line x1="233.26" y1="374.98" x2="234.50" y2="380.85" stroke="#686868" stroke-width="1.2" />
+    <line x1="214.23" y1="377.99" x2="214.86" y2="383.96" stroke="#686868" stroke-width="1.2" />
+    <line x1="175.77" y1="377.99" x2="175.14" y2="383.96" stroke="#686868" stroke-width="1.2" />
+    <line x1="156.74" y1="374.98" x2="155.50" y2="380.85" stroke="#686868" stroke-width="1.2" />
+    <line x1="138.14" y1="369.99" x2="136.29" y2="375.70" stroke="#686868" stroke-width="1.2" />
+    <line x1="120.16" y1="363.09" x2="117.72" y2="368.57" stroke="#686868" stroke-width="1.2" />
+    <line x1="86.85" y1="343.86" x2="83.32" y2="348.71" stroke="#686868" stroke-width="1.2" />
+    <line x1="71.88" y1="331.74" x2="67.87" y2="336.20" stroke="#686868" stroke-width="1.2" />
+    <line x1="58.26" y1="318.12" x2="53.80" y2="322.13" stroke="#686868" stroke-width="1.2" />
+    <line x1="46.14" y1="303.15" x2="41.29" y2="306.68" stroke="#686868" stroke-width="1.2" />
+    <line x1="26.91" y1="269.84" x2="21.43" y2="272.28" stroke="#686868" stroke-width="1.2" />
+    <line x1="20.01" y1="251.86" x2="14.30" y2="253.71" stroke="#686868" stroke-width="1.2" />
+    <line x1="15.02" y1="233.26" x2="9.15" y2="234.50" stroke="#686868" stroke-width="1.2" />
+    <line x1="12.01" y1="214.23" x2="6.04" y2="214.86" stroke="#686868" stroke-width="1.2" />
+    <line x1="12.01" y1="175.77" x2="6.04" y2="175.14" stroke="#686868" stroke-width="1.2" />
+    <line x1="15.02" y1="156.74" x2="9.15" y2="155.50" stroke="#686868" stroke-width="1.2" />
+    <line x1="20.01" y1="138.14" x2="14.30" y2="136.29" stroke="#686868" stroke-width="1.2" />
+    <line x1="26.91" y1="120.16" x2="21.43" y2="117.72" stroke="#686868" stroke-width="1.2" />
+    <line x1="46.14" y1="86.85" x2="41.29" y2="83.32" stroke="#686868" stroke-width="1.2" />
+    <line x1="58.26" y1="71.88" x2="53.80" y2="67.87" stroke="#686868" stroke-width="1.2" />
+    <line x1="71.88" y1="58.26" x2="67.87" y2="53.80" stroke="#686868" stroke-width="1.2" />
+    <line x1="86.85" y1="46.14" x2="83.32" y2="41.29" stroke="#686868" stroke-width="1.2" />
+    <line x1="120.16" y1="26.91" x2="117.72" y2="21.43" stroke="#686868" stroke-width="1.2" />
+    <line x1="138.14" y1="20.01" x2="136.29" y2="14.30" stroke="#686868" stroke-width="1.2" />
+    <line x1="156.74" y1="15.02" x2="155.50" y2="9.15" stroke="#686868" stroke-width="1.2" />
+    <line x1="175.77" y1="12.01" x2="175.14" y2="6.04" stroke="#686868" stroke-width="1.2" />
+    <polygon points="276.48,50.36 284.98,35.64 288.02,37.39 279.52,52.11" fill="#D8D8D4" />
+    <polygon points="337.89,110.48 352.61,101.98 354.36,105.02 339.64,113.52" fill="#D8D8D4" />
+    <polygon points="339.64,276.48 354.36,284.98 352.61,288.02 337.89,279.52" fill="#D8D8D4" />
+    <polygon points="279.52,337.89 288.02,352.61 284.98,354.36 276.48,339.64" fill="#D8D8D4" />
+    <polygon points="196.75,367.00 196.75,378.00 193.25,378.00 193.25,367.00" fill="#D8D8D4" />
+    <polygon points="113.52,339.64 105.02,354.36 101.98,352.61 110.48,337.89" fill="#D8D8D4" />
+    <polygon points="52.11,279.52 37.39,288.02 35.64,284.98 50.36,276.48" fill="#D8D8D4" />
+    <polygon points="50.36,113.52 35.64,105.02 37.39,101.98 52.11,110.48" fill="#D8D8D4" />
+    <polygon points="110.48,52.11 101.98,37.39 105.02,35.64 113.52,50.36" fill="#D8D8D4" />
+    <polygon points="187.36,35.18 186.48,12.19 189.47,12.08 190.36,35.06" fill="#D8D8D4" />
+    <polygon points="199.64,35.06 200.53,12.08 203.52,12.19 202.64,35.18" fill="#D8D8D4" />
+    <circle cx="195.0" cy="7.0" r="2.2" fill="#D97757" />
+    <circle cx="106.0" cy="195.0" r="60.0" fill="#0B0C0E" stroke="#282B30" stroke-width="2" />
+    <circle cx="106.0" cy="195.0" r="14" fill="none" stroke="#15171A" stroke-width="1" />
+    <circle cx="106.0" cy="195.0" r="21" fill="none" stroke="#15171A" stroke-width="1" />
+    <circle cx="106.0" cy="195.0" r="28" fill="none" stroke="#15171A" stroke-width="1" />
+    <circle cx="106.0" cy="195.0" r="35" fill="none" stroke="#15171A" stroke-width="1" />
+    <path d="M67.11,233.89 A55.00,55.00 0 1 1 144.89,233.89" fill="none" stroke="#202226" stroke-width="3" />
+    <path d="M67.11,233.89 A55.00,55.00 0 0 1 53.69,212.00" fill="none" stroke="#4A1719" stroke-width="3" />
+    <path d="M67.11,233.89 A55.00,55.00 0 0 1 53.69,212.00" fill="none" stroke="#E5484D" stroke-width="3" />
+    <polygon points="76.16,225.97 70.50,231.63 69.37,230.50 75.03,224.84" fill="#808080" />
+    <line x1="61.30" y1="209.52" x2="57.50" y2="210.76" stroke="#6E2427" stroke-width="1.1" />
+    <line x1="59.58" y1="187.65" x2="55.63" y2="187.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="67.98" y1="167.37" x2="64.74" y2="165.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="84.66" y1="153.12" x2="82.85" y2="149.56" stroke="#4A4A4A" stroke-width="1.1" />
+    <polygon points="105.20,152.00 105.20,144.00 106.80,144.00 106.80,152.00" fill="#808080" />
+    <line x1="127.34" y1="153.12" x2="129.15" y2="149.56" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="144.02" y1="167.37" x2="147.26" y2="165.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="152.42" y1="187.65" x2="156.37" y2="187.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="150.70" y1="209.52" x2="154.50" y2="210.76" stroke="#4A4A4A" stroke-width="1.1" />
+    <polygon points="136.97,224.84 142.63,230.50 141.50,231.63 135.84,225.97" fill="#808080" />
+    <image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAACTklEQVR4nF3UW6jNeRQH8M/57+OM20mjUW5JNMWwFTVl5kVJ4cUlUl6UQijjaaKMnClTR0ym3B7kwQMP8iCn1MntxSVCtEdRkksiPByO6+ZsWqy/dlb992/v/Vvru9b6ftf6t3R2dkor0MDfWIZZuItPGII/sQ+PUEEfWvL+S3B5tlar1bj4FWOxtnTCTGzCz+kbID803X8DikrqtVotLnamY1Q1MrOOx0c8TN/5uI6FEdze3l4pgX7HFvyIkziKn7Aiswbgq2z1NxzCBIyI4N7e3pYSaHpRFB04h6lYgzdYjwEJdA1DcQSDcKKtrW1/2Wp8FJVKZU+j0QigX3Alie7IwNUYjJvYi9G4H//X6/WgIOxTa3DQ19f3IdU6j12Z9Xi28wd6MA3D8RZLkq9vFkAlatgpTMQGbM37wc0ByV/YZkxJKm6G455s4Rle5nkHO7AuOQrl5DkPi4Jj3MIxnA6gC1l2O4ahmkT3ZGCRyrWk9Hcz+HJ+fxygrSllPM02Brsz64AmkBc4ixnZ/sD07ypy3ANQzsW+VOU9LuJJAhYp+2QswLgczO3ojrVo1Gq1cFqa8vZPx8j2XzrOyYSTsrr/Y/ZS2XgUuRbBzz84k3NyA4exPCsLzlYmh1dxIH2mZYJ+ZUs9SfLrXMbbOBjT62vGAAol/8XGlDx+Rwdzq9VqT7kiYQHSL6TEPaxqaud+vhn+yiTdWXGMwpvoqqyonJMA7srS6xiVpD5ICt5hMWanQE+/f42EUzzBxzY8T/BYh0uoNW1CEB0tfswqv9hn71Cs7cpVa1AAAAAASUVORK5CYII=" x="97.0" y="158.0" width="18" height="18" opacity="0.82" />
+    <polygon points="113.88,190.13 63.97,208.03 64.34,209.17 115.24,194.31" fill="#E5484D" />
+    <circle cx="106.0" cy="195.0" r="3.2" fill="#A8ACB2" />
+    <circle cx="106.0" cy="195.0" r="1.1" fill="#000000" />
+    <text class="dial-mono" x="106.0" y="238.0" text-anchor="middle" font-size="24" font-weight="600" fill="#E5484D">10</text>
+    <circle cx="284.0" cy="195.0" r="60.0" fill="#0B0C0E" stroke="#282B30" stroke-width="2" />
+    <circle cx="284.0" cy="195.0" r="14" fill="none" stroke="#15171A" stroke-width="1" />
+    <circle cx="284.0" cy="195.0" r="21" fill="none" stroke="#15171A" stroke-width="1" />
+    <circle cx="284.0" cy="195.0" r="28" fill="none" stroke="#15171A" stroke-width="1" />
+    <circle cx="284.0" cy="195.0" r="35" fill="none" stroke="#15171A" stroke-width="1" />
+    <path d="M245.11,233.89 A55.00,55.00 0 1 1 322.89,233.89" fill="none" stroke="#202226" stroke-width="3" />
+    <path d="M245.11,233.89 A55.00,55.00 0 0 1 231.69,212.00" fill="none" stroke="#4A1719" stroke-width="3" />
+    <path d="M245.11,233.89 A55.00,55.00 0 1 1 337.68,207.00" fill="none" stroke="#2EA066" stroke-width="3" />
+    <polygon points="254.16,225.97 248.50,231.63 247.37,230.50 253.03,224.84" fill="#808080" />
+    <line x1="239.30" y1="209.52" x2="235.50" y2="210.76" stroke="#6E2427" stroke-width="1.1" />
+    <line x1="237.58" y1="187.65" x2="233.63" y2="187.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="245.98" y1="167.37" x2="242.74" y2="165.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="262.66" y1="153.12" x2="260.85" y2="149.56" stroke="#4A4A4A" stroke-width="1.1" />
+    <polygon points="283.20,152.00 283.20,144.00 284.80,144.00 284.80,152.00" fill="#808080" />
+    <line x1="305.34" y1="153.12" x2="307.15" y2="149.56" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="322.02" y1="167.37" x2="325.26" y2="165.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="330.42" y1="187.65" x2="334.37" y2="187.02" stroke="#4A4A4A" stroke-width="1.1" />
+    <line x1="328.70" y1="209.52" x2="332.50" y2="210.76" stroke="#4A4A4A" stroke-width="1.1" />
+    <polygon points="314.97,224.84 320.63,230.50 319.50,231.63 313.84,225.97" fill="#808080" />
+    <image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABuklEQVR4nJVUQWrbQBR9oy978FJgfJBCRLJJFiWbQA5g6DES0kULhmaRkN7ChhygZBWy6SbFlO59BK28kRC2NaPyxZuguFJoPnw08+bpzfw3XzLz+Rw9EQNwAL5y/g2AAKi6yFGfCgAPoAZwzqyJ4T1CwpcOAXxgHhGT9wgZPq/JiVhae+1NISUN6MMFgI/0yXF8wbXBvuCL0HA4FM53AKYAbllKxPTEpuRE7TKjNE0lTVOz3W7DzpcAFtzRdOSCnIY/Go0UExOuP47j46qqvgA45Q11+VG38Ed6+LN5fzwez5xzZ1VVHdR1jTzPHY/dZaqhmOOGmr8BPMQiAhEx1lp471GWJZxT3n9H3XiUZdksy7IDa+2JiDwmSSJ7ZbQjYMLSTgCkAGZmtVo1zbdcLhvSZDK5LIripiiKUJrZE9HnZwB3OlGzy7KMXsxuXaVLkmSa5/lit9t1CX0CcN/m7zekAt5aO1iv1/fOuatW/3iOrygyIOb6OrvebDZ6jNh7/x3AE3fW1LFi+ldQzisP+761QNJfSDiR9lh77VWoeleEXnoG8IfYL2KdvdEnFE6ru//gXE0Pnv0TfwEMGJvK3Gv7lAAAAABJRU5ErkJggg==" x="275.0" y="158.0" width="18" height="18" opacity="0.96" />
+    <polygon points="274.74,195.18 326.81,205.18 327.07,204.01 275.70,190.89" fill="#A8ACB2" />
+    <circle cx="284.0" cy="195.0" r="3.2" fill="#A8ACB2" />
+    <circle cx="284.0" cy="195.0" r="1.1" fill="#000000" />
+    <text class="dial-mono" x="284.0" y="238.0" text-anchor="middle" font-size="24" font-weight="600" fill="#EDEDEA">88</text>
+    <circle cx="308.0" cy="224.0" r="4.8" fill="#0B0C0E" />
+    <circle cx="308.0" cy="224.0" r="3.6" fill="#E5484D" />
+    <text class="dial-cond" x="195.0" y="66" text-anchor="middle" font-size="15" font-weight="600" letter-spacing="2"><tspan fill="#9CA0A6">THU </tspan><tspan fill="#F2F2EE">17</tspan></text>
+    <text x="195.0" y="96" text-anchor="middle"><tspan class="dial-mono" font-size="22" font-weight="600" fill="#DCDBD6">82</tspan><tspan class="dial-cond" font-size="12" font-weight="600" letter-spacing="1.6" fill="#8E8A86" dx="5">BPM</tspan></text>
+    <path d="M159.00,114.00 L169.80,114.00 L173.40,114.00 L174.84,115.50 L177.00,104.00 L179.16,118.50 L180.60,114.00 L184.92,114.00 L188.52,111.50 L192.12,114.00 L195.00,114.00 L205.80,114.00 L209.40,114.00 L210.84,115.50 L213.00,104.00 L215.16,118.50 L216.60,114.00 L220.92,114.00 L224.52,111.50 L228.12,114.00 L231.00,114.00" fill="none" stroke="url(#ecgGrad)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    <path class="ecg-sweep" d="M159.00,114.00 L169.80,114.00 L173.40,114.00 L174.84,115.50 L177.00,104.00 L179.16,118.50 L180.60,114.00 L184.92,114.00 L188.52,111.50 L192.12,114.00 L195.00,114.00 L205.80,114.00 L209.40,114.00 L210.84,115.50 L213.00,104.00 L215.16,118.50 L216.60,114.00 L220.92,114.00 L224.52,111.50 L228.12,114.00 L231.00,114.00" pathLength="100" fill="none" stroke="#F2C4B4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+    <circle class="ecg-halo" cx="231.0" cy="114.0" r="4.5" fill="#D97757" />
+    <circle class="ecg-dot" cx="231.0" cy="114.0" r="2.2" fill="#F2C4B4" />
+    <rect x="159.00" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="166.60" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="174.20" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="181.80" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="189.40" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="197.00" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="204.60" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#7C8188" />
+    <rect x="212.20" y="277.00" width="3.6" height="10.0" rx="0.6" fill="#C8CCD2" />
+    <rect x="219.80" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#2E323A" />
+    <rect x="227.40" y="278.50" width="3.6" height="7.0" rx="0.6" fill="#2E323A" />
+    <text class="dial-mono" x="195.0" y="311" text-anchor="middle" font-size="20" font-weight="600" fill="#B4B8BE">78</text>
+    <text class="dial-cond" x="195.0" y="330" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="2.4" fill="#858990">PWR</text>
+    <polygon points="208.65,186.18 144.64,279.30 134.34,272.22 198.35,179.10" fill="#000000" />
+    <polygon points="204.48,186.95 143.87,275.13 138.51,271.45 199.12,183.27" fill="#F2F2EE" />
+    <polygon points="177.50,201.54 330.40,90.44 336.28,98.53 183.38,209.63" fill="#000000" />
+    <polygon points="181.69,202.20 329.74,94.63 332.09,97.87 184.04,205.43" fill="#F2F2EE" />
+    <polygon points="321.65,100.51 329.74,94.63 332.09,97.87 324.00,103.75" fill="#D97757" />
+    <g class="sec-hand">
+      <polygon points="194.25,219.00 194.25,11.00 195.75,11.00 195.75,219.00" fill="#D97757" />
+    </g>
+    <circle cx="195.0" cy="195.0" r="6.5" fill="#F2F2EE" />
+    <circle cx="195.0" cy="195.0" r="2.5" fill="#D97757" />
+  </g>
+
+  <!-- Left callouts (elbows strictly outside bezel, zero crossings) -->
+  <!-- Left 1: Day, date & live HR -->
+  <text class="sans lbl-title" x="296" y="66" text-anchor="end">Day, date &amp; live HR</text>
+  <text class="sans lbl-sub" x="296" y="83" text-anchor="end">Garmin native complication · sweeping EKG</text>
+  <polyline class="leader" points="306,70 364,70 460.5,100.0" />
+  <circle class="anchor" cx="306" cy="70" r="2.5" />
+  <circle class="anchor-dial" cx="460.5" cy="100.0" r="3.5" />
+
+  <!-- Left 2: Claude 5h subdial -->
+  <text class="sans lbl-title" x="296" y="162" text-anchor="end">Claude 5h subdial</text>
+  <text class="sans lbl-sub" x="296" y="179" text-anchor="end">270° arc · 0–10% redline · auto-swaps around hands</text>
+  <polyline class="leader" points="306,166 391.0,166.0" />
+  <circle class="anchor" cx="306" cy="166" r="2.5" />
+  <circle class="anchor-dial" cx="391.0" cy="166.0" r="3.5" />
+
+  <!-- Left 3: Rhodium block hands -->
+  <text class="sans lbl-title" x="296" y="256" text-anchor="end">Rhodium block hands</text>
+  <text class="sans lbl-sub" x="296" y="273" text-anchor="end">3 px black halo · terracotta cursor tip</text>
+  <polyline class="leader" points="306,260 364,260 462.0,206.8" />
+  <circle class="anchor" cx="306" cy="260" r="2.5" />
+  <circle class="anchor-dial" cx="462.0" cy="206.8" r="3.5" />
+
+  <!-- Right callouts (elbows strictly outside bezel, zero crossings) -->
+  <!-- Right 1: Gemini 5h subdial -->
+  <text class="sans lbl-title" x="684" y="66" text-anchor="start">Gemini 5h subdial</text>
+  <text class="sans lbl-sub" x="684" y="83" text-anchor="start">Private complication · zero extra network fetches</text>
+  <polyline class="leader" points="674,70 618,70 583.7,146.8" />
+  <circle class="anchor" cx="674" cy="70" r="2.5" />
+  <circle class="anchor-dial" cx="583.7" cy="146.8" r="3.5" />
+
+  <!-- Right 2: Weekly alert dot (ringed so the red dot remains clearly visible) -->
+  <text class="sans lbl-title" x="684" y="162" text-anchor="start">Weekly alert dot</text>
+  <text class="sans lbl-sub" x="684" y="179" text-anchor="start">Shown only when 7-day quota ≤ 10% left</text>
+  <polyline class="leader" points="674,166 644,166 572.7,185.9" />
+  <circle class="anchor" cx="674" cy="166" r="2.5" />
+  <circle class="anchor-ring" cx="567.7" cy="185.9" r="5.0" />
+
+  <!-- Right 3: 10-bar battery meter -->
+  <text class="sans lbl-title" x="684" y="256" text-anchor="start">10-bar battery meter</text>
+  <text class="sans lbl-sub" x="684" y="273" text-anchor="start">Orange LOW ≤ 10% · swaps to stale age &gt; 30m</text>
+  <polyline class="leader" points="674,260 618,260 518.9,225.8" />
+  <circle class="anchor" cx="674" cy="260" r="2.5" />
+  <circle class="anchor-dial" cx="518.9" cy="225.8" r="3.5" />
+
+  <!-- Bottom legend pill (matches dial-anatomy width 860) -->
+  <rect class="legend-box" x="60" y="334" width="860" height="38" rx="8" />
+  <text class="sans legend-txt" x="490" y="357" text-anchor="middle">
+    <tspan class="legend-hl">Always-on</tspan> ~3% lit pixels&#160;&#160;·&#160;&#160;<tspan class="legend-hl">4-step</tspan> burn-in shift&#160;&#160;·&#160;&#160;<tspan class="legend-hl">Touch &amp; hold</tspan> opens app&#160;&#160;·&#160;&#160;<tspan fill="#E5484D" font-weight="600">●</tspan> Red = critical quota only
+  </text>
+</svg>

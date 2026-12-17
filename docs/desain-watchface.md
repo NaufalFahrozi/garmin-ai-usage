@@ -1,6 +1,12 @@
 # Desain watch face T3 Gauge (`v0.5.0`)
 
-Status: **disetujui untuk dibangun** (17 Des 2026; Nopal: "kalau sudah bagus menurut agent dan reviewer, boleh"). Mockup di bawah pakai angka contoh, bukan data asli.
+Status: **dibangun dan terverifikasi di Forerunner 165 asli (`v0.5.0`, 17 Des 2026)**. Mockup di bawah dan screenshot simulator memakai angka contoh, bukan data asli.
+
+**Hasil verifikasi di jam asli (17 Des 2026):**
+- Watch face berhasil berlangganan complication privat `"T3 Gauge data"` dari app `T3Gauge.prg` (kuota 5 jam Claude + Gemini dan titik peringatan mingguan muncul sesuai data asli, 0 fetch jaringan tambahan, puncak RAM background app 23,2 KB / 60 KB, 0 crash).
+- HR dan baterai tampil live dari complication bawaan Garmin; tukar posisi angka/logo saat ketimpa jarum jam/menit bekerja; mode always-on tampil bersih; tahan layar membuka app T3 Gauge (`Complications.exitTo`).
+- Gaya EKG **E3** (sapuan monitor) dipilih Nopal setelah dicek langsung di layar AMOLED asli ("sudah pas banget").
+- Perbedaan kecil dari mockup awal (berdasarkan review desain & kode): teks kecil (`THU 17`, `BPM`, `PWR`, `LOW`, umur data) memakai bitmap font Roboto Condensed Medium buatan sendiri karena FR165 hanya punya vektor Bold/Regular; jarum subdial berbentuk trapesium berujung 1,2 px agar tidak pudar di sudut diagonal; di AOD angka kuota yang basi diredupkan dan titik HR hilang saat HR kosong.
 
 ![Mockup watch face Chronograph: normal, Claude rendah, jarum di atas angka + Gemini habis, data lama, perkiraan setelah reset + tanpa data, always-on](media/watchface-chrono-mockup.png)
 
