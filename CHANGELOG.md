@@ -4,6 +4,24 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+Version 0.5.0 in progress: a dedicated watch face. Installed on the real watch for testing; not released yet.
+
+### Watch face (new, `face/`)
+- **T3 Gauge Face** ("Cermin" design, `docs/desain-watchface.md`): bi-compax chronograph with Claude (9 o'clock) and Gemini (3 o'clock) subdials showing the 5-hour quota left, day and date plus heart rate with a heartbeat trace at the top, a 10-bar battery meter at the bottom, block hands with a terracotta cursor tip. Red is reserved for critical quota (battery low is orange, high heart rate is terracotta). A small red dot marks a provider whose weekly quota is at 10% or less.
+- Always-on layout with skeleton hands, dim quota arcs and a 4-step burn-in shift (about 2–3.5% of pixels lit in the simulator). Touch and hold opens the T3 Gauge app.
+- Quota comes from the app through a private complication (no second background fetch); heart rate and battery come from Garmin's own complications. Fonts: JetBrains Mono (plain zero) and Roboto Condensed Medium bitmap subsets (both OFL).
+- Build and install: `node watch/build.mjs --face [--sample <state>]`, `node watch/install.mjs --face`, unit tests `node watch/test.mjs --face`.
+
+### Watch app
+- Publishes three complications: Claude and Gemini 5-hour quota left (public, for any watch face that supports Connect IQ complications) and a private data payload for T3 Gauge Face. Published after every background run and foreground fetch.
+- After a window's reset time passes without new data, the app and glance show an estimated `~100%` (dimmed) instead of `--`. Notifications are unchanged.
+- `Diag.APP_VERSION` is `0.5.0`.
+
+### Shared / tooling
+- `shared/Quota.mc`: payload encode/decode and display rules shared by the app and the watch face, with Run No Evil unit tests (`node watch/test.mjs`).
+- `pusher/sample-snapshot.mjs --reset-passed`; `watch/tools/make-font.py --plain-zero --wght`.
+- Quota projections are cancelled (owner decision).
+
 ### Docs tooling
 - `docs/tools/capture_sim.py` now always restores `simulator.ini` and stops the dev server even if the simulator fails to start, creates the `SS_OUT` folder, seeds the stale state when `SS_ONLY` asks for `app-error.png` alone, and serves its sample snapshot from a temp file instead of `pusher/out/snapshot.json`. CI also syntax-checks `docs/tools/*.py`.
 

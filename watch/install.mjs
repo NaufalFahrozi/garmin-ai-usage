@@ -191,7 +191,7 @@ try {
   execFileSync('powershell.exe', ['-STA', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script,
     '-Prg', prg, '-Device', args.device || 'Forerunner', '-TargetFile', APP_FILE, '-LegacyFile', LEGACY_FILE], { stdio: 'inherit', timeout: 180_000 });
   console.log('Cabut USB supaya jam memasang app-nya.');
-  console.log('Jangan bagikan .prg ini: token terkompilasi di dalamnya.');
+  if (!FACE_MODE) console.log('Jangan bagikan .prg ini: token terkompilasi di dalamnya.');
 } catch (e) {
   status = e.status || 1;
   if (e.status === null || e.status === undefined) console.error(`PowerShell gagal: ${e.message}`);
