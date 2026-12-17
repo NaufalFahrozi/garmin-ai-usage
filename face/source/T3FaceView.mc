@@ -23,6 +23,7 @@ class T3FaceView extends WatchUi.WatchFace {
     const HC = 0xA8ACB2;    // jarum subdial
     const LV = [0x2EA066, 0xE5A23D, 0xE5484D];   // level ok / warn / crit
     const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // level redup (basi / perkiraan)
+    const DA = [0x1F6B45, 0x7F5A22, 0x7E2A2D];   // busur always-on
 
     var _qId as Complications.Id?;
     var _payload as String?;
@@ -42,6 +43,8 @@ class T3FaceView extends WatchUi.WatchFace {
     var _fTilde as WatchUi.FontResource;
     var _fHr as WatchUi.FontResource;
     var _fBatt as WatchUi.FontResource;
+    var _fAod as WatchUi.FontResource;
+    var _fAodHr as WatchUi.FontResource;
     var _logo as Array<WatchUi.BitmapResource>;
 
     function initialize() {
@@ -55,6 +58,8 @@ class T3FaceView extends WatchUi.WatchFace {
         _fTilde = WatchUi.loadResource(Rez.Fonts.Tilde) as WatchUi.FontResource;
         _fHr = WatchUi.loadResource(Rez.Fonts.Hr) as WatchUi.FontResource;
         _fBatt = WatchUi.loadResource(Rez.Fonts.Batt) as WatchUi.FontResource;
+        _fAod = WatchUi.loadResource(Rez.Fonts.Aod) as WatchUi.FontResource;
+        _fAodHr = WatchUi.loadResource(Rez.Fonts.AodHr) as WatchUi.FontResource;
         _logo = [
             WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
@@ -158,6 +163,20 @@ class T3FaceView extends WatchUi.WatchFace {
         return null;
     }
 
+    //! Tahan lama di watch face: buka app penerbit complication kuota (WatchFaceDelegate.onPress).
+    function openApp() as Boolean {
+        findQuota();
+        if (_qId == null) {
+            return false;
+        }
+        try {
+            Complications.exitTo(_qId as Complications.Id);
+            return true;
+        } catch (e) {
+            return false;  // AppNotInstalledException dll.
+        }
+    }
+
     function onExitSleep() as Void {
         _awake = true;
         findQuota();
@@ -239,6 +258,11 @@ class T3FaceView extends WatchUi.WatchFace {
             batt = System.getSystemStats().battery.toNumber();
         }
         batt = batt < 0 ? 0 : (batt > 100 ? 100 : batt);
+
+        if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
+            drawAod(dc, m, q, stale, dow, day, hr, batt);
+            return;
+        }
 
         drawDial(dc);
         drawSub(dc, 106, q[0], q[1] == 1, q[2], stale, 0);
@@ -424,6 +448,64 @@ class T3FaceView extends WatchUi.WatchFace {
         }
     }
 
+    //! Always-on (AMOLED, requiresBurnInProtection): sedikit piksel menyala, semua digeser tiap menit.
+    function drawAod(dc as Graphics.Dc, m as Number, q as Array<Number>, stale as Boolean, dow as String, day as String, hr as Number?, batt as Number) as Void {
+        var off = Shift.offset(m);
+        var cx = C + off[0];
+        var cy = C + off[1];
+
+        dc.setColor(0x585854, Graphics.COLOR_TRANSPARENT);
+        for (var h = 0; h < 12; h++) {
+            if (h == 0) {
+                dc.fillPolygon(rect(cx, cy, -2.2, 174, 182, 0.75));
+                dc.fillPolygon(rect(cx, cy, 2.2, 174, 182, 0.75));
+            } else {
+                dc.fillPolygon(rect(cx, cy, h * 30, 174, 182, 0.75));
+            }
+        }
+
+        for (var i = 0; i < 2; i++) {
+            var sx = (i == 0 ? 106 : 284) + off[0];
+            var v = q[i * 3];
+            var est = q[i * 3 + 1] == 1;
+            if (v > 0 && !stale) {
+                arc(dc, sx, cy, 55, 0, v, DA[level(v)], 2);
+            }
+            // Sama dengan mode aktif: angka pindah ke atas pusat subdial kalau tertimpa jarum.
+            var swap = hits(i == 0 ? 106 : 284, C + 20, C + 50, 24);
+            dc.setColor(0x8E8E8A, Graphics.COLOR_TRANSPARENT);
+            textB(dc, sx, cy + (swap ? -14 : 43), _fAod, v < 0 ? "--" : ((est ? "~" : "") + v.format("%d")), Graphics.TEXT_JUSTIFY_CENTER);
+        }
+
+        tracked(dc, cx, 66 + off[1], _fDate, [dow + " " + day], [0x82868C], 2.0);
+
+        var hv = FaceText.vital(hr);
+        var hx = cx + 4;
+        var hw = dc.getTextWidthInPixels(hv, _fAodHr);
+        dc.setColor(0x7A4232, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(hx - hw / 2 - 10, 89 + off[1], 2);
+        dc.setColor(0x7A7A76, Graphics.COLOR_TRANSPARENT);
+        textB(dc, hx, 96 + off[1], _fAodHr, hv, Graphics.TEXT_JUSTIFY_CENTER);
+
+        dc.setColor(batt <= 20 ? 0x8C6120 : 0x7A7A76, Graphics.COLOR_TRANSPARENT);
+        textB(dc, cx, 311 + off[1], _fAod, batt.format("%d"), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // Jarum kerangka: garis tepi 1,5 px, isi hitam supaya menutupi busur di belakangnya.
+        aodHand(dc, cx, cy, _hDeg, 95, 3.25);
+        aodHand(dc, cx, cy, _mDeg, 168, 2.0);
+        dc.setColor(0x989892, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, 6.75);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, 5.25);
+    }
+
+    function aodHand(dc as Graphics.Dc, cx as Number, cy as Number, deg as Float, len as Number, hw as Float) as Void {
+        dc.setColor(0x989892, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(rect(cx, cy, deg, 13.25, len + 0.75, hw + 0.75));
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(rect(cx, cy, deg, 14.75, len - 0.75, hw - 0.75));
+    }
+
     // ---------------------------------------------------------------- helper gambar
 
     //! 0 = ok (> 30), 1 = warn (11..30), 2 = crit (<= 10), dari persen sisa.
@@ -533,5 +615,16 @@ class T3FaceDelegate extends WatchUi.WatchFaceDelegate {
     function initialize(view as T3FaceView) {
         WatchFaceDelegate.initialize();
         _view = view;
+    }
+
+    //! Tahan (touch and hold) di area dial (r <= 150 dari pusat) membuka app T3 Gauge.
+    function onPress(e as WatchUi.ClickEvent) as Boolean {
+        var xy = e.getCoordinates();
+        var dx = xy[0] - 195;
+        var dy = xy[1] - 195;
+        if (dx * dx + dy * dy > 150 * 150) {
+            return false;
+        }
+        return _view.openApp();
     }
 }
