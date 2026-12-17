@@ -259,3 +259,40 @@ Yang sengaja nggak berubah:
 Catatan buat yang baca putaran-putaran di atas: semua contoh angka, arti busur/bar, dan ikon di sana ditulis waktu jam masih menampilkan persen terpakai, jadi sekarang bacanya terbalik. Misalnya "warna = tingkat pemakaian" masih benar soal dari mana warnanya dihitung, tapi merah sekarang muncul saat angkanya kecil. Dan alasan lama "cincin hijau penuh sengaja nggak dipakai karena di app cincin penuh artinya habis" sudah nggak berlaku: di app sekarang cincin hijau penuh justru artinya belum terpakai. Teks lamanya dibiarkan sebagai riwayat.
 
 Screenshot aktif di `screenshots/` diambil ulang dari simulator dengan data contoh yang sama; `media/hero.webp` dan `media/dial-anatomy-*.svg` ikut dibuat ulang.
+
+## Putaran 7 (v0.5.0, draf): watch face
+
+Desain lengkap dan keputusan: `docs/desain-watchface.md`. Mockup: `media/watchface-mockup.png` (angka contoh). Dua ronde review desain dari model berbeda.
+
+### Review ronde 1 (Gemini 4 Hydrogen high) atas 3 konsep
+
+Konsep: **A Instrument** (busur bezel terbelah kiri Claude / kanan Gemini, luar 5h, dalam 7d, garis skala), **B Statusline** (baris ala terminal dengan bar 10 segmen), **C Orbit** (cincin penuh Claude 5h + Gemini 5h, titik menit, sparkline HR).
+
+| Masukan | Keputusan |
+|---|---|
+| A paling cepat dibaca dan konsisten dengan app (luar 5h / dalam 7d) | Ya, A jadi dasar |
+| B harus dibaca baris per baris (> 2 detik) dan membuang bahasa cincin | Ditolak sebagai arah |
+| C mengubah arti cincin konsentris (di app = 5h & 7d satu provider) | Ditolak |
+| Garis skala tanpa angka, titik menit, sparkline HR 15 px = dekorasi "biar kelihatan teknis" | Ya, semuanya dibuang |
+| Teks 14 px nggak terbaca di layar 1,2"; minimum 18 px | Ya |
+| Track `#262626` terlalu gelap di luar ruangan, pakai `#383838` seperti app | Ya |
+| Belum ada state data lama dan habis | Ya, ditambahkan |
+| Bundle font penuh boros; subset digit saja | Ya, subset per ukuran |
+
+### Arahan Nopal di tengah jalan
+
+Wajib cuma heart rate + baterai jam (langkah dibuang); watch face harus tenang dan estetik, detail cukup di glance/app; boleh 5h saja kalau menurut agent bagus.
+
+### Review ronde 2 (Gemini 4 Neon high) atas v2 (5h saja, mingguan muncul saat genting)
+
+| Masukan | Keputusan |
+|---|---|
+| Default 5h + mingguan muncul saat ≤ 30% sudah tepat | Dipertahankan |
+| Busur mingguan muncul tanpa label = garis misterius | Ya: sub-baris kondisional `7d 22%` / `↻1h12` (yang lebih genting) |
+| Isi berat ke bawah, jam 88 px terlalu lebar | Ya: seluruh isi naik ~16 px, jam 80 px |
+| Logo 18 px jadi titik buram | Ya: 24 px, grup logo + persen di-center dinamis |
+| HR/baterai terlalu terang, hati merah neon bentrok dengan merah kritis | Ya: teks `#B8B8B8`, hati `#C4565A` |
+| Data lama jangan menghilangkan tanggal | Ya: `thu 17 · ◷45m` |
+| AOD: buang logo berwarna dan busur | Ya |
+| Tanggal huruf besar + letter-spacing | **Tidak**: huruf besar renggang itu ciri UI template; huruf kecil monospace lebih cocok dengan nuansa coding |
+| Signature: *reserve notch* di 30% + titik dua jam redup | Ya, dua-duanya (fungsional, tanpa teks tambahan) |
