@@ -335,3 +335,30 @@ Polesan gabungan (kalau beda pendapat, ikut mayoritas):
 ### Cek akhir (Gemini 4 Neon) atas versi yang dipoles
 
 Hasil: "hampir siap", 4 hal diperbaiki sebelum dibangun: tag `7D` jadi abu 12 px dengan jarak 8 px (merah + rapat terbaca `67D`); jalur 7 ruas ikut merah redup saat 0%; saat data lama jam tetap terang dan umur data diberi amber redup tanpa ikon jam yang terlalu kecil; always-on memakai tata letak jam yang sama dengan mode aktif (bukan satu string yang melar), geser ±6 px, dan HR/baterai diberi ikon abu supaya nggak terbaca empat angka acak (saran membuang vitals di always-on **tidak** diambil karena HR + baterai wajib). Nol bertitik JetBrains Mono diganti nol polos untuk semua angka.
+
+### Ronde 5: Nopal memilih Chronograph
+
+Setelah lihat tiga finalis, Nopal paling suka **Chronograph** ("keren banget sumpah"), minta itu dibangun dulu dan Hairline disimpan untuk watch face kedua. Indikator mingguan 7 ruas dibuang dari watch face (detail mingguan cukup di glance/app). Kritik juri ronde 4 ke Chronograph (subdial sempit, jarum menabrak teks, jarum 12 jam) dijadikan bahan perbaikan.
+
+### Ronde 6: tiga varian Chronograph (Hydrogen, Neon, Sonnet)
+
+Varian: **C1 bi-compax** (subdial 9/3, jendela tanggal + vitals di jam 6), **C2 tri-compax** (subdial baterai di jam 6 dengan HR), **C3 field 24h** (cincin 13–24). **Bulat: C1.** C2 kalah karena baterai dapat bobot visual setara kuota; C3 kalah karena angka 13–24 jadi debu dan vitals melayang.
+
+Gabungan masukan (kalau beda, ikut mayoritas):
+
+| Masukan | Keputusan |
+|---|---|
+| Jarum menit 160 px kependekan (kelihatan mainan); 181–184 px sampai minute track | Ya: 183; jam 112 |
+| Faset jarum rhodium hangat + baja, bukan putih datar | Ya (`#F2F2EE`/`#6C7076`); outline hitam ditipiskan ke 2,2 px (Neon mau buang, Hydrogen mau 3 px) |
+| Indeks bergaris hitam tengah terbaca wireframe; baton bersegi meruncing, indeks 6 pendek, pip terakota di 12 | Ya |
+| Arc hijau di luar subdial = ring Apple Watch | Ya: jalur status masuk ke dalam bingkai + redline permanen 0–10% |
+| Angka kuota 15 px terlalu kecil; taruh di celah bawah subdial | Ya: 24 px |
+| Kotak tanggal = tombol CSS; hati + baterai = status bar HP | Ya: aperture bevel + trio `BPM` · tanggal · `PWR`, tanpa ikon (merah cuma untuk kuota kritis) |
+| Signature dua tingkat `T3` / `GAUGE` | Ya; sub-label `5H QUOTA` (Hydrogen/Neon) **tidak** dipakai, cukup dua tingkat |
+| Microprint `LOCAL ▮ HOST` (plesetan SWISS MADE), pemberat jarum detik = kursor blok terminal | Ya, keduanya |
+| Snailing nggak kelihatan (Sonnet) vs dicerahkan (Hydrogen/Neon) | Dicerahkan ke `#15171A` |
+| Always-on: jarum kerangka, tick tipis, kuota redup, geser tiap menit | Ya |
+
+### Cek akhir (Claude Sonnet): "siap dibangun"
+
+Diperbaiki: angka kuota otomatis tukar posisi dengan logo kalau tertutup jarum jam/menit; 0% = seluruh jalur merah redup, tanpa data = redline ikut abu; logo digambar setelah jarum subdial dengan backplate; angka + bar baterai ikut amber/merah saat ≤ 20/10%; trio jam 6 sebaris (baseline 294) dengan label 11 px; `~100` dipisah jadi `100` + tilde kecil; always-on ikut aturan basi/perkiraan/tanpa data/habis dan **tetap menampilkan HR + baterai** (wajib bagi Nopal).
