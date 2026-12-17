@@ -39,11 +39,12 @@ node watch/build.mjs            # -> watch/bin/T3Gauge.prg (monkeyc -d fr165 -w 
 node watch/build.mjs --run      # build + monkeydo ke simulator yang sudah terbuka (simulator.exe di folder bin SDK)
 node watch/install.mjs          # sideload bin/T3Gauge.prg ke jam via MTP (opsi --build, --device "<nama>", --prg <path>)
 node watch/logs.mjs             # tarik & ringkas CIQ_LOG.YAML / T3Gauge.TXT / ERR_LOG.txt via MTP (--enable / --disable)
-node watch/test.mjs [--face]    # unit test Monkey C (Run No Evil) app / watch face di simulator
+node watch/test.mjs [--face|--hairline]    # unit test Monkey C (Run No Evil) app / Cermin / Hairline di simulator
 node watch/build.mjs --face [--run]           # watch face -> bin/T3GaugeFace.prg (rilis)
 node watch/build.mjs --face --sample normal|low|weekly|stale|est|empty [--run]   # data contoh -> bin/T3GaugeFace-sample.prg
 node --test pusher/*.test.mjs watch/*.test.mjs   # unit test skrip Node
-node watch/install.mjs --face [--build]   # sideload watch face
+node watch/install.mjs --face|--hairline [--build]   # sideload watch face
+node watch/build.mjs --hairline [--sample <state>]   # watch face Hairline -> bin/T3GaugeHairline.prg
 # visual README (Windows, Python + opencv/numpy/Pillow; angka contoh saja)
 python docs/tools/capture_sim.py     # screenshot simulator -> docs/screenshots (SS_FACE=1, SS_ONLY=..., SS_OUT=..., SS_EXTRA=1)
 python docs/tools/render_hero.py     # docs/media/hero.webp (60 FPS watch face + app); cek: docs/tools/check_hero.py
@@ -91,11 +92,12 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 
 **17 Des 2026 — `v0.5.0`** (watch face Cermin + complication + `~100%` offline + showcase README) terverifikasi di FR165 asli (`fw 29.52`) & dirilis.
 
-**18 Des 2026 — `v0.6.0` sedang dikerjakan (orkestrasi multi-agent Claude, effort maks high atas permintaan Nopal):**
+**18 Des 2026 — `v0.6.0` dirilis (orkestrasi multi-agent Claude, effort maks high atas permintaan Nopal):**
 - Keputusan Nopal: **akurasi/kesegaran data di atas baterai** (polling adaptif dibatalkan, background tetap 5 menit; optimasi baterai hanya yang nol dampak ke data); **setiap desain watch face wajib dinilai minimal 3 juri** (keputusan pakai mayoritas); titik merah mingguan kritis Cermin pindah ke sumbu tengah subdial di bawah poros (dia nggak suka di kanan atas angka: "nggak simetris").
+- Hasil: Gemini 100% run < 10 menit sejak fix (sebelumnya 13% > 30 menit); jam `v0.6.0` bg 24 KB / app 47,8 KB, 0 crash; 137 test (68 Node + 16 app + 26 Cermin + 27 Hairline).
 - Masuk `main`: pusher fix kesegaran Gemini (akar: throttle probe Antigravity 300 dtk + probe async dikira gagal → backoff 30 menit); payload complication **v2** (`k` per provider, decode tetap terima v1; face & complication publik menilai basi per provider; `Dial.mc`); riwayat baterai jam per jam di Redis (hash ring 336 slot) + `drain` %/hari di `/api/diag` & `health.mjs` (deploy 18 Des). App + Cermin v2 terpasang di jam & dicek Nopal.
 - Region: function & Upstash sama-sama `iad1`; pindah ke `sin1` butuh DB Upstash baru (primaryRegion read-only), hemat ±0,3 dtk/request — ditunda.
-- Watch face kedua **Hairline** (`hairline/`, UUID `840dbcb3e74f42e0bbd4a793fc46a1ad`, `T3GaugeHairline.prg`; modul bersama `face-shared/` + `shared/Dial.mc`): dibangun, juri 3/3 "kirim setelah perbaikan wajib", putaran perbaikan berjalan.
+- Watch face kedua **Hairline** (`hairline/`, UUID `840dbcb3e74f42e0bbd4a793fc46a1ad`, `T3GaugeHairline.prg`; modul bersama `face-shared/` + `shared/Dial.mc`): dibangun, juri 3/3 "kirim setelah perbaikan wajib", perbaikan diterapkan, terpasang di jam asli.
 - Catatan agent: build/simulator **jangan** pakai `watch/.env` asli (simulator ikut mengirim telemetri palsu ke endpoint production); cukup baris `CIQ_DEV_KEY`.
 
-**Langkah berikutnya (opsional / versi selanjutnya):** Selesaikan Hairline, verifikasi di jam asli, rilis `v0.6.0`; cek laju baterai & kesegaran Gemini dari `health.mjs`. App uji lama `CompSpike` tidak ada di MTP (harus di-uninstall lewat jam/Garmin Express kalau masih tampil di daftar app jam).
+**Langkah berikutnya (opsional / versi selanjutnya):** Pantau laju baterai (`Drain` di `health.mjs`, butuh ≥1 hari data) sebelum memutuskan optimasi; opsional pindah region `sin1`. App uji lama `CompSpike` tidak ada di MTP (harus di-uninstall lewat jam/Garmin Express kalau masih tampil di daftar app jam).
