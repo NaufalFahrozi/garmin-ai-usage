@@ -921,12 +921,30 @@ def scale_screen(im: Image.Image, scale: float) -> Image.Image:
     return canvas
 
 
+_BLACK_OLED = None
+
+
+def dip_to_black(img_a: Image.Image, img_b: Image.Image, progress: float,
+                 scale_a_end: float = 1.0, scale_b_start: float = 1.0) -> Image.Image:
+    """Clean OLED fade-through-black transition: zero ghosting or double-vision text overlap."""
+    global _BLACK_OLED
+    if _BLACK_OLED is None:
+        _BLACK_OLED = Image.new("RGBA", (OLED_SS, OLED_SS), (0, 0, 0, 255))
+    p = max(0.0, min(1.0, progress))
+    if p < 0.46:
+        u = ease_in_out_cubic(p / 0.46)
+        src = scale_screen(img_a, lerp(1.0, scale_a_end, u))
+        return Image.blend(src, _BLACK_OLED, u)
+    if p < 0.54:
+        return _BLACK_OLED
+    u = ease_in_out_cubic((p - 0.54) / 0.46)
+    dst = scale_screen(img_b, lerp(scale_b_start, 1.0, u))
+    return Image.blend(_BLACK_OLED, dst, u)
+
+
 def zoom_crossfade(img_a: Image.Image, img_b: Image.Image, progress: float,
-                   scale_a_end: float = 0.90, scale_b_start: float = 0.92) -> Image.Image:
-    p = ease_in_out_cubic(progress)
-    a_scaled = scale_screen(img_a, lerp(1.0, scale_a_end, p))
-    b_scaled = scale_screen(img_b, lerp(scale_b_start, 1.0, p))
-    return Image.blend(a_scaled, b_scaled, p)
+                   scale_a_end: float = 0.93, scale_b_start: float = 0.94) -> Image.Image:
+    return dip_to_black(img_a, img_b, progress, scale_a_end=scale_a_end, scale_b_start=scale_b_start)
 
 
 # ---------------------------------------------------------------------------
@@ -1242,18 +1260,16 @@ def main():
                 screen = wf.render_active(c_left, g_left, WF_H, WF_M, S0 + t, ecg_phase, claude_week_dot=wdot)
 
             elif t < 4.15:
-                # 3. Always-On Display (AOD) Glimpse: 0.20s dim, 0.60s hold, 0.25s wake
+                # 3. Always-On Display (AOD) Glimpse: 0.20s OLED dip-to-black -> 0.60s hold -> 0.25s wake
                 dt = t - 3.10
                 if dt < 0.20:
-                    p = ease_in_out_cubic(dt / 0.20)
                     active = wf.render_active(7.0, 65.0, WF_H, WF_M, S0 + t, ecg_phase, claude_week_dot=1.0)
-                    screen = Image.blend(active, aod_drained, p)
+                    screen = dip_to_black(active, aod_drained, dt / 0.20)
                 elif dt < 0.80:
                     screen = aod_drained
                 else:
-                    p = ease_in_out_cubic((dt - 0.80) / 0.25)
                     active = wf.render_active(7.0, 65.0, WF_H, WF_M, S0 + t, ecg_phase, claude_week_dot=1.0)
-                    screen = Image.blend(aod_drained, active, p)
+                    screen = dip_to_black(aod_drained, active, (dt - 0.80) / 0.25)
 
             elif t < 4.80:
                 # 4. Touch & Hold Launch to Watch App: 0.35s press ring + 0.30s scale/crossfade

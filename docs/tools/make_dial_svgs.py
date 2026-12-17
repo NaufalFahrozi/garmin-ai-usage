@@ -121,47 +121,47 @@ def build_svg(mode: str) -> str:
     .lg-zero {{ stroke: #E5484D; animation: showZero 9s linear infinite; }}
 
     @keyframes outerDrain {{
-      0%, 20%   {{ stroke-dashoffset: {OUT_78:.2f}; stroke: #33DD77; opacity: 1; }}
-      26%, 44%  {{ stroke-dashoffset: {OUT_24:.2f}; stroke: #FFAA00; opacity: 1; }}
-      50%, 72%  {{ stroke-dashoffset: {OUT_07:.2f}; stroke: #FF4040; opacity: 1; }}
-      76%       {{ stroke-dashoffset: {OUT_00:.2f}; stroke: #FF4040; opacity: 1; }}
-      78%, 90%  {{ stroke-dashoffset: {OUT_00:.2f}; stroke: #FF4040; opacity: 0; }}
-      92%       {{ stroke-dashoffset: {OUT_00:.2f}; stroke: #33DD77; opacity: 1; }}
+      0%, 21.5% {{ stroke-dashoffset: {OUT_78:.2f}; stroke: #33DD77; opacity: 1; }}
+      26%, 45.5% {{ stroke-dashoffset: {OUT_24:.2f}; stroke: #FFAA00; opacity: 1; }}
+      50%, 73.5% {{ stroke-dashoffset: {OUT_07:.2f}; stroke: #FF4040; opacity: 1; }}
+      75.5%     {{ stroke-dashoffset: {OUT_00:.2f}; stroke: #FF4040; opacity: 1; }}
+      76.5%, 91% {{ stroke-dashoffset: {OUT_00:.2f}; stroke: #FF4040; opacity: 0; }}
+      92.5%     {{ stroke-dashoffset: {OUT_00:.2f}; stroke: #33DD77; opacity: 1; }}
       98%, 100% {{ stroke-dashoffset: {OUT_78:.2f}; stroke: #33DD77; opacity: 1; }}
     }}
 
     @keyframes trackSpent {{
       0%, 75%   {{ stroke: #383838; }}
-      78%, 90%  {{ stroke: #A02222; }}
+      77%, 90.5% {{ stroke: #A02222; }}
       93%, 100% {{ stroke: #383838; }}
     }}
 
     @keyframes innerDrain {{
-      0%, 20%   {{ stroke-dashoffset: {IN_64:.2f}; stroke: #33DD77; }}
-      26%, 44%  {{ stroke-dashoffset: {IN_38:.2f}; stroke: #33DD77; }}
-      50%, 90%  {{ stroke-dashoffset: {IN_22:.2f}; stroke: #FFAA00; }}
+      0%, 21.5% {{ stroke-dashoffset: {IN_64:.2f}; stroke: #33DD77; }}
+      26%, 45.5% {{ stroke-dashoffset: {IN_38:.2f}; stroke: #33DD77; }}
+      50%, 91%  {{ stroke-dashoffset: {IN_22:.2f}; stroke: #FFAA00; }}
       98%, 100% {{ stroke-dashoffset: {IN_64:.2f}; stroke: #33DD77; }}
     }}
 
     @keyframes showOk {{
-      0%, 21%   {{ opacity: 1; }}
-      24%, 93%  {{ opacity: 0; }}
-      96%, 100% {{ opacity: 1; }}
+      0%, 21.5% {{ opacity: 1; }}
+      23.5%, 93.5% {{ opacity: 0; }}
+      95.5%, 100% {{ opacity: 1; }}
     }}
     @keyframes showWarn {{
-      0%, 23%   {{ opacity: 0; }}
-      26%, 45%  {{ opacity: 1; }}
-      48%, 100% {{ opacity: 0; }}
+      0%, 24%   {{ opacity: 0; }}
+      26%, 45.5% {{ opacity: 1; }}
+      47.5%, 100% {{ opacity: 0; }}
     }}
     @keyframes showCrit {{
-      0%, 47%   {{ opacity: 0; }}
-      50%, 73%  {{ opacity: 1; }}
-      76%, 100% {{ opacity: 0; }}
+      0%, 48%   {{ opacity: 0; }}
+      50%, 73.5% {{ opacity: 1; }}
+      75.5%, 100% {{ opacity: 0; }}
     }}
     @keyframes showZero {{
-      0%, 75%   {{ opacity: 0; }}
-      78%, 91%  {{ opacity: 1; }}
-      94%, 100% {{ opacity: 0; }}
+      0%, 76.5% {{ opacity: 0; }}
+      78%, 90.5% {{ opacity: 1; }}
+      92.5%, 100% {{ opacity: 0; }}
     }}
     @keyframes rstSpin {{
       0%, 90%   {{ transform: rotate(0deg); }}
