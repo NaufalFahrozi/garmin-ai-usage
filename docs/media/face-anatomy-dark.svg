@@ -185,8 +185,8 @@
     <circle cx="284.0" cy="195.0" r="3.2" fill="#A8ACB2" />
     <circle cx="284.0" cy="195.0" r="1.1" fill="#000000" />
     <text class="dial-mono" x="284.0" y="238.0" text-anchor="middle" font-size="24" font-weight="600" fill="#EDEDEA">88</text>
-    <circle cx="308.0" cy="224.0" r="4.8" fill="#0B0C0E" />
-    <circle cx="308.0" cy="224.0" r="3.6" fill="#E5484D" />
+    <circle cx="284.0" cy="209.0" r="4.5" fill="#0B0C0E" />
+    <circle cx="284.0" cy="209.0" r="3.5" fill="#E5484D" />
     <text class="dial-cond" x="195.0" y="66" text-anchor="middle" font-size="15" font-weight="600" letter-spacing="2"><tspan fill="#9CA0A6">THU </tspan><tspan fill="#F2F2EE">17</tspan></text>
     <text x="195.0" y="96" text-anchor="middle"><tspan class="dial-mono" font-size="22" font-weight="600" fill="#DCDBD6">82</tspan><tspan class="dial-cond" font-size="12" font-weight="600" letter-spacing="1.6" fill="#8E8A86" dx="5">BPM</tspan></text>
     <path d="M159.00,114.00 L169.80,114.00 L173.40,114.00 L174.84,115.50 L177.00,104.00 L179.16,118.50 L180.60,114.00 L184.92,114.00 L188.52,111.50 L192.12,114.00 L195.00,114.00 L205.80,114.00 L209.40,114.00 L210.84,115.50 L213.00,104.00 L215.16,118.50 L216.60,114.00 L220.92,114.00 L224.52,111.50 L228.12,114.00 L231.00,114.00" fill="none" stroke="url(#ecgGrad)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
@@ -249,10 +249,10 @@
 
   <!-- Right 2: Weekly alert dot (ringed so the red dot remains clearly visible) -->
   <text class="sans lbl-title" x="684" y="162" text-anchor="start">Weekly alert dot</text>
-  <text class="sans lbl-sub" x="684" y="179" text-anchor="start">Shown only when 7-day quota ≤ 10% left</text>
-  <polyline class="leader" points="674,166 644,166 572.7,185.9" />
+  <text class="sans lbl-sub" x="684" y="179" text-anchor="start">Under the pivot · only when 7-day quota ≤ 10% left</text>
+  <polyline class="leader" points="674,166 644,166 630,175.6 556.2,175.6" />
   <circle class="anchor" cx="674" cy="166" r="2.5" />
-  <circle class="anchor-ring" cx="567.7" cy="185.9" r="5.0" />
+  <circle class="anchor-ring" cx="551.2" cy="175.6" r="5.0" />
 
   <!-- Right 3: 10-bar battery meter -->
   <text class="sans lbl-title" x="684" y="256" text-anchor="start">10-bar battery meter</text>

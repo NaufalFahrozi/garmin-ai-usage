@@ -24,6 +24,7 @@ SCALE = R_OLED / 195.0  # native 390x390 Cermin dial -> 268x268 OLED
 
 # Cermin palette (from docs/desain-watchface.md & face/source/T3FaceView.mc)
 C_DIAL = 195.0
+WEEK_DOT_DY = 14.0  # weekly critical dot: pixels below the subdial centre (T3FaceView.drawSub)
 RH = "#F2F2EE"
 TC = "#D97757"
 HC = "#A8ACB2"
@@ -212,12 +213,12 @@ def render_subdial(cx: float, v: int, week: int, logo_b64: str, logo_opacity: fl
         f'    <text class="dial-mono" x="{cx}" y="{num_y}" text-anchor="middle" '
         f'font-size="24" font-weight="600" fill="{num_col}">{v}</text>'
     )
-    # Weekly critical dot (<= 10% left)
+    # Weekly critical dot (<= 10% left): on the subdial's vertical axis, just below the needle pivot
+    # (cy + 14, between the hub and the number), same spot as drawSub() in face/source/T3FaceView.mc.
     if week <= 10:
-        dx = cx + 24.0  # crisp clearance beside "88"
-        dy = num_y - 14.0
-        lines.append(f'    <circle cx="{dx:.1f}" cy="{dy:.1f}" r="4.8" fill="#0B0C0E" />')
-        lines.append(f'    <circle cx="{dx:.1f}" cy="{dy:.1f}" r="3.6" fill="{LV_CRIT}" />')
+        dy = cy + WEEK_DOT_DY
+        lines.append(f'    <circle cx="{cx}" cy="{dy}" r="4.5" fill="#0B0C0E" />')
+        lines.append(f'    <circle cx="{cx}" cy="{dy}" r="3.5" fill="{LV_CRIT}" />')
     return "\n".join(lines)
 
 
@@ -323,9 +324,11 @@ def build_svg(mode: str) -> str:
     # Right 1 -> green arc of Gemini 5h subdial (at ~72% -> 59.4 deg, well clear of minute hand tip)
     gx, gy = pt(284.0, C_DIAL, 55.0, sub_angle(72.0))
     r1_tx, r1_ty = to_svg(gx, gy)
-    # Right 2 -> precision ring around the red weekly alert dot at (308, 224)
-    wd_sx, wd_sy = to_svg(308.0, 224.0)
+    # Right 2 -> precision ring around the red weekly alert dot, on the Gemini subdial axis under its pivot
+    wd_sx, wd_sy = to_svg(284.0, C_DIAL + WEEK_DOT_DY)
     r2_ring_r = 5.0
+    # The leader drops to the dot's height outside the subdial and then runs level into the ring, so it
+    # passes between the Gemini needle (above) and the number (below) instead of crossing the needle.
     r2_end_x = wd_sx + r2_ring_r
     # Right 3 -> just off the right end of 10-bar battery meter (10th bar ends at x=231)
     r3_tx, r3_ty = to_svg(237.0, 282.0)
@@ -448,8 +451,8 @@ def build_svg(mode: str) -> str:
 
   <!-- Right 2: Weekly alert dot (ringed so the red dot remains clearly visible) -->
   <text class="sans lbl-title" x="684" y="162" text-anchor="start">Weekly alert dot</text>
-  <text class="sans lbl-sub" x="684" y="179" text-anchor="start">Shown only when 7-day quota ≤ 10% left</text>
-  <polyline class="leader" points="674,166 644,166 {r2_end_x:.1f},{wd_sy:.1f}" />
+  <text class="sans lbl-sub" x="684" y="179" text-anchor="start">Under the pivot · only when 7-day quota ≤ 10% left</text>
+  <polyline class="leader" points="674,166 644,166 630,{wd_sy:.1f} {r2_end_x:.1f},{wd_sy:.1f}" />
   <circle class="anchor" cx="674" cy="166" r="2.5" />
   <circle class="anchor-ring" cx="{wd_sx:.1f}" cy="{wd_sy:.1f}" r="{r2_ring_r:.1f}" />
 

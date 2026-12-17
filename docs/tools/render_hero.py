@@ -770,9 +770,9 @@ class WatchFaceRenderer:
 
             if wdot > 0.01:
                 sc = ease_out_back(wdot)
-                tw_1x = font.getlength(txt) / SS
-                dx = (sx + tw_1x / 2.0 + 8.0) * SS
-                dy = (C + 43 - 14) * SS
+                # On the subdial's vertical axis, right under the needle pivot (drawSub in T3FaceView.mc).
+                dx = sx * SS
+                dy = (C + 14) * SS
                 r_bg = 4.5 * SS * sc
                 r_fg = 3.5 * SS * sc
                 d.ellipse((dx - r_bg, dy - r_bg, dx + r_bg, dy + r_bg), fill=WF_SUB_BG + (255,))
