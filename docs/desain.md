@@ -296,3 +296,42 @@ Wajib cuma heart rate + baterai jam (langkah dibuang); watch face harus tenang d
 | AOD: buang logo berwarna dan busur | Ya |
 | Tanggal huruf besar + letter-spacing | **Tidak**: huruf besar renggang itu ciri UI template; huruf kecil monospace lebih cocok dengan nuansa coding |
 | Signature: *reserve notch* di 30% + titik dua jam redup | Ya, dua-duanya (fungsional, tanpa teks tambahan) |
+
+### Arahan Nopal setelah ronde 2
+
+Watch face itu "wajah" jam: **estetika di atas segalanya** (indah, elegan, megah), fungsi lengkap cukup di glance/app; minta reviewer secukupnya supaya selera desainer nggak bias. Juga: 5 jam yang baru reset penuh nggak berarti kalau mingguan tinggal sedikit.
+
+### Ronde 3: panel estetika, 4 arah (Gemini 4 Hydrogen, Gemini 4 Neon, Claude Sonnet 5.5, independen)
+
+Arah: **Liquid numerals** (angka jam jadi wadah berisi kuota), **Chronograph** (jarum analog + dua subdial), **Dot matrix** (titik LED + font Doto), **Hairline** (busur tipis + jam ExtraLight).
+
+| Juri | #1 | #2 | #3 | #4 |
+|---|---|---|---|---|
+| Hydrogen | Chronograph (hybrid dengan Hairline) | Hairline | Dot matrix | Liquid |
+| Neon | Hairline (+ skala mikro dari Chronograph) | Chronograph | Liquid | Dot matrix |
+| Sonnet | Liquid (+ "sight glass") | Hairline | Dot matrix | Chronograph |
+
+Kritik yang disepakati semua: footer ikon hati + baterai identik di semua konsep = bau template; hijau `#33DD77` terlalu neon (fitness tracker); logo full-color di dial hitam = stiker; pola tanggal → jam → dua kolom angka → footer = kartu dashboard. Dot matrix kalah di semua juri (font titik remuk di 18–20 px).
+
+### Ronde 4: final 3 finalis yang sudah dipoles (juri yang sama, sesi baru)
+
+**Bulat: Hairline instrument.** B (Liquid) kalah karena jam jadi susah dibaca saat kuota rendah (informasi nomor satu disandera informasi nomor lima); C (Chronograph) kalah karena jarum 12 jam melanggar syarat 24 jam dan jarum terus menabrak subdial/teks.
+
+Polesan gabungan (kalau beda pendapat, ikut mayoritas):
+
+| Masukan | Dari | Keputusan |
+|---|---|---|
+| ExtraLight terlalu kurus di luar ruangan; pakai Light ~100 px | Hydrogen, Neon | Ya |
+| Titik dua terlalu redup/turun; dua titik custom lebih terang | Sonnet, Neon | Ya (r=3, `#6A6A6A`) |
+| Busur mepet tepi; R 180 → 177, bead lebih kecil, kecil lagi saat ≤ 10% | Hydrogen, Neon | Ya |
+| Busur 3 → 4 px | Sonnet | Ya |
+| Hapus tick kalibrasi | Sonnet | **Tidak** (2 juri lain mempertahankan, digeser ke dalam dan dicerahkan) |
+| Buang 7 ruas mingguan, cukup tag `7D` | Sonnet | **Tidak** (2 juri mempertahankan; ruas diperjelas: jalur `#383838`, celah 3,4%) |
+| Grup logo + angka di-center pada slot tetap | semua | Ya (195 ± 64) |
+| Naikkan kontras tanggal/kuota/vitals; hati solid kecil; baterai pakai terminal | semua | Ya |
+| Hijau lebih kalem | Hydrogen | Ya (`#35A870`) |
+| Ritme vertikal: blok terlalu tinggi, lubang di atas HR | Sonnet | Ya |
+
+### Cek akhir (Gemini 4 Neon) atas versi yang dipoles
+
+Hasil: "hampir siap", 4 hal diperbaiki sebelum dibangun: tag `7D` jadi abu 12 px dengan jarak 8 px (merah + rapat terbaca `67D`); jalur 7 ruas ikut merah redup saat 0%; saat data lama jam tetap terang dan umur data diberi amber redup tanpa ikon jam yang terlalu kecil; always-on memakai tata letak jam yang sama dengan mode aktif (bukan satu string yang melar), geser ±6 px, dan HR/baterai diberi ikon abu supaya nggak terbaca empat angka acak (saran membuang vitals di always-on **tidak** diambil karena HR + baterai wajib). Nol bertitik JetBrains Mono diganti nol polos untuk semua angka.
