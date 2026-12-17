@@ -51,46 +51,33 @@ Sekarang untuk melihat kuota harus geser ke glance atau buka app. Nopal mau kuot
 
 Pendekatan 3 dipilih agent (Nopal menyerahkan caranya). **Fallback** kalau di jam asli watch face nggak bisa membaca complication app: watch face ambil data sendiri lewat background (endpoint + token sama, dikompilasi), dan background app tetap jalan karena notifikasi ada di sana. Kalau fallback ini ternyata dibutuhkan, agent **lapor dulu ke Nopal** sebelum membangunnya, karena berarti dua proses ambil data (bertentangan dengan salah satu "gagal kalau" di atas); pilihan yang akan dibawa: terima dobel fetch, atau watch face jadi satu-satunya pengambil data saat aktif. Hasil tes dicatat di `AGENTS.md`.
 
-## Desain tampilan: "Chronograph" bi-compax (layar 390×390)
+## Desain tampilan: "Chronograph" tri-compax (layar 390×390)
 
-**Keputusan Nopal (17 Des 2026):** dari tiga finalis dia paling suka Chronograph ("keren banget"), jadi itu yang dibangun dulu; Hairline instrument disimpan sebagai watch face kedua nanti (lihat bagian di bawah). Watch face **cuma menampilkan kuota 5 jam**; indikator mingguan (7 ruas) dibuang karena detail mingguan sudah ada di glance/app (notifikasi mingguan dari app tetap jalan).
+**Keputusan Nopal (17 Des 2026):** Chronograph yang dibangun dulu ("keren banget"); Hairline disimpan untuk watch face kedua. Tulisan `T3 GAUGE` di dial **dibuang** ("nggak penting"). Jarum gaya jam mekanik (dauphine) **ditolak** ("out of place di layar digital"). Suka ide **subdial baterai di jam 6**. Watch face cuma kuota 5 jam; detail mingguan di glance/app.
 
-Varian dipilih bulat tiga juri (Gemini 4 Hydrogen, Gemini 4 Neon, Claude Sonnet 5.5) dari tiga varian (C1 bi-compax, C2 tri-compax dengan subdial baterai, C3 field 24 jam), lalu digabung semua masukan dan dicek akhir Sonnet ("siap dibangun"). Riwayat: `docs/desain.md` Putaran 7.
+Dipilih bulat tiga juri (Gemini 4 Hydrogen, Gemini 4 Neon, Claude Sonnet 5.5): tata letak **tri-compax** (L2) mengalahkan bi-compax tanpa signature (atas dial jadi kosong); jarum **H3 "blok"** menang 2–1 atas pil (Sonnet) dan hairline. Riwayat: `docs/desain.md` Putaran 7.
 
-Kesan yang dikejar: jam instrumen mahal (rhodium, faset, indeks timbul), sedikit elemen sangat terang dan sisanya diam, satu aksen terakota (warna Claude) sebagai tanda T3. Merah hanya berarti "kuota kritis".
+**Palet**: rhodium `#F2F2EE`, terakota `#D97757` (satu-satunya aksen: pip jam 12, ujung jarum menit, jarum detik), jarum subdial `#A8ACB2`; level `#2EA066` / `#E5A23D` / `#E5484D`, redup `#1D6642` / `#8C6120` / `#A83236`.
 
-**Palet**: rhodium `#F2F2EE`, baja `#6C7076`, terakota `#D97757`; level `#2EA066` / `#E5A23D` / `#E5484D`, redup `#1D6642` / `#8C6120` / `#A83236`.
+**Dial**: rehaut r=193 1 px `#222`; minute track 1,3 px `#565656` r=184–190; indeks **datar** 3,5 px `#D8D8D4` r=166–183 (jam 6: r=172–183; tanpa jam 3/9), jam 12 ganda 3 px (±2,2°, r=160–183) + pip terakota r=2 di r=188.
 
-**Dial**
-- Rehaut ring r=193, 1 px `#222`. Minute track: tick 1,3 px `#565656` dari r=184 ke 190 (kecuali tiap 5 menit).
-- Indeks baton bersegi (dua poligon memanjang: kiri `#EAEAE5`, kanan `#8A8E94`), meruncing 5,5 px (luar, r=183) ke 4 px (dalam, r=163). Jam 12 ganda (±2,3°, r=157–183) + pip terakota r=1,8 di r=188. Jam 6 pendek (r=172–183). Tanpa indeks di jam 3 dan 9 (tempat subdial).
-- Signature: `T3` Roboto Condensed SemiBold 24 px `#D0D0D0` baseline y=100; `GAUGE` 10 px tracking 5 `#6E6E6E` y=117. **Kalau data basi (> 30 menit), `GAUGE` diganti umur data `45M AGO` amber `#B5853A`.**
-- Microprint `LOCAL ▮ HOST` 7 px `#4A4A4A` mengapit indeks 6 (y=370), plesetan "SWISS MADE".
+**Jam 12**: kotak tanggal 52×34 di (169, 90), isi `#0D0E10`, border datar 1 px `#36393F`, angka tanggal 22 px Medium rhodium; hari `THU` (Roboto Condensed 12 px tracking 2 `#8A8E94`) di x=141 baseline 114; HR: hati garis `#8A8E94` + angka 18 px `#D8D8D4` mulai x=239 baseline 114.
 
-**Subdial kuota** (Claude x=106, Gemini x=284, y=195, r=60)
-- Isi `#0B0C0E`, bingkai 1,5 px `#36393F`, 4 cincin "snailing" `#15171A` (r 14–35).
-- Skala 270° dari 225° (0%) searah jarum jam ke 135° (100%), celah di bawah untuk angka. Jalur status di dalam bingkai: r=55, tebal 3, `#202226`; redline permanen 0–10% `#4A1719`; isi warna level (redup saat basi/perkiraan). Tick tiap 10% dari r=43/47 ke 51 (panjang di 0/50/100 `#9A9A9A`, lainnya `#4A4A4A`, tick 10% `#6E2427`).
-- Angka sisa 24 px Medium (JetBrains Mono nol polos) `#EDEDEA` di baseline cy+43; warna level kalau ≤ 30%. Logo monokrom 18 px opacity 0,8 di cy-37 dengan backplate r=12 `#0B0C0E`, digambar setelah jarum subdial.
-- **Anti-tabrakan**: kalau jarum jam/menit melintasi kotak angka (±24 px horizontal, cy+20..cy+50), posisi angka dan logo ditukar (angka ke cy-14, logo ke cy+22).
-- Jarum subdial pendek (ujung di r-16, pemberat 9 px), rhodium; warna level kalau ≤ 30%; abu `#8A8A86` saat basi/perkiraan. Hub r=3,4 rhodium + titik hitam.
-- **Habis (0%)**: seluruh jalur `#3A1214`, angka `0` merah. **Tanpa data**: `--` `#555`, tanpa jarum, redline & tick 10% ikut abu, logo 40%.
-- **Perkiraan setelah reset**: `100` + tilde 14 px di kiri, abu `#7A7A76`, jalur redup.
+**Subdial kuota** (Claude x=104, Gemini x=286, y=195, r=60): isi `#0B0C0E`, bingkai 1,5 px `#36393F`, 4 cincin snailing `#15171A`; skala 270° dari 225° (0%) ke 135° (100%); jalur r=55 tebal 3 `#202226` + redline permanen 0–10% `#4A1719` + isi warna level (redup saat basi/perkiraan); tick tiap 10% (panjang di 0/50/100 `#9A9A9A`, lainnya `#4A4A4A`, tick 10% `#6E2427`). Urutan gambar: logo monokrom 18 px (opacity 0,8; 0,25 kalau jarum jam/menit melintas di atasnya) → jarum subdial (ujung r-16, pemberat 9, `#A8ACB2`; warna level ≤ 30%; `#7A7E84` saat basi/perkiraan) → hub r=3,4 → angka 24 px Medium (`#EDEDEA`, warna level ≤ 30%) di cy+43. **Tukar angka/logo** (angka ke cy-14, logo ke cy+22) kalau jarum jam/menit melintasi kotak angka. **Titik merah r=2,6 di kanan atas angka kalau sisa mingguan provider itu ≤ 10%** (supaya 5 jam hijau nggak "bohong" saat minggu hampir habis; masukan Sonnet). Habis: jalur `#3A1214`, angka merah. Tanpa data: `--` `#555`, tanpa jarum. Perkiraan: `100` + tilde 14 px, abu `#7A7A76`.
 
-**Trio jam 6** (baseline angka y=294)
-- `BPM` (label 11 px tracking 2 `#7C7C7C` di y=272) + HR 20 px `#A0A0A0` di x=138.
-- Aperture tanggal 52×34 di (169, 268), isi `#0D0E10`, bevel 2 px (atas-kiri `#777`, bawah-kanan `#2D2D2D`), hari `THU` 11 px di atasnya, angka tanggal 22 px Medium rhodium.
-- `PWR` + baterai 20 px di x=252, bar 22×3 px di y=299 (`#6A6A6A`); angka dan bar amber kalau ≤ 20%, merah kalau ≤ 10%.
+**Subdial baterai** (x=195, y=288, r=46): gaya sama, skala dengan tick tiap 25%, isi abu `#8A8E94` (amber ≤ 20%, merah ≤ 10%), ikon baterai garis 16×9 `#9A9EA4` di cy-24, jarum (ujung r-19) dan angka 18 px di cy+28 (tukar posisi kalau tertimpa jarum utama).
 
-**Jarum** (dauphine bersegi, dua poligon rhodium/baja, outline hitam 2,2 px)
-- Jam: panjang 112, lebar 15, ekor 18. Menit: panjang 183 (menyentuh minute track), lebar 11, ekor 22.
-- Detik (cuma di mode aktif, beberapa detik setelah pergelangan diangkat): garis 1,5 px terakota dari ekor 40 ke r=184, pemberat **kursor blok terminal** 6×14 px di r=30.
-- Pusat: r=8 `#D8D8D4`, r=5,5 `#4E5156`, titik r=2,5 terakota saat detik aktif, `#D8D8D4` saat tidak.
+**Data basi** (> 30 menit): busur & jarum subdial redup, angka `#7A7A76`, dan `45M AGO` (Roboto Condensed 11 px tracking 3 amber `#B5853A`) di antara subdial baterai dan indeks 6 (y=352).
 
-**Always-on (burn-in protection)**: tanpa minute track, signature, subdial, tanggal, dan logo. 12 tick 1,5 px `#585854` (r=174–182, ganda di 12); jarum kerangka (outline 1,5 px `#989892`, tanpa isi, mulai r=22) + cincin pusat r=6; busur kuota 1,5 px warna redup di r=55 (hilang saat basi) + angka 18 px `#787874` (`~100` saat perkiraan, `--` tanpa data, merah redup saat 0, `#4A4A47` saat basi); HR (hati garis) dan baterai (+ `%` kecil) 17 px `#5E5E5A` di posisi yang sama dengan mode aktif (baterai ≤ 20% `#8C6120`). Semua digeser pola 4 langkah (0,0) → (4,0) → (4,4) → (0,4) tiap menit.
+**Jarum H3 "blok"**: batang lurus ujung persegi rhodium dengan halo hitam 2 px. Jam: panjang 95, lebar 6,5, ekor 12. Menit: panjang 168, lebar 4, ekor 15, **ujung 10 px terakota** (kursor). Poros bulat r=6,5 rhodium, titik pusat r=2,5 (terakota saat detik aktif, hitam saat tidak). Detik: garis 1,4 px terakota (ekor 24, ke r=184), cuma beberapa detik setelah pergelangan diangkat.
 
-**Interaksi**: tekan/tap watch face membuka app T3 Gauge (`Complications.exitTo` ke complication app).
+**Always-on**: 12 tick 1,5 px `#585854` (ganda di 12); jarum kerangka (outline 1,5 px `#989892`, mulai r=14) + cincin pusat r=6; busur kuota 1,5 px redup (hilang saat basi) + angka 18 px `#787874` (`~100` perkiraan, `--` tanpa data, merah redup saat 0, `#4A4A47` basi); busur baterai `#4E5156` + angka; tanggal dan HR 17–18 px `#5E5E5A`. Digeser (0,0) → (4,0) → (4,4) → (0,4) tiap menit.
 
-Mockup: `media/watchface-chrono-mockup.png` (angka contoh).
+**Interaksi**: tap watch face membuka app T3 Gauge (`Complications.exitTo`).
+
+**Catatan jujur**: seperti jam analog mana pun, jarum menit sesekali menutupi tanggal/HR di jam 12 (sekitar menit 55–08). Angka kuota dan baterai punya logika tukar posisi; tanggal/HR tidak (diterima, sama seperti jam sungguhan).
+
+Mockup: `media/watchface-chrono-mockup.png`, sumber koordinat `media/watchface-chrono-mockup.html` (angka contoh).
 
 ## Watch face kedua (nanti): "Hairline instrument"
 
@@ -115,8 +102,8 @@ Watch face menghitung sendiri yang bergantung waktu (umur data, sudah lewat rese
 
 - **Nopal**: watch face khusus T3 Gauge; wajib HR + baterai dari Garmin; langkah nggak perlu; tenang/estetik, detail di glance/app; proyeksi kuota batal; perkiraan reset offline oke; complication cukup "berfungsi", watch face harus bagus; wajib ada reviewer desain.
 - **Nopal (lanjutan)**: estetika di atas segalanya untuk watch face; 5 jam penuh nggak berarti kalau mingguan tinggal sedikit; reviewer secukupnya biar desain nggak bias.
-- **Nopal (lanjutan 2)**: bangun Chronograph dulu, simpan Hairline untuk nanti; watch face cuma kuota 5 jam, tanpa indikator mingguan.
-- **Agent**: pendekatan 3 + fallback (lapor dulu kalau dipakai); varian C1 bi-compax + gabungan masukan 3 juri; tukar angka/logo saat ketutup jarum; HR + baterai di always-on; JetBrains Mono (angka) + Roboto Condensed (signature/label); complication id 0/1 publik + 2 privat dan aturan nilainya; `~100` untuk perkiraan, per window, notifikasi tidak ikut; HR + baterai tetap ada di always-on.
+- **Nopal (lanjutan 2)**: bangun Chronograph dulu, simpan Hairline untuk nanti; watch face cuma kuota 5 jam; buang tulisan T3 GAUGE; jarum jangan gaya jam mekanik; suka subdial baterai di jam 6 (keputusan akhir tata letak diserahkan ke agent + juri).
+- **Agent**: pendekatan 3 + fallback (lapor dulu kalau dipakai); tri-compax + jarum blok (keputusan juri); titik merah mingguan ≤ 10%; tukar angka/logo saat ketutup jarum; HR + baterai di always-on; JetBrains Mono (angka) + Roboto Condensed (signature/label); complication id 0/1 publik + 2 privat dan aturan nilainya; `~100` untuk perkiraan, per window, notifikasi tidak ikut; HR + baterai tetap ada di always-on.
 
 ## Diserahkan ke builder
 

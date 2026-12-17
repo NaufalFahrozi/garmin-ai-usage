@@ -362,3 +362,15 @@ Gabungan masukan (kalau beda, ikut mayoritas):
 ### Cek akhir (Claude Sonnet): "siap dibangun"
 
 Diperbaiki: angka kuota otomatis tukar posisi dengan logo kalau tertutup jarum jam/menit; 0% = seluruh jalur merah redup, tanpa data = redline ikut abu; logo digambar setelah jarum subdial dengan backplate; angka + bar baterai ikut amber/merah saat ≤ 20/10%; trio jam 6 sebaris (baseline 294) dengan label 11 px; `~100` dipisah jadi `100` + tilde kecil; always-on ikut aturan basi/perkiraan/tanpa data/habis dan **tetap menampilkan HR + baterai** (wajib bagi Nopal).
+
+### Ronde 7: Nopal minta buang `T3 GAUGE`, ganti jarum mekanik, dan suka subdial baterai
+
+Nopal: tulisan `T3 GAUGE` nggak penting; jarum dauphine "kayak jam beneran, nggak masuk sama tema layar digital"; suka ide subdial baterai di jam 6 tapi juga suka C1+, keputusan diserahkan. Diuji dua tata letak (L1 bi-compax tanpa signature, L2 tri-compax baterai di 6) × tiga jarum modern (H1 pil berkanal, H2 hairline + cincin, H3 blok + ujung kursor).
+
+| Juri | Tata letak | Jarum | Mingguan |
+|---|---|---|---|
+| Hydrogen | L2 (L1 jadi kosong di atas tanpa signature) | H3, ditipiskan | Tidak |
+| Neon | L2 | H3, poros jadi bulat, indeks jadi datar | Tidak |
+| Sonnet | L2 | H1 tanpa kanal (H3: ujung terakota bisa terbaca peringatan) | Tidak, kecuali titik merah saat ≤ 10% |
+
+Keputusan: **L2 + H3** (mayoritas), ujung terakota dipendekkan ke 10 px; titik merah mingguan ≤ 10% dari Sonnet diambil. Perbaikan gabungan: jarum subdial jadi `#A8ACB2` (dulu sama putihnya dengan jarum utama sehingga di 14:27 melebur), knockout logo dihapus (dulu memotong jarum subdial di nilai 40–60) dan logo diredupkan saat tertimpa jarum, subdial baterai punya ikon baterai + tukar posisi angka, indeks datar, kotak tanggal border datar, `THU` · tanggal · HR sebaris di jam 12, label data basi dipindah ke bawah subdial baterai.
