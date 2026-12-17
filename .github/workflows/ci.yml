@@ -42,8 +42,8 @@ jobs:
         run: for f in pusher/*.mjs watch/*.mjs; do node --check "$f"; done
       - name: Python syntax check
         run: python3 -m py_compile watch/tools/*.py docs/tools/*.py face/tools/*.py
-      - name: Pusher & health unit tests
-        run: node --test pusher/*.test.mjs
+      - name: Pusher, health & build unit tests
+        run: node --test pusher/*.test.mjs watch/*.test.mjs
       - name: CLI help smoke checks
         run: |
           node pusher/push.mjs --help > /dev/null

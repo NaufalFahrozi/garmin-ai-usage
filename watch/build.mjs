@@ -12,8 +12,10 @@
 //   node watch/build.mjs --run      # build lalu jalankan di simulator (simulator harus sudah terbuka)
 //   node watch/build.mjs --profile  # build dengan profiling (-k): jam asli menulis GARMIN/APPS/LOGS/T3GAUGE.PRF
 //   node watch/build.mjs --test     # build dengan unit test (--unit-test) ke bin/T3Gauge-test.prg (dipakai watch/test.mjs)
-//   node watch/build.mjs --face     # build watch face (face/) ke bin/T3GaugeFace.prg; --sample <state> = data contoh simulator
-//                                   # (buka di simulator File > View Profiler > Load; SDK docs Core_Topics/Profiling)
+//   node watch/build.mjs --face     # build watch face (face/) ke bin/T3GaugeFace.prg
+//   node watch/build.mjs --face --sample <state> [--run]
+//                                   # watch face berisi data contoh simulator ke bin/T3GaugeFace-sample.prg
+//                                   # (nggak pernah menimpa T3GaugeFace.prg rilis)
 //
 // Env (atau isi watch/.env):
 //   SNAPSHOT_URL   https://<endpoint>/api/usage
@@ -25,7 +27,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +35,7 @@ const FACE = join(HERE, '..', 'face');
 // Data contoh watch face (angka karangan, persen TERPAKAI seperti snapshot; waktu relatif saat build).
 // [ageMin, c5u, c5rMin, c7u, c7rMin, g5u, g5rMin, g7u, g7rMin, hr, batt, jam HHMM, detik (-1 = tanpa jarum detik)]
 // Jam dipatok supaya screenshot sama dengan mockup dan menguji jarum yang menimpa angka/bar/gelombang.
-const SAMPLES = {
+export const SAMPLES = {
   normal: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36],
   low: [0, 90, 72, 70, 2900, 50, 200, 40, 5000, 148, 17, 1427, -1],
   weekly: [0, 12, 200, 94, 1400, 100, 40, 80, 3000, 96, 100, 1201, -1],
@@ -41,77 +43,104 @@ const SAMPLES = {
   est: [0, 42, -10, 63, 4620, -1, 0, -1, 0, -1, 7, 2000, -1],
   empty: null,
 };
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log('Pakai: node watch/build.mjs [--face [--sample <state>]] [--run] [--profile] [--test]');
-  console.log('  --run       Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
-  console.log('  --profile   Build dengan profiling (monkeyc -k); di jam asli menghasilkan GARMIN/APPS/LOGS/T3GAUGE.PRF');
-  console.log('              (tarik pakai node watch/logs.mjs, buka di simulator: File > View Profiler > Load)');
-  console.log('  --test      Build dengan unit test (monkeyc --unit-test) ke bin/T3Gauge-test.prg; jalankan lewat node watch/test.mjs');
-  console.log('  --face      Build watch face (folder face/) ke bin/T3GaugeFace.prg (tanpa token: data dari complication app)');
-  console.log(`  --sample S  (dengan --face) data contoh untuk simulator: ${Object.keys(SAMPLES).join(', ')}`);
-  console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
-  process.exit(0);
-}
-loadDotEnv(join(HERE, '.env'));
+const MAIN = process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === resolve(process.argv[1]).toLowerCase();
+if (MAIN) main();
 
-const device = process.env.CIQ_DEVICE || 'fr165';
-const sdk = process.env.CIQ_SDK || readCurrentSdk();
-const key = process.env.CIQ_DEV_KEY;
-if (!sdk || !existsSync(sdk)) fail('SDK Connect IQ nggak ketemu; set CIQ_SDK.');
-if (!key || !existsSync(key)) fail('Developer key nggak ketemu; set CIQ_DEV_KEY ke file .der (di luar repo).');
-
-if (process.argv.includes('--face')) buildFace();
-
-const url = process.env.SNAPSHOT_URL || '';
-const token = process.env.READ_TOKEN || '';
-const localDir = join(HERE, 'source-local');
-const localJungle = join(HERE, 'local.jungle');
-const jungles = [join(HERE, 'monkey.jungle')];
-
-// Config lokal dibuat kalau ada URL, token, atau NOTIFY=0; tanpa URL dipakai server lokal simulator.
-if (url || token || process.env.NOTIFY === '0') {
-  if (url && !/^https:\/\//i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url)) {
-    fail('SNAPSHOT_URL harus https:// (jam asli menolak http, kode -1001).');
+function main() {
+  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log('Pakai: node watch/build.mjs [--face [--sample <state>]] [--run] [--profile] [--test]');
+    console.log('  --run       Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
+    console.log('  --profile   Build dengan profiling (monkeyc -k); di jam asli menghasilkan GARMIN/APPS/LOGS/T3GAUGE.PRF');
+    console.log('              (tarik pakai node watch/logs.mjs, buka di simulator: File > View Profiler > Load)');
+    console.log('  --test      Build dengan unit test (monkeyc --unit-test) ke bin/T3Gauge-test.prg; jalankan lewat node watch/test.mjs');
+    console.log('  --face      Build watch face (folder face/) ke bin/T3GaugeFace.prg (tanpa token: data dari complication app)');
+    console.log(`  --sample S  (dengan --face) data contoh untuk simulator ke bin/T3GaugeFace-sample.prg: ${Object.keys(SAMPLES).join(', ')}`);
+    console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
+    process.exit(0);
   }
-  mkdirSync(localDir, { recursive: true });
-  writeFileSync(join(localDir, 'Config.mc'),
-    '// DIBUAT OTOMATIS oleh watch/build.mjs dari watch/.env. Jangan commit.\n' +
-    'import Toybox.Lang;\n\n(:background :glance)\nmodule Config {\n' +
-    `    const SNAPSHOT_URL = ${mcString(url || 'http://127.0.0.1:8787/api/usage')};\n` +
-    `    const READ_TOKEN = ${mcString(token)};\n` +
-    `    const NOTIFY = ${process.env.NOTIFY === '0' ? 'false' : 'true'};\n` +
-    '}\n');
-  writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local;../shared\n');
-  jungles.push(localJungle);
-  console.log(`config lokal: URL ${url ? maskUrl(url) : 'server lokal simulator'}, token ${token ? 'ada' : 'kosong'}, notifikasi ${process.env.NOTIFY === '0' ? 'mati' : 'nyala'}`);
-} else {
-  rmSync(localDir, { recursive: true, force: true });
-  rmSync(localJungle, { force: true });
-  console.log('config default: server lokal simulator, tanpa token');
+  loadDotEnv(join(HERE, '.env'));
+
+  const device = process.env.CIQ_DEVICE || 'fr165';
+  const sdk = process.env.CIQ_SDK || readCurrentSdk();
+  const key = process.env.CIQ_DEV_KEY;
+  if (!sdk || !existsSync(sdk)) fail('SDK Connect IQ nggak ketemu; set CIQ_SDK.');
+  if (!key || !existsSync(key)) fail('Developer key nggak ketemu; set CIQ_DEV_KEY ke file .der (di luar repo).');
+
+  if (process.argv.includes('--face')) buildFace(sdk, key, device);
+  if (process.argv.includes('--sample')) fail('--sample cuma berlaku dengan --face.');
+
+  const url = process.env.SNAPSHOT_URL || '';
+  const token = process.env.READ_TOKEN || '';
+  const localDir = join(HERE, 'source-local');
+  const localJungle = join(HERE, 'local.jungle');
+  const jungles = [join(HERE, 'monkey.jungle')];
+
+  // Config lokal dibuat kalau ada URL, token, atau NOTIFY=0; tanpa URL dipakai server lokal simulator.
+  if (url || token || process.env.NOTIFY === '0') {
+    if (url && !/^https:\/\//i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url)) {
+      fail('SNAPSHOT_URL harus https:// (jam asli menolak http, kode -1001).');
+    }
+    mkdirSync(localDir, { recursive: true });
+    writeFileSync(join(localDir, 'Config.mc'),
+      '// DIBUAT OTOMATIS oleh watch/build.mjs dari watch/.env. Jangan commit.\n' +
+      'import Toybox.Lang;\n\n(:background :glance)\nmodule Config {\n' +
+      `    const SNAPSHOT_URL = ${mcString(url || 'http://127.0.0.1:8787/api/usage')};\n` +
+      `    const READ_TOKEN = ${mcString(token)};\n` +
+      `    const NOTIFY = ${process.env.NOTIFY === '0' ? 'false' : 'true'};\n` +
+      '}\n');
+    writeFileSync(localJungle, '# DIBUAT OTOMATIS oleh build.mjs. Jangan commit.\nbase.sourcePath = source;source-local;../shared\n');
+    jungles.push(localJungle);
+    console.log(`config lokal: URL ${url ? maskUrl(url) : 'server lokal simulator'}, token ${token ? 'ada' : 'kosong'}, notifikasi ${process.env.NOTIFY === '0' ? 'mati' : 'nyala'}`);
+  } else {
+    rmSync(localDir, { recursive: true, force: true });
+    rmSync(localJungle, { force: true });
+    console.log('config default: server lokal simulator, tanpa token');
+  }
+
+  const unitTest = process.argv.includes('--test');
+  const out = join(HERE, 'bin', unitTest ? 'T3Gauge-test.prg' : 'T3Gauge.prg');
+  mkdirSync(dirname(out), { recursive: true });
+  const profile = process.argv.includes('--profile');
+  execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
+    '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(profile ? ['-k'] : []), ...(unitTest ? ['--unit-test'] : [])], { stdio: 'inherit' });
+  if (profile) console.log('build profiling (-k): pasang ke jam, jalankan app, lalu tarik T3GAUGE.PRF pakai node watch/logs.mjs');
+
+  if (process.argv.includes('--run')) {
+    spawn('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), out, device], { stdio: 'ignore', detached: true }).unref();
+    console.log(`dijalankan di simulator (${device})`);
+  }
 }
 
-const unitTest = process.argv.includes('--test');
-const out = join(HERE, 'bin', unitTest ? 'T3Gauge-test.prg' : 'T3Gauge.prg');
-mkdirSync(dirname(out), { recursive: true });
-const profile = process.argv.includes('--profile');
-execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
-  '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(profile ? ['-k'] : []), ...(unitTest ? ['--unit-test'] : [])], { stdio: 'inherit' });
-if (profile) console.log('build profiling (-k): pasang ke jam, jalankan app, lalu tarik T3GAUGE.PRF pakai node watch/logs.mjs');
-
-if (process.argv.includes('--run')) {
-  spawn('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), out, device], { stdio: 'ignore', detached: true }).unref();
-  console.log(`dijalankan di simulator (${device})`);
+//! Opsi build watch face dari argv: { state, out, error }. state null = rilis. Nilai --sample dicek
+//! dari posisinya (bukan dari isinya), jadi "--sample" tanpa nilai yang valid gagal, bukan diam-diam
+//! jadi build rilis. Build sample selalu ke file terpisah supaya T3GaugeFace.prg rilis nggak berisi data contoh.
+export function faceOptions(argv) {
+  const unit = argv.includes('--test');
+  const si = argv.indexOf('--sample');
+  let state = null;
+  if (si >= 0) {
+    state = argv[si + 1];
+    if (!state || !Object.hasOwn(SAMPLES, state)) {
+      return { error: `--sample butuh salah satu: ${Object.keys(SAMPLES).join(', ')}` };
+    }
+    if (unit) return { error: '--sample nggak bisa digabung dengan --test' };
+  }
+  const out = unit ? 'T3GaugeFace-test.prg' : (state ? 'T3GaugeFace-sample.prg' : 'T3GaugeFace.prg');
+  return { state, out, unit };
 }
 
-function buildFace() {
-  const unit = process.argv.includes('--test');
-  const si = process.argv.indexOf('--sample');
-  const state = si > 0 ? process.argv[si + 1] : null;
+function buildFace(sdk, key, device) {
+  const opt = faceOptions(process.argv);
+  if (opt.error) fail(opt.error);
+  const { state, unit } = opt;
   const sampleDir = join(FACE, 'source-sample');
   const sampleJungle = join(FACE, 'sample.jungle');
   const jungles = [join(FACE, 'monkey.jungle')];
+  const cleanSample = () => {
+    rmSync(sampleDir, { recursive: true, force: true });
+    rmSync(sampleJungle, { force: true });
+  };
   if (state) {
-    if (!(state in SAMPLES)) fail(`--sample harus salah satu: ${Object.keys(SAMPLES).join(', ')}`);
     const now = Math.floor(Date.now() / 1000);
     const s = SAMPLES[state];
     let payload = '', hr = 62, batt = 78, clock = 820, sec = -1;
@@ -127,15 +156,21 @@ function buildFace() {
       `    const CLOCK = ${clock};\n    const SEC = ${sec};\n    const FORCE = true;\n}\n`);
     writeFileSync(sampleJungle, '# DIBUAT OTOMATIS oleh build.mjs --sample. Jangan commit.\nbase.sourcePath = source;source-sample;../shared\n');
     jungles.push(sampleJungle);
-    console.log(`watch face: data contoh "${state}"`);
+    console.log(`watch face: data contoh "${state}" -> bin/${opt.out}`);
   } else {
-    rmSync(sampleDir, { recursive: true, force: true });
-    rmSync(sampleJungle, { force: true });
+    cleanSample();
   }
-  const out = join(HERE, 'bin', unit ? 'T3GaugeFace-test.prg' : 'T3GaugeFace.prg');
+  const out = join(HERE, 'bin', opt.out);
   mkdirSync(dirname(out), { recursive: true });
-  execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
-    '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(unit ? ['--unit-test'] : [])], { stdio: 'inherit' });
+  try {
+    execFileSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeyc.bat'),
+      '-d', device, '-f', jungles.join(';'), '-o', out, '-y', key, '-w', '-l', '2', ...(unit ? ['--unit-test'] : [])], { stdio: 'inherit' });
+  } catch {
+    fail('Build watch face gagal.');
+  } finally {
+    // Sumber data contoh cuma dibutuhkan saat kompilasi; dihapus supaya build berikutnya (rilis/test) bersih.
+    if (state) cleanSample();
+  }
   if (process.argv.includes('--run')) {
     spawn('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), out, device], { stdio: 'ignore', detached: true }).unref();
     console.log(`dijalankan di simulator (${device})`);
