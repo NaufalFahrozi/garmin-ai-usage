@@ -18,10 +18,11 @@ function sameArray(a as Array?, b as Array?) as Boolean {
     return true;
 }
 
+//! Claude punya k sendiri; Gemini tanpa k (fallback ke t), mingguan Gemini nggak ada.
 function sampleSnap() as Dictionary {
     return {
         "t" => 1000,
-        "c" => { "s" => [42, 2000], "w" => [63, 9000] },
+        "c" => { "k" => 990, "s" => [42, 2000], "w" => [63, 9000] },
         "g" => { "s" => [12, 2500] }
     };
 }
@@ -30,20 +31,37 @@ function sampleSnap() as Dictionary {
 function test_encode_decode_roundtrip(logger as Logger) as Boolean {
     var s = Quota.encode(sampleSnap());
     logger.debug("payload = " + s);
-    return s.equals("1|1000|42|2000|63|9000|12|2500|-1|0")
-        && sameArray(Quota.decode(s), [1000, 42, 2000, 63, 9000, 12, 2500, -1, 0])
+    return s.equals("2|1000|990|42|2000|63|9000|1000|12|2500|-1|0")
+        && sameArray(Quota.decode(s), [1000, 990, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0])
         && Quota.encode(null).equals("");
+}
+
+//! Provider hilang: k = t, window -1|0; k 0 di payload (app/encoder lain) juga jatuh ke t.
+(:test)
+function test_encode_missing_provider(logger as Logger) as Boolean {
+    var s = Quota.encode({ "t" => 500, "c" => { "k" => 0, "s" => [10, 0] } });
+    return s.equals("2|500|500|10|0|-1|0|500|-1|0|-1|0")
+        && sameArray(Quota.decode("2|500|0|10|0|-1|0|-3|-1|0|-1|0"), [500, 500, 10, 0, -1, 0, 500, -1, 0, -1, 0]);
+}
+
+//! Payload v1 (app v0.5.0) tetap terbaca: k kedua provider = t, supaya face baru + app lama nggak blank.
+(:test)
+function test_decode_accepts_v1(logger as Logger) as Boolean {
+    return sameArray(Quota.decode("1|1000|42|2000|63|9000|12|2500|-1|0"), [1000, 1000, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0]);
 }
 
 (:test)
 function test_decode_rejects_garbage(logger as Logger) as Boolean {
     return Quota.decode(null) == null
         && Quota.decode("") == null
-        && Quota.decode("2|1|2|3|4|5|6|7|8|9") == null
+        && Quota.decode("3|1|2|3|4|5|6|7|8|9|10|11") == null
         && Quota.decode("1|1|2") == null
         && Quota.decode("1|a|2|3|4|5|6|7|8|9") == null
         && Quota.decode("1||2|3|4|5|6|7|8|9") == null
-        && Quota.decode("1|1|2|3|4|5|6|7|8|9|10") == null;
+        && Quota.decode("1|1|2|3|4|5|6|7|8|9|10") == null
+        && Quota.decode("2|1|2|3|4|5|6|7|8|9") == null
+        && Quota.decode("2|1|2|3|4|5|6|7|8|9|10|11|12") == null
+        && Quota.decode("2|1|2|3|4|5|6|7|8|9|10|") == null;
 }
 
 (:test)

@@ -1,7 +1,7 @@
 // Unit test opsi build watch face (node --test watch/build.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { faceOptions, SAMPLES } from './build.mjs';
+import { faceOptions, samplePayload, SAMPLES } from './build.mjs';
 
 test('build rilis ke T3GaugeFace.prg', () => {
   assert.deepEqual(faceOptions(['--face']), { state: null, out: 'T3GaugeFace.prg', unit: false });
@@ -25,4 +25,10 @@ test('--sample tanpa nilai valid gagal, bukan jadi build rilis', () => {
 test('--sample nggak bisa digabung dengan --test', () => {
   assert.ok(faceOptions(['--face', '--test', '--sample', 'normal']).error);
   assert.deepEqual(faceOptions(['--face', '--test']), { state: null, out: 'T3GaugeFace-test.prg', unit: true });
+});
+
+test('payload contoh v2 membawa waktu cek per provider', () => {
+  assert.equal(samplePayload(10000, 0, [42, 1, 63, 2], [12, 3, 5, 4]), '2|10000|10000|42|1|63|2|10000|12|3|5|4');
+  assert.equal(samplePayload(10000, [0, 45], [42, 1, 63, 2], [12, 3, 5, 4]), '2|10000|10000|42|1|63|2|7300|12|3|5|4');
+  assert.equal(samplePayload(10000, 45, [-1, 0, -1, 0], [-1, 0, -1, 0]), '2|7300|7300|-1|0|-1|0|7300|-1|0|-1|0');
 });

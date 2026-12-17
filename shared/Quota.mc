@@ -4,26 +4,37 @@ import Toybox.Lang;
 //! Tanpa Storage/WatchUi/Time supaya bisa jalan di proses background app dan di watch face, dan
 //! gampang dites. Semua persen di payload = TERPAKAI (sama dengan snapshot); dibalik jadi sisa di sini.
 //!
-//! Payload complication privat (versi 1), dipisah "|":
-//!   1|t|c5u|c5r|c7u|c7r|g5u|g5r|g7u|g7r
-//! t = waktu cek T3 (detik Unix), xNu = persen terpakai window (-1 = nggak ada), xNr = waktu reset (0 = nggak diketahui).
+//! Payload complication privat (versi 2), dipisah "|":
+//!   2|t|ck|c5u|c5r|c7u|c7r|gk|g5u|g5r|g7u|g7r
+//! t = waktu cek T3 terbaru di antara provider (detik Unix), xk = waktu T3 terakhir mengecek provider x
+//! (`k` snapshot; nggak ada/0 = pakai t, sama dengan Store.providerAgeSec di app), xNu = persen terpakai
+//! window (-1 = nggak ada), xNr = waktu reset (0 = nggak diketahui).
+//! Versi 1 (v0.5.0, tanpa xk): 1|t|c5u|c5r|c7u|c7r|g5u|g5r|g7u|g7r. decode() tetap menerimanya (xk = t)
+//! supaya watch face baru + app lama nggak blank.
 (:background)
 module Quota {
     const STALE_SEC = 1800;  // sama dengan Store.STALE_SEC di app: > 30 menit = basi
-    const VERSION = 1;
+    const VERSION = 2;
+    //! Indeks hasil decode(): blok provider i (0 Claude, 1 Gemini) mulai di 1 + i * 5 berisi
+    //! [k, 5h terpakai, 5h reset, 7d terpakai, 7d reset].
+    const PROV = 5;
 
     //! Snapshot (format v1 pusher) -> payload. "" kalau snapshot nggak ada.
     function encode(snap as Dictionary?) as String {
         if (snap == null) {
             return "";
         }
-        var out = VERSION.format("%d") + "|" + numOr(snap.get("t"), 0).format("%d");
+        var t = numOr(snap.get("t"), 0);
+        var out = VERSION.format("%d") + "|" + t.format("%d");
         var provs = ["c", "g"];
         var wins = ["s", "w"];
         for (var i = 0; i < 2; i++) {
             var p = snap.get(provs[i]);
-            for (var k = 0; k < 2; k++) {
-                var w = (p instanceof Dictionary) ? (p as Dictionary).get(wins[k]) : null;
+            var pd = (p instanceof Dictionary) ? p as Dictionary : null;
+            var k = (pd != null) ? numOr(pd.get("k"), 0) : 0;
+            out += "|" + (k > 0 ? k : t).format("%d");
+            for (var j = 0; j < 2; j++) {
+                var w = (pd != null) ? pd.get(wins[j]) : null;
                 var used = -1;
                 var reset = 0;
                 if (w instanceof Array && (w as Array).size() >= 2) {
@@ -37,14 +48,14 @@ module Quota {
         return out;
     }
 
-    //! Payload -> [t, c5u, c5r, c7u, c7r, g5u, g5r, g7u, g7r]; null kalau kosong, versi lain, atau rusak.
+    //! Payload v2 (atau v1) -> [t, ck, c5u, c5r, c7u, c7r, gk, g5u, g5r, g7u, g7r] (lihat PROV);
+    //! null kalau kosong, versi lain, atau rusak. xk <= 0 (atau payload v1) = t.
     function decode(s as String?) as Array<Number>? {
         if (s == null || s.length() == 0) {
             return null;
         }
         var out = [] as Array<Number>;
         var rest = s;
-        var first = true;
         while (true) {
             var i = rest.find("|");
             var part = (i == null) ? rest : rest.substring(0, i);
@@ -55,14 +66,7 @@ module Quota {
             if (v == null) {
                 return null;
             }
-            if (first) {
-                if (v != VERSION) {
-                    return null;
-                }
-                first = false;
-            } else {
-                out.add(v);
-            }
+            out.add(v);
             if (i == null) {
                 break;
             }
@@ -71,7 +75,21 @@ module Quota {
                 return null;
             }
         }
-        return out.size() == 9 ? out : null;
+        var ver = out[0];
+        if (ver == 1 && out.size() == 10) {
+            // v1: sisipkan k = t di depan blok tiap provider.
+            out = [out[1], out[1], out[2], out[3], out[4], out[5], out[1], out[6], out[7], out[8], out[9]] as Array<Number>;
+        } else if (ver == VERSION && out.size() == 12) {
+            out = out.slice(1, null) as Array<Number>;
+        } else {
+            return null;
+        }
+        for (var p = 1; p < out.size(); p += PROV) {
+            if (out[p] <= 0) {
+                out[p] = out[0];
+            }
+        }
+        return out;
     }
 
     //! Sisa sesi 5 jam yang ditampilkan: [sisa 0..100 atau -1, 1 kalau perkiraan setelah reset].
@@ -97,6 +115,8 @@ module Quota {
 
     //! Nilai complication publik (cuma angka, nggak bisa ditandai "perkiraan" atau "basi"):
     //! 100 kalau reset sudah lewat, null kalau nggak ada data atau data basi, selain itu sisa.
+    //! t = waktu cek provider ITU (xk dari decode), bukan t global: Claude yang segar nggak boleh
+    //! membuat angka Gemini lama tampil seolah terkini.
     function publicValue(used as Number, reset as Number, t as Number, now as Number) as Number? {
         if (used < 0) {
             return null;

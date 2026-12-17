@@ -34,12 +34,14 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const FACE = join(HERE, '..', 'face');
 // Data contoh watch face (angka karangan, persen TERPAKAI seperti snapshot; waktu relatif saat build).
 // [ageMin, c5u, c5rMin, c7u, c7rMin, g5u, g5rMin, g7u, g7rMin, hr, batt, jam HHMM, detik (-1 = tanpa jarum detik)]
+// ageMin = umur dua provider, atau [umur Claude, umur Gemini] (payload v2 membawa waktu cek per provider).
 // Jam dipatok supaya screenshot sama dengan mockup dan menguji jarum yang menimpa angka/bar/gelombang.
 export const SAMPLES = {
   normal: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36],
   low: [0, 90, 72, 70, 2900, 50, 200, 40, 5000, 148, 17, 1427, -1],
   weekly: [0, 12, 200, 94, 1400, 100, 40, 80, 3000, 96, 100, 1201, -1],
   stale: [45, 42, 134, 63, 4620, 12, 270, 5, 8640, 60, 76, 630, -1],
+  gstale: [[0, 45], 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, -1],
   est: [0, 42, -10, 63, 4620, -1, 0, -1, 0, -1, 7, 2000, -1],
   empty: null,
 };
@@ -147,7 +149,7 @@ function buildFace(sdk, key, device) {
     if (s) {
       const [age, c5u, c5r, c7u, c7r, g5u, g5r, g7u, g7r] = s;
       const rel = (u, m) => (u < 0 ? 0 : now + m * 60);
-      payload = [1, now - age * 60, c5u, rel(c5u, c5r), c7u, rel(c7u, c7r), g5u, rel(g5u, g5r), g7u, rel(g7u, g7r)].join('|');
+      payload = samplePayload(now, age, [c5u, rel(c5u, c5r), c7u, rel(c7u, c7r)], [g5u, rel(g5u, g5r), g7u, rel(g7u, g7r)]);
       [hr, batt, clock, sec] = s.slice(9);
     }
     mkdirSync(sampleDir, { recursive: true });
@@ -176,6 +178,15 @@ function buildFace(sdk, key, device) {
     console.log(`dijalankan di simulator (${device})`);
   }
   process.exit(0);
+}
+
+//! Payload complication v2 (shared/Quota.mc): 2|t|ck|c5u|c5r|c7u|c7r|gk|g5u|g5r|g7u|g7r.
+//! age = menit (dua provider) atau [Claude, Gemini]; t = cek provider terbaru, sama dengan pusher.
+export function samplePayload(now, age, c, g) {
+  const [ca, ga] = Array.isArray(age) ? age : [age, age];
+  const ck = now - ca * 60;
+  const gk = now - ga * 60;
+  return [2, Math.max(ck, gk), ck, ...c, gk, ...g].join('|');
 }
 
 function readCurrentSdk() {

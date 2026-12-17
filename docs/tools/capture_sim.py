@@ -203,7 +203,7 @@ def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path) -> None:
     shutil.copytree(REPO / "shared", vdir / "shared")
 
     now = int(time.time())
-    payload = f"1|{now}|42|{now + 134 * 60}|63|{now + 4620 * 60}|12|{now + 270 * 60}|5|{now + 8640 * 60}"
+    payload = f"2|{now}|{now}|42|{now + 134 * 60}|63|{now + 4620 * 60}|{now}|12|{now + 270 * 60}|5|{now + 8640 * 60}"
     sdir = vdir / "source-sample"
     sdir.mkdir(parents=True)
     (sdir / "Sample.mc").write_text(
@@ -480,7 +480,7 @@ def main():
     only = set(filter(None, os.environ.get("SS_ONLY", "").split(",")))
     want_face = os.environ.get("SS_FACE") == "1" or any(n.startswith("face-") for n in only)
 
-    face_states = ["normal", "low", "weekly", "stale", "est", "empty"]
+    face_states = ["normal", "low", "weekly", "stale", "gstale", "est", "empty"]
     face_targets = [f"face-{s}.png" for s in face_states] + ["face-aod.png"]
     need_face_names = [n for n in face_targets if want_face and (not only or n in only)]
     need_app = (not only) or any(not n.startswith("face-") for n in only)

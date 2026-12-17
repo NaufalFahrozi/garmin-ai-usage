@@ -19,14 +19,18 @@ module Publish {
         if (snap == null) {
             return [null, null, ""];
         }
-        var d = Quota.decode(Quota.encode(snap));
+        // Encode sekali (dipakai juga sebagai payload privat), decode untuk indeks yang sama dengan watch face.
+        var payload = Quota.encode(snap);
+        var d = Quota.decode(payload);
         if (d == null) {
             return [null, null, ""];
         }
+        // Basi dinilai per provider (xk), bukan t global: lihat Quota.publicValue.
+        var g = Quota.PROV;
         return [
-            Quota.publicValue(d[1], d[2], d[0], now),
-            Quota.publicValue(d[5], d[6], d[0], now),
-            Quota.encode(snap)
+            Quota.publicValue(d[2], d[3], d[1], now),
+            Quota.publicValue(d[2 + g], d[3 + g], d[1 + g], now),
+            payload
         ];
     }
 

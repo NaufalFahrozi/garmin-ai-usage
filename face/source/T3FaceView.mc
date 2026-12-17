@@ -226,25 +226,12 @@ class T3FaceView extends WatchUi.WatchFace {
         var dow = FaceText.dow(info.day_of_week as Number);
         var day = (info.day as Number).format("%d");
 
-        // Kuota: [sisa 5h Claude, perkiraan, sisa 7d Claude, sisa 5h Gemini, perkiraan, sisa 7d Gemini]
         var payload = _payload;
         if (Sample.FORCE || ((payload == null || payload.length() == 0) && Sample.PAYLOAD.length() > 0)) {
             payload = Sample.PAYLOAD;
         }
-        var d = Quota.decode(payload);
-        var q = [-1, 0, -1, -1, 0, -1] as Array<Number>;
-        var age = 0;
-        var stale = false;
-        if (d != null) {
-            for (var i = 0; i < 2; i++) {
-                var l5 = Quota.left5(d[1 + i * 4], d[2 + i * 4], now);
-                q[i * 3] = l5[0];
-                q[i * 3 + 1] = l5[1];
-                q[i * 3 + 2] = Quota.left5(d[3 + i * 4], d[4 + i * 4], now)[0];
-            }
-            age = Quota.age(d[0], now);
-            stale = age > Quota.STALE_SEC;
-        }
+        // Kuota per provider (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x Claude, Gemini + umur label.
+        var q = Dial.quota(Quota.decode(payload), now);
 
         var hr = _hr;
         var batt = _batt;
@@ -268,15 +255,15 @@ class T3FaceView extends WatchUi.WatchFace {
         batt = batt < 0 ? 0 : (batt > 100 ? 100 : batt);
 
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
-            drawAod(dc, m, q, stale, dow, day, hr, batt);
+            drawAod(dc, m, q, dow, day, hr, batt);
             return;
         }
 
         drawDial(dc);
-        drawSub(dc, 106, q[0], q[1] == 1, q[2], stale, 0);
-        drawSub(dc, 284, q[3], q[4] == 1, q[5], stale, 2);
+        drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, 0);
+        drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, 2);
         drawTop(dc, dow, day, hr);
-        drawBottom(dc, batt, stale, age);
+        drawBottom(dc, batt, q[8]);
         drawHands(dc, s);
     }
 
@@ -421,7 +408,9 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Blok bawah: 10 bar baterai, angka, label PWR / LOW / umur data kuota.
-    function drawBottom(dc as Graphics.Dc, v as Number, stale as Boolean, age as Number) as Void {
+    //! age = umur provider basi paling tua (detik), 0 kalau nggak ada yang basi.
+    function drawBottom(dc as Graphics.Dc, v as Number, age as Number) as Void {
+        var stale = age > 0;
         var bc = FaceText.battColor(v);
         var dim = Geo.handHits(_mDeg, 168, C, 276, 288, 40);
         var lit = (v + 5) / 10;
@@ -469,7 +458,8 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Always-on (AMOLED, requiresBurnInProtection): sedikit piksel menyala, semua digeser tiap menit.
-    function drawAod(dc as Graphics.Dc, m as Number, q as Array<Number>, stale as Boolean, dow as String, day as String, hr as Number?, batt as Number) as Void {
+    //! q = Dial.quota (basi dinilai per provider).
+    function drawAod(dc as Graphics.Dc, m as Number, q as Array<Number>, dow as String, day as String, hr as Number?, batt as Number) as Void {
         var off = Shift.offset(m);
         var cx = C + off[0];
         var cy = C + off[1];
@@ -486,9 +476,10 @@ class T3FaceView extends WatchUi.WatchFace {
 
         for (var i = 0; i < 2; i++) {
             var sx = (i == 0 ? 106 : 284) + off[0];
-            var v = q[i * 3];
-            var est = q[i * 3 + 1] == 1;
-            if (v > 0 && !stale) {
+            var v = q[i * Dial.N];
+            var est = q[i * Dial.N + 1] == 1;
+            var old = q[i * Dial.N + 3] == 1;
+            if (v > 0 && !old) {
                 arc(dc, sx, cy, 55, 0, v, DA[level(v)], 2);
             }
             // Sama dengan mode aktif: angka pindah ke atas pusat subdial kalau tertimpa jarum, tanda
@@ -496,10 +487,10 @@ class T3FaceView extends WatchUi.WatchFace {
             var swap = hits(i == 0 ? 106 : 284, C + 20, C + 50, 24);
             var ny = cy + (swap ? -14 : 43);
             var txt = v < 0 ? "--" : v.format("%d");
-            dc.setColor(stale ? 0x585854 : 0x8E8E8A, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(old ? 0x585854 : 0x8E8E8A, Graphics.COLOR_TRANSPARENT);
             textB(dc, sx, ny, _fAod, txt, Graphics.TEXT_JUSTIFY_CENTER);
             if (est && v >= 0) {
-                dc.setColor(stale ? 0x4A4A47 : 0x6E6E6A, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(old ? 0x4A4A47 : 0x6E6E6A, Graphics.COLOR_TRANSPARENT);
                 textB(dc, sx - dc.getTextWidthInPixels(txt, _fAod) / 2 - 2, ny - 9, _fTilde, "~", Graphics.TEXT_JUSTIFY_RIGHT);
             }
         }

@@ -79,7 +79,7 @@ Ide utamanya: **dua lingkaran = kuota AI** (bintang), **sumbu vertikal = tubuh &
 **Blok bawah (baterai)**
 - 10 bar (lebar 3,6, celah 4, tinggi 7, bar kepala 10) di y=282: nyala `#7C8188`, kepala `#C8CCD2`, mati `#2E323A`; amber `#E5A23D` ≤ 20%, oranye `#E07B39` ≤ 10% (**bukan merah**).
 - Angka 20 px Medium `#B4B8BE` (warna ikut bar saat ≤ 20%) baseline y=311.
-- Label 12 px tracking 2,4 baseline y=330: `PWR` `#858990`; `LOW` `#E07B39` saat ≤ 10%; **`45M AGO` amber saat data kuota basi** (> 30 menit).
+- Label 12 px tracking 2,4 baseline y=330: `PWR` `#858990`; `LOW` `#E07B39` saat ≤ 10%; **`45M AGO` amber saat data kuota basi** (> 30 menit). Basi dinilai **per provider** (`k`), jadi cuma subdial provider yang basi yang redup (juga di always-on); label menampilkan umur provider basi yang paling tua, sama dengan footer halaman 1 app.
 
 **Jarum H3 "blok"**: batang rhodium berujung persegi dengan **halo hitam 3 px**. Jam: panjang 95, lebar 6,5, ekor 12. Menit: 168, lebar 4, ekor 15, ujung 10 px terakota. Poros r=6,5 rhodium, titik pusat r=2,5 (terakota saat detik aktif). Detik (cuma sebentar setelah pergelangan diangkat): 1,4 px terakota. Bar baterai dan gelombang jantung diredupkan (0,45) kalau tertimpa jarum menit; angka dan label tetap terang.
 
@@ -104,9 +104,9 @@ App T3 Gauge (sudah ada) menerbitkan complication setiap kali snapshot disimpan 
 | 0 | `public` | Claude 5h sisa, angka + unit `%` | watch face bawaan / Face It (kalau didukung) |
 | 1 | `public` | Gemini 5h sisa, angka + unit `%` | idem |
 
-| 2 | `private` | String ringkas berisi semua yang dibutuhkan watch face: waktu data (`t`), Claude 5h/7d sisa + waktu reset, Gemini 5h/7d sisa + waktu reset. Format persisnya ditentukan builder (kecil, berversi, gampang di-parse di 128 KB). | watch face T3 Gauge |
+| 2 | `private` | String ringkas berversi (`shared/Quota.mc`), sejak v2: `2\|t\|ck\|c5u\|c5r\|c7u\|c7r\|gk\|g5u\|g5r\|g7u\|g7r` = waktu data `t`, lalu per provider waktu cek provider itu (`k` snapshot, fallback `t`) + 5h/7d terpakai + waktu reset. Payload v1 (tanpa `k`, app `v0.5.0`) tetap diterima watch face (`k = t`). | watch face T3 Gauge |
 
-Nilai complication publik nggak bisa menampilkan "perkiraan" atau "redup", jadi aturannya: kalau reset sudah lewat, kirim `100` (perkiraan yang hampir pasti benar); kalau data lama (> 30 menit) dan belum lewat reset, kirim `null` (tampil kosong) daripada angka lama yang kelihatan terkini; selain itu angka sisa. Ini keputusan agent.
+Nilai complication publik nggak bisa menampilkan "perkiraan" atau "redup", jadi aturannya: kalau reset sudah lewat, kirim `100` (perkiraan yang hampir pasti benar); kalau data provider itu lama (> 30 menit sejak T3 terakhir mengecek provider itu, bukan `t` global) dan belum lewat reset, kirim `null` (tampil kosong) daripada angka lama yang kelihatan terkini; selain itu angka sisa. Ini keputusan agent.
 
 Watch face menghitung sendiri yang bergantung waktu (umur data, sudah lewat reset atau belum, hitung mundur) dari angka mentah itu, jadi tetap benar walau app nggak jalan.
 
