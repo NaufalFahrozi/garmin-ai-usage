@@ -2,6 +2,29 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-18
+
+A second watch face (**Hairline**), fresher Gemini numbers, honest per-provider staleness on the watch faces, and battery drain tracking. Verified on a real Garmin Forerunner 165: app background peak RAM `24.0 KB / 60 KB`, app `47.8 KB`, every fetch `200`, `0` crashes; both watch faces installed side by side.
+
+### Watch faces
+- **T3 Gauge Hairline** (new, `hairline/`): a digital instrument face with a 24-hour JetBrains Mono clock, thin bezel arcs (Claude left, Gemini right) with hollow beads, logo + number quota readouts, heart rate, battery, and day/date. Always-on uses a Thin 88 px clock, keeps the date, tints a 5-hour quota at `≤ 10%` left in dim red, and shifts on a ±6 px grid (`~4.2%` lit pixels in the simulator). Touch and hold opens the T3 Gauge app. Reviewed by three independent design judges before release. Build, test, and install: `node watch/build.mjs --hairline [--sample <state>]`, `node watch/test.mjs --hairline`, `node watch/install.mjs --hairline`.
+- **Cermin**: the red weekly-critical dot moved from the top-right of the number to the subdial's vertical axis, right under the pivot (between the pivot and the number), so the subdial stays symmetric.
+- Staleness is judged per provider: when only Gemini's data is old, only Gemini's subdial/arc dims and the age label appears; fresh Claude data no longer makes old Gemini numbers look current. The public complications (Claude/Gemini 5-hour left) go blank for a stale provider the same way.
+- Shared watch face code moved to `face-shared/` (complication subscription, open-app, drawing helpers) and `shared/Dial.mc`.
+
+### Watch app
+- Private complication payload **v2** (`2|t|ck|...|gk|...`) carries each provider's own check time. Watch faces still read the v0.5.0 payload (v1), but a v0.5.0 face cannot read v2, so install the app and faces together.
+- The payload is encoded once per publish instead of twice.
+- `Diag.APP_VERSION` is `0.6.0`. Background polling stays at 5 minutes (data freshness comes before battery).
+
+### Pusher
+- Gemini (Antigravity) data is much fresher. T3 skips an Antigravity usage probe that starts within 300 s of the previous one, and runs the probe asynchronously after the RPC returns, so the old pusher often asked too early and read the cache before the probe finished, then backed off for up to 30 minutes. The pusher now asks only after the throttle window, waits up to 15 s for the probe to land, counts late probes as successes, and uses `fresh: true` only after two refreshes in a row produce no probe. On the real setup, 100% of runs since the fix saw Gemini data younger than 10 minutes (previously 13% were older than 30 minutes).
+- `events.jsonl` adds `targets`, `fresh`, and `waitMs`.
+
+### Endpoint & health
+- Hourly watch battery history (14-day ring buffer in one Redis hash, about one extra command per hour) and a drain rate in `%/day` for 24 hours and 7 days that skips charging and long gaps, in `GET /api/diag` (`batteryHistory`, raw series with `?battery=N`) and in `health.mjs` (`Drain`).
+- Checked hosting regions: the function and Redis are both in `iad1`; moving both to `sin1` would save about 0.3 s per request but needs a new Redis database, so it is deferred.
+
 ## [0.5.0] - 2026-12-17
 
 Dedicated chronograph watch face (**T3 Gauge Face**, "Cermin" design), complication bridge from the companion app, offline reset estimates, and a refreshed README visual showcase. Verified on a real Garmin Forerunner 165 (`fw 29.52`, Connect IQ `5.2.0`): private complication subscription works with 0 extra fetches (`23.2 KB / 60 KB` app background peak RAM, `0` crashes), live Garmin HR and battery display properly, hand auto-swap keeps numbers legible, Always-On Display renders cleanly, and touch-and-hold launches the T3 Gauge app.

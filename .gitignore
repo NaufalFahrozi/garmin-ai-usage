@@ -56,3 +56,6 @@ face/sample.jungle
 # Watch face Hairline: data contoh simulator (dibuat watch/build.mjs --hairline --sample)
 hairline/source-sample/
 hairline/sample.jungle
+
+# Worktree agent (Claude Code)
+.claude/worktrees/
