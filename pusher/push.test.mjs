@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
+  staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -127,6 +128,9 @@ test('formatEvent produces exact structured schema, redacts secrets, and truncat
     'rpcMs',
     'revokeMs',
     'cacheAgeBy',
+    'targets',
+    'fresh',
+    'waitMs',
     'putMs',
     'httpStatus',
     'bytes',
@@ -338,6 +342,92 @@ test('backoffMs doubles from the base and is capped', () => {
   assert.equal(backoffMs(3, base, 60_000), base); // max < base nggak boleh mengecilkan jeda dasar
 });
 
+// ---------- penjadwalan refresh Antigravity (throttle 300 dtk + probe async di server T3) ----------
+
+const AG = { instanceId: 'antigravity', throttleMs: 300_000, asyncProbe: true };
+const CL = { instanceId: 'claudeAgent' };
+
+test('staleAfterMs waits out the T3 probe throttle for Antigravity, Claude keeps MAX_CACHE_AGE', () => {
+  assert.equal(staleAfterMs(CL, 180_000), 180_000);
+  assert.equal(staleAfterMs(AG, 180_000), 320_000);
+  assert.equal(staleAfterMs(AG, 900_000), 900_000); // MAX_CACHE_AGE yang lebih besar tetap menang
+});
+
+test('pickRefreshTargets skips Antigravity inside the T3 throttle window but refreshes Claude', () => {
+  const now = Date.parse('2026-12-18T10:00:00Z');
+  const ago = (s) => new Date(now - s * 1000).toISOString();
+  const ids = (cAge, gAge, st = {}) => pickRefreshTargets(
+    { claudeAgent: { checkedAt: ago(cAge) }, antigravity: { checkedAt: ago(gAge) } }, normalizeState(st), now,
+  ).map((p) => p.instanceId);
+  // umur 200 dtk: throttle T3 (300 dtk sejak probe terakhir mulai) belum lewat => refresh Antigravity cuma no-op
+  assert.deepEqual(ids(200, 200), ['claudeAgent']);
+  assert.deepEqual(ids(200, 310), ['claudeAgent']);
+  // lewat throttle + margin => diminta
+  assert.deepEqual(ids(30, 330), ['antigravity']);
+  assert.deepEqual(ids(200, 330), ['claudeAgent', 'antigravity']);
+  // stuck=1 (satu refresh nggak menghasilkan probe): jeda 3 menit sejak percobaan terakhir
+  assert.deepEqual(ids(30, 500, { refreshAtBy: { antigravity: now - 120_000 }, stuck: { antigravity: 1 } }), []);
+  assert.deepEqual(ids(30, 500, { refreshAtBy: { antigravity: now - 190_000 }, stuck: { antigravity: 1 } }), ['antigravity']);
+});
+
+test('refreshRequest escalates async providers to fresh:true only after repeated misses', () => {
+  assert.deepEqual(refreshRequest(AG, normalizeState({})), { instanceId: 'antigravity' });
+  assert.deepEqual(refreshRequest(AG, normalizeState({ stuck: { antigravity: 1 } })), { instanceId: 'antigravity' });
+  assert.deepEqual(refreshRequest(AG, normalizeState({ stuck: { antigravity: 2 } })), { instanceId: 'antigravity', fresh: true });
+  assert.deepEqual(refreshRequest(AG, normalizeState({ stuck: { antigravity: 9 } })), { instanceId: 'antigravity', fresh: true });
+  // Claude sinkron: nggak pernah fresh (di T3 fresh nggak mengubah apa-apa untuk Claude)
+  assert.deepEqual(refreshRequest(CL, normalizeState({ stuck: { claudeAgent: 5 } })), { instanceId: 'claudeAgent' });
+});
+
+test('reconcileStuck clears the counter once a late async probe lands after the attempt', () => {
+  const at = Date.parse('2026-12-18T10:00:00Z');
+  const st = normalizeState({ refreshAtBy: { antigravity: at, claudeAgent: at }, stuck: { antigravity: 3, claudeAgent: 1 } });
+  // probe Antigravity mulai 4 dtk setelah percobaan (async), Claude belum maju
+  const limits = { antigravity: { checkedAt: new Date(at + 4000).toISOString() }, claudeAgent: { checkedAt: new Date(at - 60_000).toISOString() } };
+  assert.deepEqual(reconcileStuck(limits, st), { antigravity: 0, claudeAgent: 1 });
+  assert.equal(st.stuck.antigravity, 3, 'input nggak dimutasi');
+  // nggak ada yang berubah => objek yang sama (main() nggak menulis patch)
+  const same = normalizeState({ refreshAtBy: { antigravity: at }, stuck: { antigravity: 2 } });
+  assert.equal(reconcileStuck({ antigravity: { checkedAt: new Date(at - 1000).toISOString() } }, same), same.stuck);
+  assert.equal(reconcileStuck({ antigravity: null }, same), same.stuck);
+});
+
+test('mergeUsable keeps numbers over unavailable/older results', () => {
+  const w = [{ id: 'gemini-5h', usedPercent: 10 }];
+  const limits = { antigravity: { checkedAt: '2026-12-18T10:00:00Z', windows: w }, claudeAgent: null };
+  mergeUsable(limits, { antigravity: { checkedAt: '2026-12-18T10:05:00Z', windows: [], unavailable: { reason: 'probeFailed' } } });
+  assert.equal(limits.antigravity.checkedAt, '2026-12-18T10:00:00Z');
+  mergeUsable(limits, { antigravity: { checkedAt: '2026-12-18T09:00:00Z', windows: w } });
+  assert.equal(limits.antigravity.checkedAt, '2026-12-18T10:00:00Z');
+  mergeUsable(limits, { antigravity: { checkedAt: '2026-12-18T10:05:00Z', windows: w }, claudeAgent: { checkedAt: '2026-12-18T10:05:00Z', windows: w } });
+  assert.equal(limits.antigravity.checkedAt, '2026-12-18T10:05:00Z');
+  assert.equal(limits.claudeAgent.checkedAt, '2026-12-18T10:05:00Z');
+});
+
+test('waitForCacheAdvance polls the cache until checkedAt moves, or gives up at the deadline', async () => {
+  const before = { antigravity: Date.parse('2026-12-18T10:00:00Z') };
+  let clock = 0;
+  const sleep = async (ms) => { clock += ms; };
+  const now = () => clock;
+  // probe selesai di bacaan ketiga
+  let reads = 0;
+  const read = () => {
+    reads += 1;
+    return { antigravity: { checkedAt: reads >= 3 ? '2026-12-18T10:05:04Z' : '2026-12-18T10:00:00Z' } };
+  };
+  const got = await waitForCacheAdvance(['antigravity'], before, { read, sleep, now, timeoutMs: 15_000, intervalMs: 1500 });
+  assert.equal(got.antigravity.checkedAt, '2026-12-18T10:05:04Z');
+  assert.equal(reads, 3);
+  // nggak pernah maju: berhenti di batas waktu, nggak lewat
+  clock = 0;
+  reads = 0;
+  const stale = () => { reads += 1; return { antigravity: { checkedAt: '2026-12-18T10:00:00Z' } }; };
+  const res = await waitForCacheAdvance(['antigravity'], before, { read: stale, sleep, now, timeoutMs: 15_000, intervalMs: 1500 });
+  assert.equal(res.antigravity.checkedAt, '2026-12-18T10:00:00Z');
+  assert.equal(reads, 10);
+  assert.ok(clock <= 15_000);
+});
+
 test('contentKey ignores second-level jitter in reset times but not real changes; snapshot is untouched', () => {
   const base = {
     v: 1, t: 1797300000,
@@ -506,6 +596,17 @@ test('formatEvent keeps refresh breakdown and per-provider cache age as plain nu
   assert.deepEqual(ev.cacheAgeBy, { c: 200, g: null });
   assert.equal(formatEvent({ ts: 1, cacheAgeBy: 'nope', rpcMs: 'x' }).cacheAgeBy, null);
   assert.equal(formatEvent({ ts: 1, rpcMs: 'x' }).rpcMs, null);
+});
+
+test('formatEvent keeps refresh targets, fresh flag and async wait, dropping unknown keys', () => {
+  const ev = formatEvent({ ts: 1, targets: ['c', 'g', 'evil'], fresh: true, waitMs: 4200.6 });
+  assert.deepEqual(ev.targets, ['c', 'g']);
+  assert.equal(ev.fresh, true);
+  assert.equal(ev.waitMs, 4201);
+  const empty = formatEvent({ ts: 1, targets: 'g', fresh: 'yes', waitMs: 'x' });
+  assert.equal(empty.targets, null);
+  assert.equal(empty.fresh, null);
+  assert.equal(empty.waitMs, null);
 });
 
 test('historyRecord stores ts + snapshot content and keeps missing providers as null', () => {

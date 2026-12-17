@@ -15,12 +15,16 @@
 // berubah (persen/reset/credit, untuk analisis pola pakai & backtest fitur). Keduanya dirotasi di 1 MB.
 //
 // Dirancang dipanggil tiap 1 menit. Biar ringan:
-// - T3 sendiri sudah memperbarui cache limit tiap 1-2 menit; pusher cuma minta refresh provider yang
-//   cache-nya lebih tua dari MAX_CACHE_AGE_SEC (default 180) DAN refresh terakhir >= 180 dtk lalu.
-//   Refresh per provider (`instanceId`), bukan semua sekaligus. Kalau refresh nggak menggerakkan
-//   `checkedAt` (T3 men-throttle probe provider itu) atau gagal, jedanya digandakan bertahap sampai
-//   REFRESH_MAX_COOLDOWN_SEC (default 1800). T3 tertutup = idle, bukan error: nggak ada refresh dan
-//   nggak ada token yang diminta.
+// - T3 sendiri memperbarui cache limit berkala (interval kesehatan provider, default 5 menit, tapi cuma
+//   selama ada klien T3 aktif); pusher cuma minta refresh provider yang cache-nya lebih tua dari ambang
+//   basinya (MAX_CACHE_AGE_SEC, default 180; untuk Antigravity minimal jendela throttle probe T3 300 dtk
+//   + margin, lihat staleAfterMs) DAN refresh terakhir >= 180 dtk lalu. Refresh per provider (`instanceId`).
+// - Probe Antigravity di T3 asinkron: RPC selesai sebelum probe-nya selesai, jadi pusher menunggu sebentar
+//   sambil membaca ulang file cache (bukan getConfig ~900 KB). Probe yang selesai lebih lambat lagi tetap
+//   dihitung sukses di run berikutnya (reconcileStuck). Hanya refresh yang benar-benar nggak menggerakkan
+//   `checkedAt` atau gagal yang membuat jeda digandakan bertahap sampai REFRESH_MAX_COOLDOWN_SEC (default 1800).
+//   T3 tertutup = idle, bukan error: nggak ada refresh dan nggak ada token yang diminta.
+// Rincian perilaku server T3 yang jadi dasar ini: docs/riset-t3-usage.md ("Throttle & probe asinkron").
 // - Snapshot cuma dikirim kalau angkanya berubah, atau sebagai heartbeat tiap HEARTBEAT_SEC
 //   (default 600) supaya umur data di jam tetap akurat. Hitungan kuota: docs/kuota-layanan.md.
 //
@@ -66,6 +70,19 @@ const PUT_RETRY_DELAY_MS = 3000;
 // terlalu mepet dan sering timeout saat beban tinggi. Revoke boleh gagal (sesi kedaluwarsa sendiri dalam 5 menit).
 const T3_CLI_ISSUE_TIMEOUT_MS = 40 * 1000;
 const T3_CLI_REVOKE_TIMEOUT_MS = 25 * 1000;
+// Server T3 (dicek di bundle Nightly 0.1.17-nightly.20261217.6373): `AntigravityProvider.refreshUsage` melewati
+// probe tanpa `fresh` kalau probe terakhir MULAI < 300 dtk lalu (`n-S<3e5`), dan probe-nya di-fork (async).
+const T3_ANTIGRAVITY_THROTTLE_MS = 300 * 1000;
+// Jarak aman setelah jendela throttle (checkedAt = saat probe mulai, sedikit setelah stempel throttle T3).
+const THROTTLE_MARGIN_MS = 20 * 1000;
+// Probe Antigravity (`agy usage --json`) biasanya selesai ~4 dtk (trace T3), timeout di T3 30 dtk.
+const ASYNC_PROBE_WAIT_MS = 15 * 1000;
+const ASYNC_PROBE_POLL_MS = 1500;
+// Tunggu probe async cuma kalau run baru berjalan < ini (task dibatasi 3 menit).
+const ASYNC_WAIT_BUDGET_MS = 60 * 1000;
+// Setelah sekian refresh biasa beruntun nggak menghasilkan probe (padahal throttle T3 sudah lewat), minta
+// `fresh:true` sekali per jeda backoff: jalur itu langsung menjalankan probe usage tanpa cek kesehatan provider.
+const FRESH_ESCALATE_AFTER = 2;
 // Reset waktu dibulatkan segini (detik) HANYA untuk kunci dedupe; nilai yang dikirim tetap apa adanya.
 const DEDUPE_RESET_BUCKET_SEC = 300;
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_SEC || 600) * 1000;
@@ -78,10 +95,14 @@ const PUSH_URL = process.env.PUSH_URL || '';
 const PUSH_SECRET = process.env.PUSH_SECRET || '';
 
 const PROVIDERS = [
-  // key di snapshot, instanceId di T3, id window session, id window mingguan
+  // key di snapshot, instanceId di T3, id window session, id window mingguan.
+  // throttleMs: jendela di server T3 tempat refresh biasa (tanpa fresh) nggak menjalankan probe.
+  // asyncProbe: RPC refresh kembali sebelum probe selesai (checkedAt baru maju beberapa detik kemudian).
+  // Claude: `checkUsageLimits` ditunggu di dalam RPC, tanpa throttle (checkedAt langsung maju).
   { key: 'c', instanceId: 'claudeAgent', session: 'five_hour', weekly: 'seven_day' },
   { key: 'g', instanceId: 'antigravity', session: 'gemini-5h', weekly: 'gemini-weekly',
-    extra: { session: '3p-5h', weekly: '3p-weekly' } },
+    extra: { session: '3p-5h', weekly: '3p-weekly' },
+    throttleMs: T3_ANTIGRAVITY_THROTTLE_MS, asyncProbe: true },
 ];
 
 // Secret yang sedang aktif di proses ini; redact() menyamarkan nilai literalnya di semua log.
@@ -109,6 +130,9 @@ async function main() {
     rpcMs: null,
     revokeMs: null,
     cacheAgeBy: null,
+    targets: null,
+    fresh: null,
+    waitMs: null,
     putMs: null,
     httpStatus: null,
     bytes: null,
@@ -130,10 +154,20 @@ async function main() {
     const runNow = Date.now();
     ev.cacheAgeBy = Object.fromEntries(PROVIDERS.map((p, i) => [p.key, checked[i] ? Math.max(0, Math.round((runNow - checked[i]) / 1000)) : null]));
 
+    // Probe async yang selesai setelah run sebelumnya berhenti menunggu: hitung sukses, jangan backoff.
+    const reconciled = reconcileStuck(limits, state);
+    if (reconciled !== state.stuck) {
+      state.stuck = reconciled;
+      patch.stuck = reconciled;
+    }
+
     const targets = NO_REFRESH ? [] : pickRefreshTargets(limits, state, Date.now());
 
     if (targets.length > 0) {
       const ids = targets.map((p) => p.instanceId);
+      const requests = targets.map((p) => refreshRequest(p, state));
+      ev.targets = targets.map((p) => p.key);
+      ev.fresh = requests.some((r) => r.fresh === true);
       const before = Object.fromEntries(ids.map((id) => [id, checkedAtMs(limits[id])]));
       const refreshStart = Date.now();
       const markAttempt = () => {
@@ -146,25 +180,30 @@ async function main() {
       };
       try {
         const origin = await findT3Origin(); // lempar T3ClosedError kalau T3 mati: bukan error, nggak ada token diminta
-        log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit (${ids.join(', ')})...`);
+        const label = requests.map((r) => (r.fresh ? `${r.instanceId} fresh` : r.instanceId)).join(', ');
+        log(`${incomplete ? 'cache belum lengkap' : `cache umur ${fmtAge(age)}`}, minta T3 refresh limit (${label})...`);
         markAttempt();
-        const fresh = await refreshViaT3(origin, ids, ev);
+        const fresh = await refreshViaT3(origin, requests, ev);
         ev.refreshMs = Math.max(0, Date.now() - refreshStart);
         ev.refreshOk = true;
+        mergeUsable(limits, fresh);
+        // Provider async yang checkedAt-nya belum maju: probe-nya mungkin masih jalan. Baca ulang file cache
+        // sebentar (token sudah di-revoke di titik ini; cache ditulis T3 begitu probe selesai).
+        const pending = targets.filter((p) => p.asyncProbe && !(checkedAtMs(limits[p.instanceId]) > before[p.instanceId]));
+        if (pending.length > 0 && Date.now() - runStart < ASYNC_WAIT_BUDGET_MS) {
+          const waitStart = Date.now();
+          const ids2 = pending.map((p) => p.instanceId);
+          const moved = await waitForCacheAdvance(ids2, before, { read: readCaches });
+          ev.waitMs = Date.now() - waitStart;
+          mergeUsable(limits, moved);
+          debug(`tunggu probe async ${ids2.join(', ')}: ${fmtAge(ev.waitMs)}`);
+        }
         const stuck = { ...state.stuck };
-        for (const p of PROVIDERS) {
-          const f = fresh[p.instanceId];
-          // Hasil refresh yang gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
-          const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
-          if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) {
-            limits[p.instanceId] = fresh[p.instanceId];
-          }
-          if (ids.includes(p.instanceId)) {
-            // checkedAt yang nggak maju = T3 men-throttle probe provider ini: jangan refresh penuh tiap 3 menit.
-            const moved = usable && checkedAtMs(f) > before[p.instanceId];
-            stuck[p.instanceId] = moved ? 0 : (Number(stuck[p.instanceId]) || 0) + 1;
-            if (!moved) debug(`checkedAt ${p.instanceId} nggak maju setelah refresh (backoff ${fmtAge(backoffMs(stuck[p.instanceId]))})`);
-          }
+        for (const p of targets) {
+          // checkedAt yang nggak maju = T3 nggak menjalankan probe (throttle / dilewati): backoff bertahap.
+          const moved = checkedAtMs(limits[p.instanceId]) > before[p.instanceId];
+          stuck[p.instanceId] = moved ? 0 : (Number(stuck[p.instanceId]) || 0) + 1;
+          if (!moved) debug(`checkedAt ${p.instanceId} nggak maju setelah refresh (backoff ${fmtAge(backoffMs(stuck[p.instanceId]))})`);
         }
         patch.stuck = stuck;
         patch.refreshFail = 0;
@@ -347,15 +386,78 @@ export function backoffMs(n, base = REFRESH_COOLDOWN_MS, max = REFRESH_MAX_COOLD
   return Math.max(base, Math.min(max, base * 2 ** Math.min(k, 16)));
 }
 
+// Umur cache yang dianggap basi untuk provider ini. Refresh biasa sebelum jendela throttle T3 lewat cuma
+// jadi no-op (dan tetap memakan issue/revoke token), jadi ambangnya minimal throttle + margin. Karena
+// checkedAt = saat probe terakhir mulai, ini sekaligus menjaga jarak antar-probe >= throttle T3.
+export function staleAfterMs(p, maxAgeMs = MAX_CACHE_AGE_MS) {
+  return p.throttleMs ? Math.max(maxAgeMs, p.throttleMs + THROTTLE_MARGIN_MS) : maxAgeMs;
+}
+
 // Provider mana yang perlu di-refresh sekarang: cache-nya basi, jeda global (sesudah kegagalan) dan jeda
 // per provider (sesudah refresh yang nggak menggerakkan checkedAt) sudah lewat.
 export function pickRefreshTargets(limits, state, now = Date.now(), { maxAgeMs = MAX_CACHE_AGE_MS } = {}) {
   if (elapsedMs(now, state.refreshAt) < backoffMs(state.refreshFail)) return [];
   return PROVIDERS.filter((p) => {
     const ck = checkedAtMs(limits[p.instanceId]);
-    const stale = ck === 0 || !(now - ck <= maxAgeMs);
+    const stale = ck === 0 || !(now - ck <= staleAfterMs(p, maxAgeMs));
     return stale && elapsedMs(now, state.refreshAtBy?.[p.instanceId]) >= backoffMs(state.stuck?.[p.instanceId]);
   });
+}
+
+// Payload `server.refreshProviders` untuk satu provider. Default tanpa `fresh` (throttle T3 dihormati).
+// Provider async yang sudah >= FRESH_ESCALATE_AFTER kali beruntun nggak menghasilkan probe walau dipanggil
+// setelah jendela throttle (mis. cek kesehatan provider di T3 gagal sehingga probe usage nggak pernah
+// dipanggil) diminta `fresh:true`: di T3 jalur ini langsung menjalankan probe usage. Jaraknya tetap >= throttle
+// T3 karena pickRefreshTargets cuma memilih provider yang checkedAt-nya lebih tua dari staleAfterMs dan backoff
+// tetap berlaku, jadi frekuensinya nggak melebihi interval probe T3 sendiri.
+export function refreshRequest(p, state, { escalateAfter = FRESH_ESCALATE_AFTER } = {}) {
+  const req = { instanceId: p.instanceId };
+  if (p.asyncProbe && (Number(state.stuck?.[p.instanceId]) || 0) >= escalateAfter) req.fresh = true;
+  return req;
+}
+
+// Probe async bisa selesai setelah run yang memintanya berhenti menunggu. Kalau checkedAt di cache sekarang
+// sudah >= waktu percobaan refresh terakhir provider itu, probe-nya memang jalan: hitungan stuck di-nol-kan.
+// Mengembalikan objek `state.stuck` yang sama kalau nggak ada yang berubah.
+export function reconcileStuck(limits, state) {
+  const cur = state.stuck ?? {};
+  let out = cur;
+  for (const p of PROVIDERS) {
+    const n = Number(cur[p.instanceId]) || 0;
+    const at = state.refreshAtBy?.[p.instanceId];
+    if (n > 0 && Number.isFinite(at) && at > 0 && checkedAtMs(limits[p.instanceId]) >= at) {
+      if (out === cur) out = { ...cur };
+      out[p.instanceId] = 0;
+    }
+  }
+  return out;
+}
+
+// Pakai data limit baru hanya kalau berisi angka dan nggak lebih tua dari yang sudah ada: hasil refresh yang
+// gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
+export function mergeUsable(limits, incoming) {
+  for (const p of PROVIDERS) {
+    const f = incoming?.[p.instanceId];
+    const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
+    if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) limits[p.instanceId] = f;
+  }
+  return limits;
+}
+
+// Baca ulang cache (`read()`) sampai checkedAt semua `ids` maju melewati `before`, atau waktu habis.
+// Mengembalikan isi cache terakhir yang dibaca (bisa saja belum maju).
+export async function waitForCacheAdvance(ids, before, {
+  read, timeoutMs = ASYNC_PROBE_WAIT_MS, intervalMs = ASYNC_PROBE_POLL_MS,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now,
+} = {}) {
+  const deadline = now() + timeoutMs;
+  let latest = {};
+  for (;;) {
+    await sleep(intervalMs);
+    latest = read();
+    if (ids.every((id) => checkedAtMs(latest[id]) > (before[id] ?? 0))) return latest;
+    if (now() + intervalMs > deadline) return latest;
+  }
 }
 
 // Coba ulang `doFetch` kalau gagal di level jaringan (fetch menolak: DNS, timeout, koneksi putus).
@@ -448,11 +550,12 @@ async function findT3Origin() {
 
 // Refresh limit per provider (`instanceId`): server T3 hanya menjalankan refresh limit provider itu, nggak ikut
 // me-refresh status semua provider (dicek di bundle server T3 terpasang: limitsOnly + instanceId).
-// Kalau server menolak payload itu, jatuh ke refresh limit global satu kali.
+// `requests` = [{instanceId, fresh?}] dari refreshRequest(). Kalau server menolak payload itu, jatuh ke refresh
+// limit global satu kali. Untuk Antigravity RPC ini kembali sebelum probe-nya selesai (lihat waitForCacheAdvance).
 // `timing` (opsional) diisi bertahap: issueMs (CLI `t3 auth session issue`), rpcMs (konek WebSocket +
 // refresh + getConfig), revokeMs (CLI revoke); bagian yang sudah selesai tetap terisi walau langkah
 // berikutnya gagal, jadi events.jsonl menunjukkan bagian mana yang lambat. Isinya cuma angka ms.
-async function refreshViaT3(origin, instanceIds, timing = {}) {
+async function refreshViaT3(origin, requests, timing = {}) {
   let issued;
   const issueStart = Date.now();
   try {
@@ -476,8 +579,8 @@ async function refreshViaT3(origin, instanceIds, timing = {}) {
     try {
       // Total terburuk ~140 dtk (CLI issue 40 + revoke 25, connect 10, refresh 2x20, config 25): di bawah batas task 3 menit.
       try {
-        for (const instanceId of instanceIds) {
-          await rpc.call('server.refreshProviders', { limitsOnly: true, instanceId }, 20000);
+        for (const { instanceId, fresh } of requests) {
+          await rpc.call('server.refreshProviders', { limitsOnly: true, instanceId, ...(fresh ? { fresh: true } : {}) }, 20000);
         }
       } catch (err) {
         if (!/^RPC gagal/.test(err?.message ?? '')) throw err;
@@ -718,6 +821,11 @@ export function formatEvent(input, extraSecrets) {
     revokeMs: msOrNull(input?.revokeMs),
     // Umur cache per provider (detik) di awal run, sebelum refresh; null = cache kosong/rusak.
     cacheAgeBy: cacheAgeByOrNull(input?.cacheAgeBy),
+    // Provider yang diminta refresh di run ini (key snapshot), apakah ada yang memakai `fresh:true`, dan lama
+    // menunggu probe async (ms) setelah RPC.
+    targets: Array.isArray(input?.targets) ? input.targets.filter((k) => PROVIDERS.some((p) => p.key === k)) : null,
+    fresh: typeof input?.fresh === 'boolean' ? input.fresh : null,
+    waitMs: msOrNull(input?.waitMs),
     putMs: Number.isFinite(input?.putMs) ? Math.max(0, Math.round(input.putMs)) : null,
     httpStatus: Number.isFinite(input?.httpStatus) ? Math.trunc(input.httpStatus) : null,
     bytes: Number.isFinite(input?.bytes) ? Math.max(0, Math.trunc(input.bytes)) : null,

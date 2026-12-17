@@ -43,9 +43,32 @@ Thread T3 "Android Widget Missing Gemini Usage Limits" menyimpulkan widget mobil
 
 Tiga kali baca dalam ~20 menit: dua bacaan pertama Gemini sesi & mingguan sama-sama 0%; setelah dua thread Gemini (Antigravity) mulai kerja, bacaan ketiga naik jadi beberapa persen di dua window itu, sementara angka Claude ikut naik sesuai pemakaian. Jadi probe Antigravity di T3 memang jalan; 0% di awal itu karena Gemini belum dipakai minggu itu. Window `3p-*` tetap 0% karena belum ada pemakaian Claude/GPT lewat Antigravity.
 
-Catatan: `refreshProviders {limitsOnly:true}` langsung memperbarui `checkedAt` Claude, tapi Antigravity kadang nggak (T3 kelihatannya membatasi seberapa sering probe Antigravity jalan). Makanya watch menilai "basi" dari umur snapshot, dan `k` (waktu cek) tetap ikut dikirim per provider. Pusher menangani ini dengan backoff per provider (jeda digandakan sampai 30 menit selama `checkedAt` nggak maju), bukan refresh penuh tiap 3 menit.
+Catatan: `refreshProviders {limitsOnly:true}` langsung memperbarui `checkedAt` Claude, tapi Antigravity nggak (lihat subbagian berikut: throttle 5 menit + probe asinkron). Watch menilai "basi" dari umur snapshot, dan `k` (waktu cek) tetap ikut dikirim per provider.
 
-Dicek di bundle server T3 terpasang (Nightly 15 Des 2026, `server.asar`): handler `server.refreshProviders` dengan `limitsOnly:true` menjalankan `refreshUsageLimits(instanceId, {fresh})` dan **hanya kalau `instanceId` kosong** ikut menjalankan refresh status semua provider. Jadi `limitsOnly` + `instanceId` per provider lebih ringan daripada `limitsOnly` saja. `fresh:true` (dipakai tombol refresh manual di UI T3) sengaja nggak dipakai pusher supaya throttle probe T3 tetap dihormati. Kalau T3 versi lain menolak payload ber-`instanceId`, pusher jatuh ke `{limitsOnly:true}` global satu kali.
+Dicek di bundle server T3 terpasang (Nightly 15 Des 2026, `server.asar`): handler `server.refreshProviders` dengan `limitsOnly:true` menjalankan `refreshUsageLimits(instanceId, {fresh})` dan **hanya kalau `instanceId` kosong** ikut menjalankan refresh status semua provider. Jadi `limitsOnly` + `instanceId` per provider lebih ringan daripada `limitsOnly` saja. Kalau T3 versi lain menolak payload ber-`instanceId`, pusher jatuh ke `{limitsOnly:true}` global satu kali.
+
+### Throttle & probe asinkron Antigravity (dicek 18 Des 2026)
+
+Dicek di bundle server T3 Code Nightly `0.1.17-nightly.20261217.6373` (`%LOCALAPPDATA%\Programs\t3code\resources\server.asar`, file `apps/server/dist/server-*.mjs` dan `runtimeLayer-*.mjs`; nama fungsi di bawah adalah nama span Effect yang ada di bundle, variabelnya ter-minify), lalu dicocokkan dengan `server.trace.ndjson` T3 dan `pusher/out/events.jsonl`.
+
+Alur `refreshProviders {limitsOnly:true, instanceId:"antigravity"}`:
+
+1. `ProviderRegistry.refreshUsageLimits` → `refreshOneUsage` → `AntigravityProvider.requestUsage({fresh})`.
+2. **Tanpa `fresh`**: diteruskan ke `ManagedServerProvider.refreshUsage`, yang menjalankan cek kesehatan provider penuh (`checkAntigravityProvider`, health check ACP dengan timeout 90 dtk). Di ujung cek itu baru `AntigravityProvider.refreshUsage(true)` dipanggil, dan fungsi ini **melewati probe kalau probe terakhir mulai < 300 dtk lalu** (`e&&S!==void 0&&n-S<3e5`, `S` = waktu mulai probe terakhir, siapa pun pemicunya).
+3. **Dengan `fresh:true`**: cek kesehatan dilewati, `AntigravityProvider.refreshUsage()` langsung dipanggil tanpa throttle (tetap cuma kalau provider terpasang & login). Ini yang dipakai tombol refresh manual di UI T3. Untuk Claude, `fresh` nggak mengubah apa-apa (`ManagedServerProvider.refreshUsage` mengabaikan argumennya).
+4. Probe-nya sendiri **asinkron**: di-fork ke `FiberHandle` (`onlyIfMissing:true, startImmediately:false`), jadi RPC sudah kembali sebelum probe selesai. Probe = spawn CLI `agy usage --json` (Antigravity CLI, token OAuth disalin ke folder sementara, timeout 30 dtk); `checkedAt` = saat probe **mulai**, tapi cache & `getConfig` baru berubah setelah probe selesai. Di trace T3, span `AntigravityProvider.refreshUsage` berdurasi 0 ms dan probe selesai ~4 dtk kemudian.
+5. Kondisi lain yang membuat probe dilewati: provider mati, auth API key/agent platform, belum ada akses usage (`needsUsageAccess`), refresh usage lain masih berjalan (`ManagedServerProvider.refreshUsage` dedupe), probe lain masih jalan (`onlyIfMissing`), sesi Antigravity akun lain sedang mulai (`C>0`), health check gagal/timeout (tanpa `fresh`, probe nggak pernah dipanggil), atau T3 sedang mempublikasikan hasil probe (`AntigravityPublishingUsage`).
+
+T3 sendiri juga mengecek provider berkala (`providerHealthRefreshInterval`: profil `balanced` 5 menit, `performance` 1 menit, `battery-saver` 15 menit), tapi hanya selama `BackgroundPolicy.shouldRunScopeWork` mengizinkan: host nggak sedang terkunci/hemat daya sesuai profil dan ada klien T3 yang aktif melapor. Begitu app T3 nggak aktif, cache Antigravity berhenti diperbarui kecuali ada yang minta.
+
+Akibatnya di pusher lama: (a) refresh di umur 180–300 dtk selalu jatuh di jendela throttle (no-op), dan (b) refresh yang **berhasil** memicu probe pun terlihat gagal karena `getConfig` langsung sesudah RPC masih berisi `checkedAt` lama. Hitungan `stuck` Antigravity terus naik (sempat 51), jadi backoff mentok 30 menit permanen dan kesegaran Gemini sepenuhnya bergantung pada interval T3. Dari 74 refresh Antigravity di log: 28 memicu probe (`checkedAt` 1–6 dtk setelah permintaan), 35 jatuh di throttle (`checkedAt` 185–246 dtk sebelum permintaan), sisanya data nggak cukup.
+
+Penjadwalan pusher sekarang (`pusher/push.mjs`):
+
+- Antigravity baru diminta refresh kalau umurnya ≥ 300 + 20 dtk (`staleAfterMs`), jadi permintaan selalu di luar jendela throttle dan jarak antar-probe tetap ≥ 5 menit.
+- Setelah RPC, pusher membaca ulang file cache (bukan `getConfig` ~900 KB) sampai 15 dtk sampai `checkedAt` maju. Probe yang selesai lebih lambat lagi dihitung sukses di run berikutnya (`reconcileStuck`: `checkedAt` ≥ waktu percobaan).
+- Backoff cuma untuk refresh yang benar-benar nggak menghasilkan probe. Setelah 2 kali beruntun begitu, pusher memakai `fresh:true` (sekali per jeda backoff) supaya probe tetap jalan walau health check T3 bermasalah; frekuensinya tetap nggak lebih sering dari interval probe T3 sendiri karena ambang umur & backoff di atas tetap berlaku.
+- Simulasi ulang di timeline 1.500 run terakhir (asumsi probe yang diminta selalu jalan): umur Gemini < 5 menit 85%, 5–10 menit 15%, > 10 menit 0% (pusher lama: 55,6% < 10 menit). Belum terverifikasi: episode probe yang nggak jalan berjam-jam (17 Des pagi, trace T3-nya sudah terotasi) apakah tertolong `fresh:true` atau memang akun Antigravity sedang logout.
 
 ## 2. Ukuran dan bentuk JSON
 
@@ -111,7 +134,7 @@ Snapshot ringkas (format `v:1`, semua waktu detik Unix UTC, reset `0` = nggak di
 ### b. WebSocket RPC (protokol Effect RPC, sudah dites)
 
 1. Ambil origin dari `~/.t3/userdata/server-runtime.json` (`origin`, mis. `http://127.0.0.1:3773`).
-2. Token: `t3 auth session issue --scope orchestration:read --ttl 5m --label ... --json` → `{sessionId, token, ...}`. CLI `t3` nggak ada di PATH bash; launcher-nya `~/.t3/bin/t3.cmd`.
+2. Token: `t3 auth session issue --scope orchestration:read --ttl 5m --label ... --json` → `{sessionId, token, ...}`. CLI `t3` nggak ada di PATH bash; launcher-nya `~/.t3/bin/t3.cmd`. Launcher ini menjalankan exe T3 sebagai Node (`ELECTRON_RUN_AS_NODE=1`) dengan `server.asar` (~265 MB), jadi tiap panggilan CLI lumayan mahal: dari `events.jsonl` pusher (432 refresh, sampai 18 Des 2026) issue token median ~2,1 dtk, p90 ~4,9 dtk, dan timeout 40 dtk hanya saat laptop sedang sangat sibuk (berkelompok di jam-jam tertentu); revoke median ~2,4 dtk. Nggak ada cara resmi menerbitkan token tanpa CLI, jadi ini dibiarkan.
 3. Konek `ws://127.0.0.1:3773/ws?orchestrationProtocol=2` dengan header `Authorization: Bearer <token>`.
 4. Kirim satu baris JSON per request:
    `{"_tag":"Request","id":"0","tag":"server.getConfig","payload":{},"headers":[]}`
