@@ -1,14 +1,17 @@
-"""Buat aset watch face T3 Gauge: bitmap font (subset) + logo monokrom.
+"""Buat aset watch face T3 Gauge (Cermin di face/, Hairline di hairline/): bitmap font (subset) + logo monokrom.
 
-    python face/tools/make-assets.py [--jbm <folder berisi JetBrainsMono-*.ttf>] [--rc <RobotoCondensed[wght].ttf>]
+    python face/tools/make-assets.py [--target face|hairline|all] [--jbm <folder berisi JetBrainsMono-*.ttf>]
+                                     [--rc <RobotoCondensed[wght].ttf>]
 
 Angka: JetBrains Mono (nol polos). Teks kecil (hari/tanggal, BPM/PWR/LOW/AGO): Roboto Condensed Medium
 (wght 500) dari font variabel Google Fonts, karena fr165 cuma punya vektor RobotoCondensedBold/Regular.
 Tanpa --jbm / --rc, rilis resmi JetBrains Mono v2.304 dan Roboto Condensed[wght] (keduanya SIL OFL 1.1)
-diunduh ke folder sementara. Hasil: face/resources/fonts/*.fnt + *_0.png, OFL.txt (JetBrains Mono),
-OFL-RobotoCondensed.txt, face/resources/drawables/logo_*_{mono,dim}.png. Logo monokrom dibuat dari logo
-resmi di watch/resources/drawables (lihat LOGOS.md). Butuh Pillow + fontTools.
+diunduh ke folder sementara. Hasil: <proyek>/resources/fonts/*.fnt + *_0.png, OFL.txt (JetBrains Mono),
+OFL-RobotoCondensed.txt (Cermin), <proyek>/resources/drawables/logo_*_{mono,dim}.png, dan launcher icon
+Hairline. Logo monokrom dibuat dari logo resmi di watch/resources/drawables (lihat LOGOS.md). Default
+--target all. Butuh Pillow + fontTools.
 """
+import math
 import io
 import subprocess
 import sys
@@ -46,6 +49,18 @@ RC_SPECS = [
     ("label", 12, "".join(LBL_LETTERS) + "0123456789 "),  # BPM, PWR, LOW, "45M AGO"
 ]
 RC_WGHT = 500
+
+# Hairline (docs/desain-watchface.md, bagian Hairline): semua teks JetBrains Mono, nol polos.
+HL = ROOT / "hairline" / "resources"
+HL_DATE_LETTERS = sorted(set("SUNMONTUEWEDTHUFRISAT" "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC" "MHD"))
+HL_SPECS = [
+    ("clock", "Light", 100, "0123456789"),     # jam besar (mode aktif)
+    ("clockaod", "Thin", 88, "0123456789"),    # jam always-on: goresan tipis + sedikit lebih kecil -> piksel menyala rendah
+    ("date", "Regular", 15, "".join(HL_DATE_LETTERS) + "0123456789 "),  # "THU 17 DEC", umur "45M"
+    ("num", "Regular", 18, "0123456789-~"),    # angka kuota, "~" perkiraan, "--" tanpa data
+    ("vital", "Regular", 16, "0123456789-"),   # HR + baterai
+    ("label", "Medium", 11, "BPMWRLO"),        # BPM, PWR, LOW
+]
 
 
 def jbm_dir(arg: str | None) -> Path:
@@ -85,11 +100,39 @@ def mono_logo(src: Path, dst: Path, size: int, level: float) -> None:
     print(f"{dst.relative_to(ROOT)}: {size}x{size} monokrom {level:.0%}")
 
 
-def main() -> None:
-    arg = sys.argv[sys.argv.index("--jbm") + 1] if "--jbm" in sys.argv else None
-    rc_arg = sys.argv[sys.argv.index("--rc") + 1] if "--rc" in sys.argv else None
-    src = jbm_dir(arg)
-    FONTS.mkdir(parents=True, exist_ok=True)
+def hairline_icon(dst: Path, size: int = 54) -> None:
+    """Launcher icon Hairline: dua busur tipis (kiri hijau, kanan abu) dengan bead berlubang + titik dua jam
+    di tengah. Digambar 8x lalu diperkecil."""
+    from PIL import ImageDraw
+    k = 8
+    n = size * k
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, n - 1, n - 1], fill=(0, 0, 0, 255))
+    c = n / 2
+    r = n * 0.38
+    w = int(n * 0.07)
+    box = [c - r, c - r, c + r, c + r]
+    # Sudut PIL: 0 = jam 3, searah jarum jam. Desain: kiri 202..338 (0..100%), kanan 158..22.
+    arcs = ((202, 1, 0.62, (0x2E, 0xA0, 0x66, 255)), (158, -1, 0.85, (0x9A, 0x9E, 0xA4, 255)))
+    for base, sgn, v, col in arcs:
+        a0, a1 = sorted((base - 90, base + sgn * 136 - 90))
+        d.arc(box, a0, a1, fill=(0x30, 0x30, 0x30, 255), width=w)
+        f0, f1 = sorted((base - 90, base + sgn * 136 * v - 90))
+        d.arc(box, f0, f1, fill=col, width=w)
+        a = math.radians(base + sgn * 136 * v)
+        bx, by = c + (r - w / 2) * math.sin(a), c - (r - w / 2) * math.cos(a)
+        br = w * 1.0
+        d.ellipse([bx - br, by - br, bx + br, by + br], fill=col)
+        d.ellipse([bx - br * 0.5, by - br * 0.5, bx + br * 0.5, by + br * 0.5], fill=(0, 0, 0, 255))
+    for dy in (-0.075, 0.075):
+        rr = n * 0.04
+        d.ellipse([c - rr, c + n * dy - rr, c + rr, c + n * dy + rr], fill=(0xF2, 0xF2, 0xEE, 255))
+    im.resize((size, size), Image.LANCZOS).save(dst)
+    print(f"{dst.relative_to(ROOT)}: launcher icon {size}x{size}")
+
+
+def make_face(src: Path, rc_arg: str | None) -> None:
     for name, weight, size, glyphs in SPECS:
         ttf = src / f"JetBrainsMono-{weight}.ttf"
         subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(FONTS / name), glyphs, "--plain-zero"], check=True)
@@ -108,6 +151,39 @@ def main() -> None:
         src_logo = ROOT / "watch" / "resources" / "drawables" / f"logo_{prov}_48.png"
         mono_logo(src_logo, DRAW / f"logo_{prov}_mono.png", 18, 0.8 * boost)  # normal
         mono_logo(src_logo, DRAW / f"logo_{prov}_dim.png", 18, 0.35 * boost)  # basi / tertimpa jarum
+
+
+def make_hairline(src: Path) -> None:
+    fonts = HL / "fonts"
+    draw = HL / "drawables"
+    fonts.mkdir(parents=True, exist_ok=True)
+    draw.mkdir(parents=True, exist_ok=True)
+    for name, weight, size, glyphs in HL_SPECS:
+        ttf = src / f"JetBrainsMono-{weight}.ttf"
+        subprocess.run([sys.executable, str(MAKE_FONT), str(ttf), str(size), str(fonts / name), glyphs, "--plain-zero"], check=True)
+    ofl = src / "OFL.txt"
+    if ofl.exists():
+        (fonts / "OFL.txt").write_bytes(ofl.read_bytes())
+    # Logo 16 px (grup logo + angka 18 px); Gemini lebih terang karena bintangnya lebih tipis, sama dengan Cermin.
+    for prov, boost in (("claude", 1.0), ("gemini", 1.2)):
+        src_logo = ROOT / "watch" / "resources" / "drawables" / f"logo_{prov}_48.png"
+        mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 16, 0.78 * boost)  # normal
+        mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 16, 0.34 * boost)   # basi / tanpa data
+    hairline_icon(draw / "launcher_icon.png")
+
+
+def main() -> None:
+    arg = sys.argv[sys.argv.index("--jbm") + 1] if "--jbm" in sys.argv else None
+    rc_arg = sys.argv[sys.argv.index("--rc") + 1] if "--rc" in sys.argv else None
+    target = sys.argv[sys.argv.index("--target") + 1] if "--target" in sys.argv else "all"
+    if target not in ("face", "hairline", "all"):
+        sys.exit("--target harus face, hairline, atau all")
+    src = jbm_dir(arg)
+    if target in ("face", "all"):
+        FONTS.mkdir(parents=True, exist_ok=True)
+        make_face(src, rc_arg)
+    if target in ("hairline", "all"):
+        make_hairline(src)
 
 
 if __name__ == "__main__":

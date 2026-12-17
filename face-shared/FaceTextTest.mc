@@ -21,3 +21,14 @@ function test_batt_color(logger as Logger) as Boolean {
     return FaceText.battColor(7) == 0xE07B39 && FaceText.battColor(10) == 0xE07B39 && FaceText.battColor(17) == 0xE5A23D
         && FaceText.battColor(20) == 0xE5A23D && FaceText.battColor(21) == -1 && FaceText.battColor(78) == -1;
 }
+
+(:test)
+function test_month_text(logger as Logger) as Boolean {
+    return FaceText.mon(1).equals("JAN") && FaceText.mon(12).equals("DEC") && FaceText.mon(0).equals("") && FaceText.mon(13).equals("");
+}
+
+(:test)
+function test_age_short_text(logger as Logger) as Boolean {
+    return FaceText.ageShort(1800).equals("30M") && FaceText.ageShort(3599).equals("59M") && FaceText.ageShort(3600).equals("1H")
+        && FaceText.ageShort(86399).equals("23H") && FaceText.ageShort(86400).equals("1D");
+}

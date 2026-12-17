@@ -91,9 +91,29 @@ Ide utamanya: **dua lingkaran = kuota AI** (bintang), **sumbu vertikal = tubuh &
 
 Mockup: `media/watchface-chrono-mockup.png`, sumber koordinat `media/watchface-chrono-mockup.html` (angka contoh).
 
-## Watch face kedua (nanti): "Hairline instrument"
+## Watch face kedua: "Hairline instrument" (`hairline/`)
 
-Arah yang dipilih bulat juri di ronde sebelumnya dan disukai Nopal juga ("simpan, siapa tahu mau ganti sesuai mood"). Belum dibangun. Ringkasan spec: busur bezel tipis kiri Claude / kanan Gemini (R=177, tebal 4, span 136°, bead berlubang, tick 0/50/100), jam digital JetBrains Mono Light 100 px dengan titik dua custom, tanggal kapital bertracking, grup logo monokrom + angka 18 px, HR + baterai; data lama = umur amber di baris tanggal; always-on = jam abu + angka, geser ±6 px. Mockup: `media/watchface-hairline-mockup.png`. Kalau dibangun, pakai modul data yang sama (`shared/Quota.mc`) dan UUID baru.
+Arah yang dipilih bulat juri di ronde sebelumnya dan disukai Nopal juga ("simpan, siapa tahu mau ganti sesuai mood"). Spec awal: busur bezel tipis kiri Claude / kanan Gemini (R=177, tebal 4, span 136°, bead berlubang, tick 0/50/100), jam digital JetBrains Mono Light 100 px dengan titik dua custom, tanggal kapital bertracking, grup logo monokrom + angka 18 px, HR + baterai; data lama = umur amber di baris tanggal; always-on = jam abu + angka, geser ±6 px. Mockup: `media/watchface-hairline-mockup.png`.
+
+**Status (18 Des 2026): dibangun, belum diuji di jam asli.** App "T3 Gauge Hairline", UUID `840dbcb3e74f42e0bbd4a793fc46a1ad` (beda dari Cermin, jadi bisa dipasang berdampingan), PRG `T3GaugeHairline.prg`. Data dan logika sama persis dengan Cermin: complication privat app (`face-shared/FaceData.mc`, payload v2, basi per provider, perkiraan `~100`) + HR/baterai complication bawaan Garmin, 0 fetch jaringan sendiri. Tahan layar (r ≤ 150) membuka app T3 Gauge.
+
+**Tata letak (390×390, garis dasar):** tanggal y=104, jam y=209, kuota y=255, vital y=308 (blok sedikit di atas tengah supaya jam, informasi nomor satu, duduk di garis mata).
+- **Busur**: R=177 tebal 4, Claude 202°→338° (0→100%, naik searah jarum jam), Gemini 158°→22°. Jalur `#2A2A2A` (tanpa data `#1C1C1C`, habis `#3A1214`), isi warna level kuota (hijau `#2EA066` > 30% sisa, amber `#E5A23D` 11–30%, merah `#E5484D` ≤ 10%; redup `#1D6642`/`#8C6120`/`#A83236` saat basi atau perkiraan). Bead berlubang di ujung isi: r 4,5 (3,5 saat ≤ 10%), cincin 1,6 px. Tick 0/50/100 radial r=164–170, 1,5 px `#4A4A4A`, di sebelah dalam busur.
+- **Tanggal**: JetBrains Mono Regular 15 px, tracking 3, `FRI 18 DEC` (hari + bulan `#9CA0A6`, angka tanggal `#DCDCD8`). Ada provider basi: `FRI 18 DEC · 45M`, umur amber = provider basi paling tua (sama dengan label Cermin).
+- **Jam**: JetBrains Mono Light 100 px rhodium `#F2F2EE`, **selalu 24 jam** dengan nol di depan (`09:05`). Tiap digit di sel tetap 58 px (advance 60 dirapatkan 2 px) dan titik dua di slot 24 px tepat di tengah layar, jadi jam nggak goyang tiap menit; titik dua = dua lingkaran r=3 `#6A6A6A` di ±18% tinggi digit dari garis tengahnya.
+- **Kuota**: grup logo monokrom 16 px + celah 6 + angka JetBrains Mono Regular 18 px, di-center di x = 195 ± 64. Angka `#DCDCD8`, warna level saat ≤ 30%, abu `#7A7A76` saat basi/perkiraan (`~100`), `--` `#555`. Titik merah r=2,5 di kanan atas angka kalau sisa mingguan ≤ 10% (bahasa yang sama dengan Cermin).
+- **Vital**: `62 BPM   78 PWR` di-center: angka Regular 16 px `#B4B8BE` (sengaja sedikit di bawah angka kuota), label Medium 11 px tracking 1,5 `#80848A`. HR ≥ 145 terakota, baterai amber ≤ 20%, oranye + `LOW` ≤ 10% (merah tetap eksklusif kuota kritis).
+- **Always-on**: tanpa busur; tanggal `#6E7278`, jam JetBrains Mono **Thin 88 px** `#8A8A86` di garis tengah digit yang sama, logo redup + angka `#7A7A76` (basi `#4A4A47`), vital tanpa label dengan titik "detak" terakota redup di kiri HR (seperti Cermin). Semua digeser tiap menit di kisi 3×3 ±6 px (`Shift.grid`: tengah lalu keliling, tiap langkah pindah 6 px). Piksel menyala ~4,2% di simulator (diukur dengan cara yang sama dengan Cermin, `SS_RAW=1`; Cermin ~3,6%).
+
+**Penyimpangan dari spec/mockup (keputusan builder, alasan):**
+- **Mingguan 7 ruas** di mockup diganti **titik merah** di samping angka saat sisa mingguan ≤ 10%: ruas mingguan sudah dibuang dari watch face di Ronde 5, dan titik merah adalah bahasa yang sama dengan Cermin.
+- **Ikon hati + baterai** di mockup diganti label `BPM`/`PWR`: Nopal menolak ikon baterai (Ronde 8), hati merah melanggar "merah eksklusif kuota kritis", dan label adalah bahasa keluarga Cermin (Ronde 9).
+- **Jam always-on lebih kecil (Thin 88 px, bukan 100 px)**: dengan ukuran yang sama (Thin 100 px) piksel menyala ~4,9–5,1% di simulator (Light lebih banyak lagi), di atas target ≲ 3–4%. 88 px di garis tengah yang sama tetap "tata letak sama", cuma sedikit mengecil saat tidur.
+- **Tanggal tetap ada di always-on** (mockup always-on tanpa tanggal), karena hari + tanggal wajib.
+- **Angka tanggal lebih terang** dari hari/bulan, dan vital sedikit lebih redup dari angka kuota, supaya hierarki jam → kuota → sisanya terbaca sekilas.
+- Tanda perkiraan `~` sebaris di depan angka (seperti mockup), bukan superskrip seperti Cermin: di 18 px superskrip terlalu kecil.
+
+**Perlu dicek di jam asli**: keterbacaan Light 100 px dan label 11 px di bawah matahari, warna jalur `#2A2A2A`/habis `#3A1214` di AMOLED, kelembutan busur 4 px (anti-alias `drawArc`), transisi always-on (jam mengecil + geser), langganan complication + tahan untuk membuka app.
 
 ## Data
 

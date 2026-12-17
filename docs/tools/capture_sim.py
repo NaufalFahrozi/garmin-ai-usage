@@ -10,9 +10,12 @@ simulator.ini is backed up, set to UseHttpsRequirements=0 for the local http ser
 
   python docs/tools/capture_sim.py                       # all README screenshots -> docs/screenshots
   SS_FACE=1 python docs/tools/capture_sim.py             # also capture T3 Gauge Face shots (face-*.png)
+  SS_HAIRLINE=1 python docs/tools/capture_sim.py         # also capture T3 Gauge Hairline shots (hairline-*.png)
   SS_ONLY=app.png,glance.png python docs/tools/capture_sim.py
   SS_ONLY=face-normal.png,face-aod.png SS_FACE=1 python docs/tools/capture_sim.py
   SS_OUT=<folder> SS_EXTRA=1 python docs/tools/capture_sim.py   # also extra check shots (x-*.png)
+  SS_RAW=1 ...                                            # watch faces: also <name>-raw.png, the 390x390 display at 1:1
+                                                          # (lit pixels of always-on shots are printed)
 
 Needs watch/.env with CIQ_DEV_KEY, Python with opencv-python, numpy and Pillow, and Node.
 Uses only sample numbers, never real usage. Close the simulator first (it is restarted).
@@ -177,29 +180,40 @@ def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
     return vdir
 
 
-def build_face_sample(state: str, out_prg: Path) -> None:
-    """Build T3GaugeFace-sample.prg via watch/build.mjs --face --sample <state> and copy to out_prg."""
+# Watch faces: screenshot prefix -> (build.mjs flag, project folder, PRG name, view file, sample clock for AOD).
+FACES = {
+    "face": ("--face", "face", "T3GaugeFace", "T3FaceView.mc", 1009),
+    "hairline": ("--hairline", "hairline", "T3GaugeHairline", "HairView.mc", 2348),
+}
+FACE_STATES = ["normal", "low", "weekly", "stale", "gstale", "est", "empty"]
+
+
+def build_face_sample(state: str, out_prg: Path, kind: str = "face", clock: str | None = None) -> None:
+    """Build <prg>-sample.prg via watch/build.mjs --face|--hairline --sample <state> and copy to out_prg."""
+    flag, _, prg, _, _ = FACES[kind]
     out_prg.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
-        ["node", str(REPO / "watch" / "build.mjs"), "--face", "--sample", state],
+        ["node", str(REPO / "watch" / "build.mjs"), flag, "--sample", state, *(["--clock", clock] if clock else [])],
         capture_output=True,
         text=True,
     )
     if res.returncode != 0:
-        print(f"FACE BUILD FAILED for {state}:\n{res.stdout}\n{res.stderr}")
-        raise RuntimeError(f"build.mjs --face --sample {state} failed")
-    shutil.copy2(REPO / "watch" / "bin" / "T3GaugeFace-sample.prg", out_prg)
+        print(f"FACE BUILD FAILED for {kind} {state}:\n{res.stdout}\n{res.stderr}")
+        raise RuntimeError(f"build.mjs {flag} --sample {state} failed")
+    shutil.copy2(REPO / "watch" / "bin" / f"{prg}-sample.prg", out_prg)
 
 
-def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path) -> None:
+def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path, kind: str = "face") -> None:
     """Build a temporary watch face variant forced into Always-On (sleep) mode with normal sample data."""
-    vdir = TEMP_ROOT / "variants" / "face_aod"
+    _, folder, _, view_file, clock = FACES[kind]
+    vdir = TEMP_ROOT / "variants" / f"{kind}_aod"
     if vdir.exists():
         shutil.rmtree(vdir)
     vdir.mkdir(parents=True)
-    shutil.copy2(REPO / "face" / "manifest.xml", vdir / "manifest.xml")
-    shutil.copytree(REPO / "face" / "source", vdir / "source")
-    shutil.copytree(REPO / "face" / "resources", vdir / "resources")
+    shutil.copy2(REPO / folder / "manifest.xml", vdir / "manifest.xml")
+    shutil.copytree(REPO / folder / "source", vdir / "source")
+    shutil.copytree(REPO / folder / "resources", vdir / "resources")
+    shutil.copytree(REPO / "face-shared", vdir / "face-shared")
     shutil.copytree(REPO / "shared", vdir / "shared")
 
     now = int(time.time())
@@ -211,14 +225,14 @@ def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path) -> None:
         f'    const PAYLOAD = "{payload}";\n'
         "    const HR = 62;\n"
         "    const BATT = 78;\n"
-        "    const CLOCK = 1009;\n"
+        f"    const CLOCK = {clock};\n"
         "    const SEC = -1;\n"
         "    const FORCE = true;\n"
         "}\n",
         encoding="utf-8",
     )
 
-    view_mc = vdir / "source" / "T3FaceView.mc"
+    view_mc = vdir / "source" / view_file
     vtxt = view_mc.read_text(encoding="utf-8")
     assert "    var _awake as Boolean = true;" in vtxt
     vtxt = vtxt.replace("    var _awake as Boolean = true;", "    var _awake as Boolean = false;", 1)
@@ -226,7 +240,7 @@ def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path) -> None:
 
     (vdir / "monkey.jungle").write_text(
         "project.manifest = manifest.xml\n"
-        "base.sourcePath = source;source-sample;shared\n"
+        "base.sourcePath = source;source-sample;face-shared;shared\n"
         "base.resourcePath = resources\n",
         encoding="utf-8",
     )
@@ -426,6 +440,28 @@ def extract_watch_rgba(raw_win: Image.Image, crop_box: tuple[int, int, int, int]
     return out
 
 
+def extract_display_raw(raw_win: Image.Image, crop_box: tuple[int, int, int, int]) -> tuple[Image.Image, float]:
+    """The 390x390 display at 1:1 (simulator.json: display at x=86, y=230 of the 572x855 device image fr165.png,
+    whose non-white part starts at x=9, y=26), pixels outside the round screen made transparent, plus the share of
+    lit pixels (any channel > 8) inside the circle."""
+    x0, y0, x1, y1 = crop_box
+    canvas = np.array(raw_win.crop((x0, y0, x1, y1)).convert("RGB"))
+    rgb = canvas.astype(np.int16)
+    non_white = (rgb[:, :, 0] < 240) | (rgb[:, :, 1] < 240) | (rgb[:, :, 2] < 240)
+    non_white[:8, :] = False
+    non_white[-8:, :] = False
+    non_white[:, :8] = False
+    non_white[:, -8:] = False
+    ys, xs = np.where(non_white)
+    dx, dy = int(xs.min()) - 9 + 86, int(ys.min()) - 26 + 230
+    disp = canvas[dy:dy + 390, dx:dx + 390]
+    yy, xx = np.mgrid[0:390, 0:390]
+    inside = (xx - 194.5) ** 2 + (yy - 194.5) ** 2 <= 195 ** 2
+    lit = (disp.max(axis=2) > 8) & inside
+    rgba = np.dstack([disp, np.where(inside, 255, 0).astype(np.uint8)])
+    return Image.fromarray(rgba, mode="RGBA"), float(lit.sum()) / float(inside.sum()) * 100.0
+
+
 def clear_sim_storage():
     if SIM_DATA_DIR.exists():
         for f in SIM_DATA_DIR.iterdir():
@@ -478,12 +514,13 @@ def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     TEMP_ROOT.mkdir(parents=True, exist_ok=True)
     only = set(filter(None, os.environ.get("SS_ONLY", "").split(",")))
-    want_face = os.environ.get("SS_FACE") == "1" or any(n.startswith("face-") for n in only)
-
-    face_states = ["normal", "low", "weekly", "stale", "gstale", "est", "empty"]
-    face_targets = [f"face-{s}.png" for s in face_states] + ["face-aod.png"]
-    need_face_names = [n for n in face_targets if want_face and (not only or n in only)]
-    need_app = (not only) or any(not n.startswith("face-") for n in only)
+    raw_too = os.environ.get("SS_RAW") == "1"
+    need_face_names = []
+    for kind in FACES:
+        want = os.environ.get(f"SS_{kind.upper()}") == "1" or any(n.startswith(f"{kind}-") for n in only)
+        targets = [f"{kind}-{s}.png" for s in FACE_STATES] + [f"{kind}-aod.png"]
+        need_face_names += [n for n in targets if want and (not only or n in only)]
+    need_app = (not only) or any(not n.startswith(tuple(f"{k}-" for k in FACES)) for n in only)
 
     prgs = {}
     if need_app:
@@ -506,15 +543,15 @@ def main():
         print("All 7 temporary app PRGs compiled with 0 errors!")
 
     for out_name in need_face_names:
-        key = out_name[:-4]  # face-normal, face-aod, ...
+        key = out_name[:-4]  # face-normal, hairline-aod, ...
+        kind, state = key.split("-", 1)
         prg = TEMP_ROOT / "bin" / f"{key}.prg"
-        if key == "face-aod":
-            print("Preparing & building face-aod...")
-            build_face_aod_variant(sdk, dev_key, prg)
+        if state == "aod":
+            print(f"Preparing & building {key}...")
+            build_face_aod_variant(sdk, dev_key, prg, kind)
         else:
-            state = key[len("face-"):]
-            print(f"Building watch face sample '{state}'...")
-            build_face_sample(state, prg)
+            print(f"Building watch face sample '{key}'...")
+            build_face_sample(state, prg, kind)
         prgs[key] = prg
 
     warm = [False]
@@ -580,10 +617,14 @@ def main():
             out_path = OUT_DIR / out_name
             clean.save(out_path)
             print(f"Captured {out_name} -> {clean.size} (crop={crop_box})")
+            if raw_too and out_name.startswith(tuple(f"{k}-" for k in FACES)):
+                disp, lit = extract_display_raw(raw, crop_box)
+                disp.save(OUT_DIR / (out_name[:-4] + "-raw.png"))
+                print(f"  {out_name[:-4]}-raw.png: lit pixels {lit:.2f}% of the round display")
 
-        # Watch face shots (SS_FACE=1 or SS_ONLY=face-...)
+        # Watch face shots (SS_FACE=1 / SS_HAIRLINE=1 or SS_ONLY=face-... / hairline-...)
         for out_name in need_face_names:
-            snap_and_save(out_name[:-4], None, out_name, clear=False, wait_sec=2.0)
+            snap_and_save(out_name[:-4], None, out_name, clear=False, wait_sec=3.0)
 
         if not need_app:
             return

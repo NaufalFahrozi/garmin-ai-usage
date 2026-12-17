@@ -6,6 +6,7 @@
 //   node watch/install.mjs --build            # build dulu (watch/build.mjs), lalu salin
 //   node watch/install.mjs --device "<nama>"  # awalan nama perangkat di This PC (default: Forerunner)
 //   node watch/install.mjs --prg <path>       # salin T3Gauge.prg dari lokasi lain
+//   node watch/install.mjs --face|--hairline  # pasang watch face Cermin (T3GaugeFace.prg) / Hairline (T3GaugeHairline.prg)
 //
 // Timpa file lama: CopyHere ke perangkat MTP nggak bisa diandalkan mengikuti flag "yes to all"
 // (bisa muncul dialog), dan InvokeVerb('delete') selalu minta konfirmasi. Jadi T3Gauge.prg lama
@@ -22,8 +23,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FACE_MODE = process.argv.includes('--face');
-const APP_FILE = FACE_MODE ? 'T3GaugeFace.prg' : 'T3Gauge.prg';
+const FACE_FLAG = process.argv.includes('--face') ? '--face' : (process.argv.includes('--hairline') ? '--hairline' : '');
+const FACE_MODE = FACE_FLAG !== '';
+const APP_FILE = { '--face': 'T3GaugeFace.prg', '--hairline': 'T3GaugeHairline.prg' }[FACE_FLAG] ?? 'T3Gauge.prg';
 const LEGACY_FILE = FACE_MODE ? '' : 'AiUsage.prg';
 
 const PS = String.raw`
@@ -145,18 +147,20 @@ try {
     options: {
       build: { type: 'boolean' },
       face: { type: 'boolean' },
+      hairline: { type: 'boolean' },
       device: { type: 'string' },
       prg: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   }));
 } catch (e) {
-  fail(`${e.message}\nPakai: node watch/install.mjs [--face] [--build] [--device "<nama>"] [--prg <path>]`);
+  fail(`${e.message}\nPakai: node watch/install.mjs [--face|--hairline] [--build] [--device "<nama>"] [--prg <path>]`);
 }
 
 if (args.help) {
-  console.log('Pakai: node watch/install.mjs [--face] [--build] [--device "<nama>"] [--prg <path>]');
-  console.log('  --face            Pasang watch face (bin/T3GaugeFace.prg) alih-alih app');
+  console.log('Pakai: node watch/install.mjs [--face|--hairline] [--build] [--device "<nama>"] [--prg <path>]');
+  console.log('  --face            Pasang watch face Cermin (bin/T3GaugeFace.prg) alih-alih app');
+  console.log('  --hairline        Pasang watch face Hairline (bin/T3GaugeHairline.prg) alih-alih app');
   console.log('  --build           Build watch/bin/T3Gauge.prg dulu (watch/build.mjs) lalu salin ke jam');
   console.log('  --device "<nama>" Awalan nama perangkat di This PC (default: Forerunner)');
   console.log('  --prg <path>      Salin T3Gauge.prg dari lokasi lain');
@@ -167,10 +171,11 @@ if (process.platform !== 'win32') {
   fail(`Skrip ini cuma jalan di Windows. Salin ${APP_FILE} ke GARMIN/Apps di jam secara manual.`);
 }
 if (args.build && args.prg) fail('Pilih salah satu: --build atau --prg.');
+if (args.face && args.hairline) fail('Pilih salah satu: --face atau --hairline.');
 
 if (args.build) {
   try {
-    execFileSync(process.execPath, [join(HERE, 'build.mjs'), ...(FACE_MODE ? ['--face'] : [])], { stdio: 'inherit' });
+    execFileSync(process.execPath, [join(HERE, 'build.mjs'), ...(FACE_MODE ? [FACE_FLAG] : [])], { stdio: 'inherit' });
   } catch {
     fail('Build gagal; nggak ada yang disalin.');
   }

@@ -51,3 +51,9 @@ function test_dial_none_and_v1(logger as Logger) as Boolean {
     logger.debug("none = " + a + " v1 = " + b);
     return sameNums(a, [58, 0, -1, 0, -1, 0, -1, 0, 0]) && sameNums(b, [58, 0, -1, 1, 88, 0, -1, 1, 2000]);
 }
+
+(:test)
+function test_dial_level(logger as Logger) as Boolean {
+    return Dial.level(100) == 0 && Dial.level(31) == 0 && Dial.level(30) == 1 && Dial.level(11) == 1
+        && Dial.level(10) == 2 && Dial.level(0) == 2;
+}

@@ -1,6 +1,8 @@
 import Toybox.Lang;
 
-//! Isi subdial kuota dari hasil Quota.decode, murni (tanpa Time/Storage) supaya bisa dites.
+//! Kuota yang ditampilkan watch face (Cermin dan Hairline) dari hasil Quota.decode, murni (tanpa
+//! Time/Storage) supaya bisa dites. Nggak beranotasi (:background)/(:glance): app ikut mengompilasi
+//! folder shared/, tapi modul ini cuma dimuat di proses foreground.
 module Dial {
     //! Panjang blok per provider di hasil quota(): [sisa 5h, perkiraan, sisa 7d, basi].
     const N = 4;
@@ -33,5 +35,10 @@ module Dial {
             }
         }
         return q;
+    }
+
+    //! Level warna dari persen SISA (sama dengan glance/app): 0 = ok (> 30), 1 = warn (11..30), 2 = crit (<= 10).
+    function level(v as Number) as Number {
+        return v <= 10 ? 2 : (v <= 30 ? 1 : 0);
     }
 }

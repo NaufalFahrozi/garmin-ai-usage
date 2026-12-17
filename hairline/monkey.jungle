@@ -1,0 +1,5 @@
+project.manifest = manifest.xml
+# source-default/Sample.mc = tanpa data contoh. build.mjs --hairline --sample <state> menambah sample.jungle
+# (gitignored) yang memakai source-sample/ untuk simulator & screenshot. face-shared/ = kode yang dipakai
+# kedua watch face (Cermin + Hairline), shared/ = logika kuota yang juga dipakai app.
+base.sourcePath = source;source-default;../face-shared;../shared

@@ -1,0 +1,9 @@
+<!-- Dibuat face/tools/make-assets.py (target hairline), subset glyph. Semua JetBrains Mono (SIL OFL 1.1, OFL.txt), nol polos. -->
+<fonts>
+    <font id="Clock" filename="clock.fnt" antialias="true" />
+    <font id="ClockAod" filename="clockaod.fnt" antialias="true" />
+    <font id="Date" filename="date.fnt" antialias="true" />
+    <font id="Num" filename="num.fnt" antialias="true" />
+    <font id="Vital" filename="vital.fnt" antialias="true" />
+    <font id="Label" filename="label.fnt" antialias="true" />
+</fonts>
