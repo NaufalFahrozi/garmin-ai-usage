@@ -145,3 +145,17 @@ Watch face menghitung sendiri yang bergantung waktu (umur data, sudah lewat rese
 - Ukuran persis subset font dan cara gambar busur (anti-alias) di Monkey C.
 - Pola geser anti burn-in.
 - Tes: build bersih, simulator semua state di atas (pakai `pusher/sample-snapshot.mjs`), screenshot untuk README; review desain + review kode oleh reviewer lain sebelum rilis; verifikasi di jam asli (langganan complication, HR/baterai, always-on, tap ke app).
+
+## Update `v0.7.0` — Multi-provider, label 4 karakter, & Hairline Label-Top (19 Des 2026)
+
+Status: **dibangun, direview 3 juri independen (Claude Opus + Gemini Helium + Gemini Neon), dan terverifikasi di Forerunner 165 asli (`fw 29.52`, Connect IQ `5.2.0`, 0 crash; RAM puncak app bg `29,5 KB / 60 KB`, glance `34,2 KB / 60 KB`, app `57,7 KB / 764 KB`)**.
+
+### Perubahan data & ikon
+- **Complication privat v3** (`shared/Quota.mc`): `3|t|f0|l0|k0|s0u|s0r|w0u|w0r|f1|l1|k1|s1u|s1r|w1u|w1r` membawa kode keluarga (`0=Claude, 1=Gemini, 2=Codex, 3=Other`) dan nickname 1–4 karakter huruf besar (`l0`, `l1`) untuk slot Kiri/Kanan yang dipilih Nopal langsung di `Settings` jam (`Left slot` / `Right slot`). `Quota.decode` tetap mundur-kompatibel dengan v1 dan v2.
+- **Empat set ikon monokrom** pada Cermin (18 px) dan Hairline (14 px): Claude, Gemini, Codex (blossom resmi OpenAI, rasterisasi native + stroke seimbang), dan Other (heksagon geometris). Semua diekspor dengan kanal alpha asli (`automaticPalette="false" dithering="none"`) supaya menyatu sempurna di permukaan subdial dan AMOLED hitam.
+
+### Keputusan desain (Nopal + 3 juri)
+- **Dua slot beda keluarga (mixed-family)**: tetap **logo murni tanpa teks** di kedua watch face (3/3 juri setuju; menjaga kesederhanaan & simetri).
+- **Dua slot satu keluarga (same-family)**, misalnya dua akun Antigravity berdampingan: wajib memakai **4 karakter** huruf besar dari nickname provider (keputusan Nopal, bukan 2 huruf atau titik indeks):
+  - **Cermin** (3/3 juri -> Opt A): tag 4 karakter (`Roboto Condensed Medium 13 px`, `tag.fnt`, `#B4B8BE` aktif / redup di AOD) menggantikan logo duplikat tepat di dalam subdial — mengikuti aturan tukar posisi saat jarum melintas, menjaga celah ≥ 7 px di bawah titik merah mingguan (`cy+14`), dan bersembunyi dulu sebelum angka jika tetap tertimpa jarum.
+  - **Hairline — tata letak Label-Top seragam & penanda mingguan berbasis warna**: Nopal menolak titik merah tambahan maupun bar pemisah di antara identitas provider dan angka kuota ("aku maunya antara icon/nickname dengan kuota nya itu clean, ga usah ada apa apa"). Setelah dua ronde panel 3 juri + pilihan final Nopal, Hairline memakai tata letak **Label-Top tumpuk seragam** di kedua mode: ikon 14 px (beda keluarga) atau tag 4 karakter JetBrains Mono Medium 11 px (satu keluarga) duduk terpusat di atas angka kuota (`Y_QUOTA = 270`, ruang kosong 27 px di atas & di bawah blok, 0 titik/bar tambahan, sumbu vertikal terkunci di `cx ± 64`, konsisten di AOD). Saat sisa mingguan `7d ≤ 10%`, **ikon atau tag 4 karakter itu sendiri berubah menjadi merah `#E5484D`** (merah redup `#A83236` saat basi/perkiraan, netral redup di AOD). Diagram anatomi baru: `docs/media/hairline-anatomy-{dark,light}.svg`.

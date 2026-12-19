@@ -105,8 +105,8 @@
     <line class="ico" x1="1" y1="19" x2="23" y2="19" />
   </g>
   <text class="sans title" x="105" y="68" text-anchor="middle">T3 Code</text>
-  <text class="mono sub" x="105" y="85" text-anchor="middle">~/.t3/caches</text>
-  <text class="sans meta" x="105" y="102" text-anchor="middle">Laptop · local RPC</text>
+  <text class="mono sub" x="105" y="85" text-anchor="middle">~/.t3/caches/*.json</text>
+  <text class="sans meta" x="105" y="102" text-anchor="middle">Auto-discover · multi-account</text>
 
   <!-- Link 1 (198..269) -->
   <line class="wire-bg" x1="198" y1="65" x2="262" y2="65" />
@@ -132,8 +132,8 @@
   <line class="wire-flow" x1="455" y1="65" x2="519" y2="65" />
   <polygon class="arrow" points="519,61 526,65 519,69" />
   <circle class="pkt p2" cx="458" cy="65" r="3" />
-  <text class="mono wire-lbl" x="490" y="54" text-anchor="middle">PUT ~175 B</text>
-  <text class="mono wire-lbl" x="490" y="82" text-anchor="middle">Bearer</text>
+  <text class="mono wire-lbl" x="490" y="54" text-anchor="middle">PUT p[]</text>
+  <text class="mono wire-lbl" x="490" y="82" text-anchor="middle">~450 B</text>
 
   <!-- Node 3: Vercel + Upstash (x=526..712, w=186, cx=619) -->
   <rect class="card" x="526" y="16" width="186" height="98" rx="10" />
@@ -194,8 +194,8 @@
     <path class="ico-accent" d="M12,7.5 a4.5,4.5 0 0,1 4.5,4.5" />
   </g>
   <text class="sans title" x="860" y="220" text-anchor="middle">Watch App</text>
-  <text class="mono sub" x="860" y="236" text-anchor="middle">T3Gauge.prg</text>
-  <text class="sans meta" x="860" y="252" text-anchor="middle">Glance + 3 pages · 5m bg sync</text>
+  <text class="mono sub" x="860" y="236" text-anchor="middle">T3Gauge.prg · v0.7.0</text>
+  <text class="sans meta" x="860" y="252" text-anchor="middle">Glance + 1..N pages · slot picker</text>
 
   <!-- Link 5 (Right -> Center): Private Complication (x=766 -> 604, y=219) -->
   <line class="wire-bg" x1="766" y1="219" x2="611" y2="219" />
@@ -203,7 +203,7 @@
   <polygon class="arrow-accent" points="611,215 604,219 611,223" />
   <circle class="pkt p5" cx="763" cy="219" r="3" />
   <text class="sans wire-lbl" x="685" y="208" text-anchor="middle" font-weight="600">Private Complication</text>
-  <text class="mono wire-lbl" x="685" y="235" text-anchor="middle">shared/Quota.mc</text>
+  <text class="mono wire-lbl" x="685" y="235" text-anchor="middle">Quota.mc · v3 (fam+tag)</text>
 
   <!-- On-Watch Node B (Center): Watch Face (x=342..604, w=262, cx=473) -->
   <rect class="card-hi" x="342" y="174" width="262" height="90" rx="10" />
@@ -217,7 +217,7 @@
   </g>
   <text class="sans title" x="473" y="220" text-anchor="middle">Watch Faces (Cermin · Hairline)</text>
   <text class="mono sub" x="473" y="236" text-anchor="middle">T3GaugeFace.prg · T3GaugeHairline.prg</text>
-  <text class="sans meta" x="473" y="252" text-anchor="middle">0 extra network fetches · offline reset est.</text>
+  <text class="sans meta" x="473" y="252" text-anchor="middle">4 families · 4-char tags · 0 extra fetches</text>
 
   <!-- Link Sensor (Left -> Center): Garmin Native Complications (x=246 -> 342, y=219) -->
   <line class="wire-bg" x1="246" y1="219" x2="335" y2="219" />
@@ -244,6 +244,6 @@
   <!-- ==================== BOTTOM ENGINEERING SUMMARY PILL ==================== -->
   <rect class="footer-pill" x="12" y="292" width="956" height="34" rx="8" />
   <text class="mono footer-txt" x="490" y="313" text-anchor="middle">
-    poll <tspan class="footer-hl">1m</tspan>&#160;&#160;·&#160;&#160;refresh <tspan class="footer-hl">≥3m</tspan>&#160;&#160;·&#160;&#160;bg sync <tspan class="footer-hl">5m</tspan>&#160;&#160;·&#160;&#160;<tspan class="footer-hl">0</tspan> extra face fetches&#160;&#160;·&#160;&#160;bg peak <tspan class="footer-hl">23 KB / 60 KB</tspan>&#160;&#160;·&#160;&#160;<tspan class="footer-hl">~56K / 500K</tspan> Redis/mo
+    poll <tspan class="footer-hl">1m</tspan>&#160;&#160;·&#160;&#160;refresh <tspan class="footer-hl">≥3m</tspan>&#160;&#160;·&#160;&#160;bg sync <tspan class="footer-hl">5m</tspan>&#160;&#160;·&#160;&#160;<tspan class="footer-hl">0</tspan> extra face fetches&#160;&#160;·&#160;&#160;bg peak <tspan class="footer-hl">29.5 KB / 60 KB</tspan>&#160;&#160;·&#160;&#160;<tspan class="footer-hl">0</tspan> crashes
   </text>
 </svg>

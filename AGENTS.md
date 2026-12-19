@@ -49,8 +49,9 @@ node watch/build.mjs --hairline [--sample <state>]   # watch face Hairline -> bi
 python docs/tools/capture_sim.py     # screenshot simulator -> docs/screenshots (SS_FACE=1, SS_ONLY=..., SS_OUT=..., SS_EXTRA=1)
 python docs/tools/render_hero.py     # docs/media/hero.webp (60 FPS watch face + app); cek: docs/tools/check_hero.py
 python docs/tools/make_dial_svgs.py  # docs/media/dial-anatomy-{dark,light}.svg
-python docs/tools/make_face_svgs.py  # docs/media/face-anatomy-{dark,light}.svg
-python docs/tools/make_arch_svgs.py  # docs/media/architecture-{dark,light}.svg
+python docs/tools/make_face_svgs.py      # docs/media/face-anatomy-{dark,light}.svg
+python docs/tools/make_hairline_svgs.py  # docs/media/hairline-anatomy-{dark,light}.svg
+python docs/tools/make_arch_svgs.py      # docs/media/architecture-{dark,light}.svg
 ```
 
 SDK yang dipakai saat ini: Connect IQ SDK 9.2.0 (`%APPDATA%\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.2.0-...`).
@@ -94,6 +95,6 @@ Sumber: SDK 9.2.0 terpasang (`Devices/fr165/compiler.json` & `simulator.json`, d
 - Keputusan Nopal: dukung multi-akun / multi-provider (banyak Antigravity, Claude, Codex, dll.) dengan pilihan slot kiri/kanan di jam; jika watch face memakai huruf untuk membedakan dua akun satu keluarga, wajib **4 karakter** sesuai nickname provider (bukan 2 huruf).
 - Pusher: `discoverProviders` otomatis membaca semua provider aktif di `~/.t3/caches/*.json`, mengekstrak window secara generik (`kind`/durasi), dan menyertakan array `p[]` (`i, d, n, k, s, w, r?, x?, o?`) di snapshot `v:1` sambil menjaga `c`/`g` legacy (`GEMINI_INSTANCE_ID`/`CLAUDE_INSTANCE_ID`/`PROVIDERS` opsional di `pusher/.env`). Endpoint memvalidasi `p[]` dan kode notif `x`/`o`.
 - Watch app (`v0.7.0`): `Slots.mc` (`:background :glance`), `Settings` -> `Left slot` / `Right slot` (auto-swap + langsung `Publish.update()`), halaman detail dinamis `1..N`, 4 logo keluarga (Claude, Gemini, Codex resmi OpenAI, generik heksagon; lazy-load di glance), 20 ikon notifikasi 56×56 RGBA + deep-link `instanceId`.
-- Complication payload **v3** (`3|t|f0|l0|k0|...|f1|l1|k1|...`, decode terima v1/v2/v3). Cermin + Hairline lewat **review 3 juri (Claude Opus + Gemini Helium + Gemini Neon)**: beda keluarga tetap logo murni tanpa teks; satu keluarga pakai tag 4 karakter — di dalam subdial Cermin (`Roboto Condensed Medium 13 px`, `0xB4B8BE`, patuh swap + celah titik merah + AOD), dan di Hairline seragam **Label-Top tumpuk** (`[logo]`/`TAG` di atas, angka di bawah, 27 px lega atas/bawah, 0 dot/bar tambahan; weekly ≤ 10% ditandai warna label/ikon merah `#E5484D`, AOD tetap rapi). 204 unit test lolos (70 Node + 59 endpoint + 18 app + 28 Cermin + 29 Hairline) + verifikasi visual simulator.
+- Complication payload **v3** (`3|t|f0|l0|k0|...|f1|l1|k1|...`, decode v1/v2/v3). Cermin + Hairline lolos **3 juri (Claude Opus + Gemini Helium + Gemini Neon)**: beda keluarga = logo murni; satu keluarga = tag 4 karakter — Cermin di dalam subdial (`Roboto Condensed 13 px`, patuh swap + celah titik merah + AOD), Hairline seragam **Label-Top tumpuk** (`[logo]`/`TAG` di atas angka, 27 px lega, 0 dot/bar, weekly ≤ 10% = ikon/tag merah `#E5484D`). Verifikasi: 204 unit test + **FR165 asli (`fw 29.52`, bg 29,5/60 KB, glance 34,2/60 KB, app 57,7/764 KB, 0 crash)** + README/SVG/18 screenshot baru.
 
-**Langkah berikutnya (opsional):** Pantau `Drain` baterai (`health.mjs`) & peak RAM `v0.7.0` di jam asli; opsional pindah region `sin1`; uninstall `CompSpike` lewat jam/Garmin Express kalau masih tampil.
+**Langkah berikutnya (opsional):** Pantau `Drain` baterai (`health.mjs`); opsional pindah region `sin1` atau buat GitHub Release `v0.7.0`; uninstall `CompSpike` lewat jam/Garmin Express kalau masih tampil.

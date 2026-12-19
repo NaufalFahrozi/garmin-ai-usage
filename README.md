@@ -4,7 +4,7 @@
 
 **Your AI limits, right on your wrist.**
 
-A read-only Garmin Connect IQ **glance**, **companion app**, and two **watch faces** for the **Forerunner 165** that track how much of your Claude &amp; Gemini (Antigravity) usage limits you have left—synced from [T3 Code](https://github.com/pingdotgg/t3code) and bridged to the watch faces over a private complication with zero extra fetches.
+A read-only Garmin Connect IQ **glance**, **companion app**, and two **watch faces** for the **Forerunner 165** that track how much of your AI usage limits you have left—auto-discovering every active **Claude**, **Gemini (Antigravity)**, **Codex**, and custom multi-account provider from [T3 Code](https://github.com/pingdotgg/t3code), with an on-watch **Left / Right slot picker** synced to both watch faces over a private complication with zero extra fetches.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/NaufalFahrozi/t3-gauge/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/NaufalFahrozi/t3-gauge/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/NaufalFahrozi/t3-gauge?style=flat-square&label=Release)](https://github.com/NaufalFahrozi/t3-gauge/releases)
@@ -30,20 +30,24 @@ Two faces share the same data, colors, and rules: red only ever means critical q
 
 ### Cermin
 
-A calm, horological bi-compax chronograph built so you can check your AI runway at a glance—without scrolling into a glance or opening an app. Two `270°` subdials carry your **5-hour Claude &amp; Gemini quota left**; the vertical axis mirrors your body and watch vitals: day/date + live heart rate with a sweeping monitor EKG at 12 o'clock, and a 10-bar battery meter at 6 o'clock.
+A calm, horological bi-compax chronograph built so you can check your AI runway at a glance—without scrolling into a glance or opening an app. Two `270°` subdials carry the **5-hour quota left** for whichever two providers you assign to your **Left &amp; Right slots** (default Claude + Gemini); the vertical axis mirrors your body and watch vitals: day/date + live heart rate with a sweeping monitor EKG at 12 o'clock, and a 10-bar battery meter at 6 o'clock.
 
 | Active · Normal | Critical Quota &amp; High HR | Weekly Alert &amp; Empty | Always-On Display |
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/face-normal.png" width="185" alt="Cermin watch face in normal state: Claude 58% left, Gemini 88% left, 62 BPM with single-beat EKG, 78% battery"> | <img src="docs/screenshots/face-low.png" width="185" alt="Cermin watch face under load: Claude 10% left in red, 148 BPM in terracotta with 3-beat EKG, battery 17% in amber"> | <img src="docs/screenshots/face-weekly.png" width="185" alt="Cermin watch face showing Claude 88% with a red weekly alert dot and Gemini at 0% on a dim red track"> | <img src="docs/screenshots/face-aod.png" width="185" alt="Cermin Always-On Display: skeleton outline hands, dimmed quota arcs, date, HR dot, and battery using ~3% lit pixels"> |
 
 <details>
-<summary>More Cermin states: stale data, one stale provider, offline reset estimate &amp; empty</summary>
+<summary>More Cermin states: multi-provider (Codex), same-family 4-char registers, stale &amp; offline estimate</summary>
 
 <br>
 
-| Stale Data (`> 30m`) | Only Gemini Stale | Offline Reset Estimate &amp; Hand Auto-Swap | No Data Yet |
+| Multi-Provider · Codex | Same-Family · 4-Char Tags | Same-Family · Hand Swap &amp; 7d Dot | Only Gemini Stale |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/face-stale.png" width="175" alt="Stale watch face with both subdials dimmed and a 46M AGO amber footer"> | <img src="docs/screenshots/face-gstale.png" width="175" alt="Watch face where only the Gemini subdial is dimmed while Claude stays bright, with a 46M AGO amber footer"> | <img src="docs/screenshots/face-est.png" width="175" alt="Watch face at 20:00: Claude ~100 estimated reset automatically swaps above the hub to clear the hour hand, battery 7% orange LOW"> | <img src="docs/screenshots/face-empty.png" width="175" alt="Watch face without snapshot data showing clean dashes on both subdials"> |
+| <img src="docs/screenshots/face-codex.png" width="175" alt="Cermin watch face showing Claude on the left subdial and official OpenAI/Codex monochrome mark on the right subdial"> | <img src="docs/screenshots/face-same.png" width="175" alt="Cermin watch face with two same-family accounts distinguished by crisp 4-character register labels MAIN and ULTR inside the subdials"> | <img src="docs/screenshots/face-samew.png" width="175" alt="Cermin watch face at 08:20 showing hand auto-swap with 4-character tags and symmetric red weekly critical dots"> | <img src="docs/screenshots/face-gstale.png" width="175" alt="Watch face where only the Gemini subdial is dimmed while Claude stays bright, with a 46M AGO amber footer"> |
+
+| Stale Data (`> 30m`) | Offline Reset Estimate &amp; Hand Auto-Swap | No Data Yet |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/face-stale.png" width="175" alt="Stale watch face with both subdials dimmed and a 46M AGO amber footer"> | <img src="docs/screenshots/face-est.png" width="175" alt="Watch face at 20:00: Claude ~100 estimated reset automatically swaps above the hub to clear the hour hand, battery 7% orange LOW"> | <img src="docs/screenshots/face-empty.png" width="175" alt="Watch face without snapshot data showing clean dashes on both subdials"> |
 
 </details>
 
@@ -55,41 +59,55 @@ A calm, horological bi-compax chronograph built so you can check your AI runway 
   <img src="docs/media/face-anatomy-light.svg" width="980" alt="Anatomy of the Cermin watch face on Garmin Forerunner 165: day/date, live HR with sweeping EKG, Claude and Gemini 5-hour subdials, weekly critical dot, 10-bar battery meter, and rhodium block hands">
 </picture>
 
+- **Multi-provider &amp; 4-char same-family registers:** supports 4 monochrome icon families (**Claude**, **Gemini**, **Codex/OpenAI**, and a neutral hexagon fallback). When your Left &amp; Right slots are different families, the subdials stay logo-only with zero text; when both slots share a family (e.g., two Antigravity accounts), the duplicate icon is replaced inside each subdial by its uppercase **4-character provider nickname** in Roboto Condensed Medium (`13 px`), following the exact same hand-collision swap and Always-On rules.
 - **Color discipline:** red is reserved exclusively for critical AI quota (`≤ 10%` left or the weekly critical dot). High heart rate shifts to warm terracotta (`≥ 145 BPM`) and low battery shifts to amber (`≤ 20%`) / orange `LOW` (`≤ 10%`).
 - **Sweeping EKG trace:** scales cleanly with heart rate—`1` beat resting (`< 75`), `2` beats active (`75–124`), `3` beats intense (`≥ 125`), and a flat grey line when off-wrist.
 - **Zero-obstruction legibility:** rhodium block hands carry a `3 px` black halo, bars and EKG dim automatically when the minute hand sweeps across them, and subdial numerals flip above the pinion whenever a hand crosses the bottom of a subdial.
 - **Weekly critical dot:** when a provider's 7-day quota drops to `≤ 10%` left, a small red dot appears on that subdial's vertical axis, right under the needle pivot and above the number, so it sits symmetrically on the dial.
-- **Per-provider stale data:** freshness is judged for Claude and Gemini separately (`> 30m` since T3 last checked that provider). If only Gemini is stale, only its subdial dims (in Always-On too) and the footer label (`46M AGO`) shows the age of the oldest stale provider.
+- **Per-provider stale data:** freshness is judged for each slot separately (`> 30m` since T3 last checked that provider). If only one slot is stale, only its subdial dims (in Always-On too) and the footer label (`46M AGO`) shows the age of the oldest stale provider.
 - **Offline reset estimate:** once a window's reset timestamp passes without a laptop sync, the watch displays a dimmed `~100` estimate instead of going blank.
 - **AMOLED Always-On &amp; tap-to-open:** skeleton hands and dimmed thin arcs keep lit pixels around `2–3.5%` with a 4-step minute burn-in shift. Touch and hold anywhere on the dial to launch the full T3 Gauge app.
-- **Public complications included:** the companion app also publishes `T3 Claude 5h` and `T3 Gemini 5h` public complications for compatible watch faces.
+- **Public complications included:** the companion app also publishes `T3 Claude 5h` (Left slot) and `T3 Gemini 5h` (Right slot) public complications for compatible watch faces.
 
 ### Hairline
 
-The quiet one. The time is the biggest thing on screen, in 24-hour JetBrains Mono, and the quota hugs the bezel as two thin arcs: **Claude on the left, Gemini on the right**, full at `100%` left and draining toward the bottom as you spend it, with a hollow bead at the tip. Under the clock sits one row with each provider's logo and percent left, then heart rate and watch battery.
+The quiet one. The time is the biggest thing on screen, in 24-hour JetBrains Mono, and the quota hugs the bezel as two thin arcs for your **Left &amp; Right slots**, full at `100%` left and draining toward the bottom as you spend it, with a hollow bead at the tip. Under the clock sit two clean **Label-Top** columns—each slot's monochrome logo (or uppercase **4-character nickname** when both slots share a family) centered cleanly above its 5-hour percent left with zero extra dots or divider bars, followed by live heart rate and watch battery.
 
 | Active · Normal | Critical Quota &amp; High HR | Weekly Alert &amp; Empty | Always-On Display |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/hairline-normal.png" width="185" alt="Hairline watch face showing 10:09 with a green Claude arc on the left and Gemini arc on the right, Claude 58 and Gemini 88 left, 62 BPM and 78 PWR"> | <img src="docs/screenshots/hairline-low.png" width="185" alt="Hairline watch face at 14:27 with the Claude arc almost empty in red and Claude 10 in red, Gemini 50, 148 BPM in terracotta, battery 17 in amber"> | <img src="docs/screenshots/hairline-weekly.png" width="185" alt="Hairline watch face at 12:01 with Claude 88 and a small red weekly dot under it, Gemini at 0 with a dim red empty arc"> | <img src="docs/screenshots/hairline-aod.png" width="185" alt="Hairline Always-On Display showing a thin grey 23:48, the date, dimmed quota numbers and vitals, with no arcs"> |
+| <img src="docs/screenshots/hairline-normal.png" width="185" alt="Hairline watch face showing 10:09 with Label-Top Claude 58 left and Gemini 88 left, green bezel arcs, 62 BPM and 78 PWR"> | <img src="docs/screenshots/hairline-low.png" width="185" alt="Hairline watch face at 14:27 with the left arc almost empty in red and 10 in red, right 50, 148 BPM in terracotta, battery 17 in amber"> | <img src="docs/screenshots/hairline-weekly.png" width="185" alt="Hairline watch face at 12:01 with the Claude icon glowing crimson for weekly <= 10% over 88 and Gemini at 0 on a dim red empty arc"> | <img src="docs/screenshots/hairline-aod.png" width="185" alt="Hairline Always-On Display showing a thin grey 23:48, the date, dimmed Label-Top quota columns and vitals, with no arcs"> |
 
 <details>
-<summary>More Hairline states: stale data, one stale provider, offline reset estimate &amp; empty</summary>
+<summary>More Hairline states: same-family 4-char tags, Codex, stale data &amp; offline estimate</summary>
 
 <br>
 
-| Stale Data (`> 30m`) | Only Gemini Stale | Offline Reset Estimate | No Data Yet |
+| Same-Family · 4-Char Tags | Same-Family · Weekly Alert | Multi-Provider · Codex | Only Right Slot Stale |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/hairline-stale.png" width="175" alt="Hairline with dimmed arcs and an amber 46M next to the date"> | <img src="docs/screenshots/hairline-gstale.png" width="175" alt="Hairline where only the Gemini arc and number are dimmed, with 46M in amber next to the date"> | <img src="docs/screenshots/hairline-est.png" width="175" alt="Hairline at 20:00 with Claude shown as an estimated ~100 after its reset time passed, Gemini as dashes, battery 7 with orange LOW"> | <img src="docs/screenshots/hairline-empty.png" width="175" alt="Hairline without snapshot data showing dashes for both providers"> |
+| <img src="docs/screenshots/hairline-same.png" width="175" alt="Hairline with two same-family accounts showing clean stacked MAIN / 58 and ULTR / 88 columns"> | <img src="docs/screenshots/hairline-samew.png" width="175" alt="Hairline at 08:20 with MAIN and ULTR labels glowing crimson to indicate 7-day quota <= 10% left with zero extra dots or bars"> | <img src="docs/screenshots/hairline-codex.png" width="175" alt="Hairline showing Claude on the left and Codex on the right"> | <img src="docs/screenshots/hairline-gstale.png" width="175" alt="Hairline where only the right arc and column are dimmed, with 46M in amber next to the date"> |
+
+| Stale Data (`> 30m`) | Offline Reset Estimate | No Data Yet |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/hairline-stale.png" width="175" alt="Hairline with dimmed arcs and an amber 46M next to the date"> | <img src="docs/screenshots/hairline-est.png" width="175" alt="Hairline at 20:00 with left slot shown as an estimated ~100 after its reset time passed, right as dashes, battery 7 with orange LOW"> | <img src="docs/screenshots/hairline-empty.png" width="175" alt="Hairline without snapshot data showing dashes for both slots"> |
 
 </details>
 
-- **How it differs from Cermin:** same data and complication, same colors for quota levels, `BPM` and `PWR` labels, and the same `~100` offline estimate. The difference is the layout: no hands and no subdials, so nothing ever covers the numbers, and the weekly critical dot sits under the affected provider's logo and number instead of under a needle pivot.
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hairline-anatomy-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/hairline-anatomy-light.svg">
+  <img src="docs/media/hairline-anatomy-light.svg" width="980" alt="Anatomy of the T3 Gauge Hairline watch face on Garmin Forerunner 165: fixed-cell 24-hour clock, thin bezel quota arcs with hollow beads, unified Label-Top provider slots, color-coded weekly alert, and live heart rate and battery">
+</picture>
+
+- **Unified Label-Top geometry:** whether you pair two different families (`[logo]` over `58`) or two accounts of the same family (`MAIN` over `58`), both columns stay locked on the exact same vertical axes (`27 px` clear below the clock and `27 px` clear above `BPM`/`PWR`).
+- **Clean color-coded weekly alert:** instead of crowding the space above `62 BPM 78 PWR` with extra dots or bars, Hairline signals `7d ≤ 10%` left by shifting the affected slot's monochrome icon or 4-character label itself to crimson `#E5484D`.
 - **Stable clock:** 24-hour time with a leading zero, every digit in a fixed-width cell and the colon locked to the screen center, so the clock never wobbles when digits change.
-- **Stale data:** the age (`46M`, amber) goes into the date line, and only the stale provider's arc and number dim.
-- **Always-On:** no arcs, a thin grey clock and dimmed numbers, shifted on a `3×3` grid every minute against burn-in. About `4%` of the pixels light up in the simulator (Cermin: about `3.6%`).
+- **Stale data:** the age (`46M`, amber) goes into the date line, and only the stale slot's arc and column dim.
+- **Always-On:** no arcs, a thin grey clock and dimmed stacked columns, shifted on a `3×3` grid every minute against burn-in. About `4%` of the pixels light up in the simulator (Cermin: about `3.6%`).
 - **Touch &amp; hold** inside the arcs opens the T3 Gauge app, same as Cermin.
 
-Design notes and the review round: [docs/desain-watchface.md](docs/desain-watchface.md).
+Design notes and the multi-judge review rounds: [docs/desain-watchface.md](docs/desain-watchface.md).
 
 ---
 
@@ -101,18 +119,18 @@ Open the glance or touch and hold the watch face for the full breakdown—both *
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/glance.png" width="185" alt="Glance with Claude at 58% left and Gemini at 88% left"> | <img src="docs/screenshots/glance-kritis.png" width="185" alt="Glance showing Claude at 7% left with a 1h reset countdown and Gemini at 28% left with a 3d countdown"> | <img src="docs/screenshots/app.png" width="185" alt="Page 1 overview with mostly full green rings, Claude 5h 58% left and Gemini 5h 88% left"> | <img src="docs/screenshots/app-kritis.png" width="185" alt="Page 1 near the limit: Claude 5h 7% left in red and 7d 22% left in amber, Gemini 5h 65% left and 7d 28% left"> |
 
-| Page 2 · Claude | Page 3 · Gemini | Settings (hold UP) | Alert notification |
+| Page 2 · Provider detail | Settings (hold UP) | On-watch Slot Picker | Alert notification |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/app-claude.png" width="185" alt="Page 2 Claude detail with 7% and 22% left bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-gemini.png" width="185" alt="Page 3 Gemini detail with 65% and 28% left bars and the Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu with an Alerts toggle, Alert at set to 5h at 10% left, and Diagnostics"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with the Claude logo inside a nearly empty red ring, Claude 5h · 7% left, Resets 18:41"> |
+| <img src="docs/screenshots/app-claude.png" width="185" alt="Provider detail page with 7% and 22% left bars, local reset clock times, and reset credit"> | <img src="docs/screenshots/app-settings.png" width="185" alt="On-watch Settings menu with Left slot, Right slot, Alerts toggle, Alert at, and Diagnostics"> | <img src="docs/screenshots/app-slot-picker.png" width="185" alt="On-watch Left slot picker listing discovered providers with live 5-hour quota left"> | <img src="docs/screenshots/notifikasi.png" width="185" alt="Watch notification with the Claude logo inside a nearly empty red ring, Claude 5h · 7% left, Resets 18:41"> |
 
 <details>
-<summary>More app states: stale data, errors &amp; reset notifications</summary>
+<summary>More app states: Gemini detail, stale data, errors &amp; reset notifications</summary>
 
 <br>
 
-| Stale · Laptop off | Glance · Stale | Error + data age | Reset alert | Opened alert |
-|:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/app-data-lama.png" width="150" alt="Dimmed rings with Laptop off · 45m ago footer"> | <img src="docs/screenshots/glance-data-lama.png" width="150" alt="Glance with clock icon and dimmed percentages"> | <img src="docs/screenshots/app-error.png" width="150" alt="Error icon with data age and START retry arc"> | <img src="docs/screenshots/notifikasi-reset.png" width="150" alt="Reset notification with green refresh arrow around Claude logo"> | <img src="docs/screenshots/notifikasi-detail.png" width="150" alt="Expanded notification showing reset clock time, weekly quota left, reset credit, and Gemini session left"> |
+| Gemini detail | Stale · Laptop off | Glance · Stale | Error + data age | Reset alert | Opened alert |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/app-gemini.png" width="130" alt="Gemini detail page with 65% and 28% left bars and Claude & GPT in Antigravity quota"> | <img src="docs/screenshots/app-data-lama.png" width="130" alt="Dimmed rings with Laptop off · 45m ago footer"> | <img src="docs/screenshots/glance-data-lama.png" width="130" alt="Glance with clock icon and dimmed percentages"> | <img src="docs/screenshots/app-error.png" width="130" alt="Error icon with data age and START retry arc"> | <img src="docs/screenshots/notifikasi-reset.png" width="130" alt="Reset notification with green refresh arrow around Claude logo"> | <img src="docs/screenshots/notifikasi-detail.png" width="130" alt="Expanded notification showing reset clock time, weekly quota left, reset credit, and backup provider left"> |
 
 </details>
 
@@ -126,10 +144,11 @@ Every percentage across the watch face, glance, app, and notifications shows wha
   <img src="docs/media/dial-anatomy-light.svg" width="980" alt="Anatomy of the concentric ring dial on Garmin Forerunner 165: outer ring is the 5-hour quota left, inner ring is the weekly quota left">
 </picture>
 
-- **Glance:** logo, 5-hour bar (`8 px`), weekly bar (`6 px`), and permanent percent left (`58%`). At `≤ 30%` left, it focuses on the lowest window with its compact reset countdown (`7% ↻1h`, `28% ↻3d`); past-reset windows show dimmed `~100%`, and stale data adds a dimmed clock icon.
-- **Pages 2 &amp; 3:** `5-hour` and `Weekly` bars with percent left and 24-hour local reset times (`Resets 18:41 · in 1h19m`), Claude reset credits with expiry, and `Claude & GPT in Antigravity` only once used.
+- **Glance:** logo (or 4-character tag if both slots share a family), 5-hour bar (`8 px`), weekly bar (`6 px`), and permanent percent left (`58%`) for your two chosen slots. At `≤ 30%` left, it focuses on the lowest window with its compact reset countdown (`7% ↻1h`, `28% ↻3d`); past-reset windows show dimmed `~100%`, and stale data adds a dimmed clock icon.
+- **Dynamic detail pages (`1..N`):** swipe through every active provider discovered from T3 Code—`5-hour` and `Weekly` bars with percent left and 24-hour local reset times (`Resets 18:41 · in 1h19m`), Claude reset credits with expiry, and `Claude & GPT in Antigravity` once used.
+- **On-watch slot picker:** hold <kbd>UP</kbd> → **Left slot** / **Right slot** to assign any discovered account (with automatic swap if you pick the other slot's provider); immediately republishes the private complication so the glance, overview page, Cermin, and Hairline stay in lockstep.
 - **Stale footer:** after 30 minutes without a fresh check, rings dim and the footer distinguishes `Laptop off` (no push in `> 15m`) from `T3 closed` (pusher active, T3 Code not checking).
-- **Sync &amp; alerts:** fetches on open (`≥ 10s` cooldown), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts fire once at your threshold (`20%` / `10%` / `5%` left, default `10%`) and again on reset, with a <kbd>START</kbd> → **Open** action that jumps straight to the matching provider page.
+- **Sync &amp; alerts:** fetches on open (`≥ 10s` cooldown), on `START`, on glance show (`60s` cooldown), and via a 5-minute background job. Optional alerts monitor all active providers with per-provider `:dismissPrevious` bitmasking, 20 native `56×56` RGBA notification icons (Claude, Gemini, Codex, Other), and a <kbd>START</kbd> → **Open** action that deep-links straight to the matching provider page.
 
 ---
 
@@ -139,8 +158,8 @@ Every percentage across the watch face, glance, app, and notifications shows wha
 |---|---|---|
 | **Watch Faces** | <kbd>Touch &amp; hold</kbd> | Launch the **T3 Gauge** app directly (`Complications.exitTo`; on Hairline inside the arcs) |
 | **Watch App** | <kbd>START</kbd> | Refresh immediately (shows footer spinner) |
-| **Watch App** | <kbd>UP</kbd> / <kbd>DOWN</kbd> | Cycle Page 1 (Overview), Page 2 (Claude), and Page 3 (Gemini) |
-| **Watch App** | <kbd>Hold UP</kbd> | Open **Settings** (`Alerts` on/off, `Alert at` `20%` / `10%` / `5%` left, **Diagnostics**) |
+| **Watch App** | <kbd>UP</kbd> / <kbd>DOWN</kbd> | Cycle Overview and dynamic detail pages (`1..N` active providers) |
+| **Watch App** | <kbd>Hold UP</kbd> | Open **Settings** (`Left slot`, `Right slot`, `Alerts`, `Alert at` `20%` / `10%` / `5%` left, **Diagnostics**) |
 | **Watch App** | <kbd>BACK</kbd> | Exit Settings or return to the glance list |
 
 ---
@@ -150,30 +169,30 @@ Every percentage across the watch face, glance, app, and notifications shows wha
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/media/architecture-light.svg">
-  <img src="docs/media/architecture-light.svg" width="980" alt="Two-tier architecture pipeline from T3 Code on laptop through pusher, Vercel + Upstash, and Garmin Connect to the Watch App, private complication bridge, and Cermin Watch Face on Forerunner 165">
+  <img src="docs/media/architecture-light.svg" width="980" alt="Two-tier architecture pipeline from T3 Code on laptop through pusher, Vercel + Upstash, and Garmin Connect to the Watch App, private complication v3 bridge, and Cermin & Hairline Watch Faces on Forerunner 165">
 </picture>
 
-1. **`pusher/`** (Node 22+, zero dependencies) reads `~/.t3/caches` every minute. When a provider's cache is older than 3 minutes (Antigravity: just past T3's own 5-minute probe throttle, then it waits a few seconds for T3's asynchronous probe), it refreshes just that provider locally over WebSocket with a 5-minute `orchestration:read` token (revoked right after use, never logged; only real failures back off, up to 30 minutes, so Gemini numbers keep pace with T3's throttle instead of getting stuck, and nothing is requested while T3 is closed) and `PUT`s a `~175 B` snapshot on change plus a 10-minute heartbeat.
-2. **`endpoint/`** (Vercel Function + Upstash Redis) stores the latest snapshot under one key (`~200 B` response with `rx` and `age`). Writes use `PUSH_SECRET`; watch reads use `READ_TOKEN` ([endpoint/README.md](endpoint/README.md)).
-3. **`watch/`** (Monkey C) fetches over HTTPS via Garmin Connect on the phone, persists snapshots to `Application.Storage`, renders the glance + 3 pages, fires background alerts, and publishes 3 Connect IQ complications.
-4. **`face/` (Cermin), `hairline/` + `face-shared/` + `shared/`** (Monkey C) subscribe to the app's private `"T3 Gauge data"` complication (encoded/decoded via `shared/Quota.mc`, with the freshness of each provider carried separately) and Garmin's native `HEART_RATE` and `BATTERY` complications—giving both watch faces live quota data with **zero duplicate network requests**.
+1. **`pusher/`** (Node 22+, zero dependencies) scans `~/.t3/caches/*.json` every minute (`discoverProviders`), automatically picking up every enabled, limit-reporting provider (multiple Claude/Antigravity accounts, Codex, or custom providers) and extracting session/weekly windows generically. When a provider's cache is older than 3 minutes (Antigravity: just past T3's 5-minute probe throttle, waiting up to 15 s for its async probe), it refreshes that provider locally over WebSocket with a 5-minute `orchestration:read` token (revoked right after use, never logged) and `PUT`s a compact snapshot (`p[]` + legacy `c`/`g`, `~450 B` for 3 providers) on change plus a 10-minute heartbeat.
+2. **`endpoint/`** (Vercel Function + Upstash Redis) validates and stores the latest snapshot under one key (`≤ 2 KB` cap) and records piggybacked watch telemetry (`X-T3G-Diag`) + 14-day hourly battery history. Writes use `PUSH_SECRET`; watch reads use `READ_TOKEN` ([endpoint/README.md](endpoint/README.md)).
+3. **`watch/`** (Monkey C) fetches over HTTPS via Garmin Connect on the phone, persists snapshots to `Application.Storage`, resolves your chosen Left/Right slots (`Slots.mc`), renders the glance + dynamic `1..N` pages, fires multi-provider background alerts, and publishes 3 Connect IQ complications.
+4. **`face/` (Cermin), `hairline/` + `face-shared/` + `shared/`** (Monkey C) subscribe to the app's private `"T3 Gauge data"` complication (payload **v3** in `shared/Quota.mc`, carrying each slot's family code, 4-character tag, and per-provider check time) plus Garmin's native `HEART_RATE` and `BATTERY` complications—giving both watch faces live quota data with **zero duplicate network requests**.
 
 ---
 
 ## Engineering
 
-Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`) and in the Connect IQ `9.2.0` simulator:
+Measured on a real **Garmin Forerunner 165** (`fw 29.52`, Connect IQ `5.2.0`, running `v0.7.0`) and in the Connect IQ `9.2.0` simulator:
 
 | Metric | Value | Notes |
 |---|---|---|
-| **App background peak RAM** | `23.2 KB / 60 KB` | Verified on real FR165 with complication publishing &amp; alerts |
-| **App glance / full peak RAM** | `27.6 KB / 60 KB` · `45.9 KB / 764 KB` | Verified on real FR165 (`0` crashes) |
-| **Cermin peak RAM** | `24.5 KB / 124 KB` | Simulator peak; includes custom JetBrains Mono &amp; Roboto Condensed bitmaps |
-| **Always-On lit pixels** | `~2–3.5%` Cermin · `~4%` Hairline | Simulator; well under Garmin's ~10% AMOLED burn-in cap, with a minute-by-minute shift |
-| **Watch face extra fetches** | `0` | Reads app's private complication (`shared/Quota.mc`) |
-| **Snapshot payload** | `~175 B` PUT · `~200 B` GET | Single Redis key; piggybacked diagnostics header `≤ 240 B` |
+| **App background peak RAM** | `29.5 KB / 60 KB` | Real FR165 `v0.7.0` with multi-provider slots, v3 complication &amp; 20 notif icons |
+| **App glance / full peak RAM** | `34.2 KB / 60 KB` · `57.7 KB / 764 KB` | Real FR165 `v0.7.0` (`0` crashes, lazy-loaded glance logos) |
+| **Cermin / Hairline peak RAM** | `~25 KB / 124 KB` | Simulator peak; includes JetBrains Mono &amp; Roboto Condensed bitmap subsets |
+| **Always-On lit pixels** | `~2–3.5%` Cermin · `~4%` Hairline | Simulator; well under Garmin's ~10% AMOLED burn-in cap, with minute shift |
+| **Watch face extra fetches** | `0` | Reads app's private v3 complication (`shared/Quota.mc`) |
+| **Snapshot payload** | `~450 B` PUT (3 providers) | Single Redis key (`≤ 2 KB`); piggybacked diagnostics header `≤ 240 B` |
 | **Monthly cloud usage** | `~56K / 500K` Redis cmds | Free tier on Vercel + Upstash ([math](docs/kuota-layanan.md)) |
-| **Automated tests** | `137` tests passing | `68` Node tests + `69` Connect IQ Run No Evil tests (`16` app + `26` Cermin + `27` Hairline) |
+| **Automated tests** | `204` tests passing | `70` Node + `59` endpoint + `75` Connect IQ Run No Evil (`18` app + `28` Cermin + `29` Hairline) |
 
 ---
 
@@ -255,13 +274,13 @@ Set only `CIQ_DEV_KEY` in `watch/.env` (leave `SNAPSHOT_URL` empty):
 <br>
 
 <details>
-<summary>Adding another provider later</summary>
+<summary>Multi-provider &amp; multi-account configuration</summary>
 
-Each provider sits under its own snapshot key (`c`, `g`) with `{ k, s: [pct, resetEpoch], w: [pct, resetEpoch] }`, where `pct` is the percent used (the watch does the `100 - pct`):
+Since `v0.7.0`, `pusher/push.mjs` automatically discovers every enabled, limit-reporting provider in `~/.t3/caches/*.json` (multiple Antigravity/Claude accounts, Codex, or custom providers) and sends them in `snap.p[]` alongside legacy `c`/`g`.
 
-1. Add an entry to `PROVIDERS` in `pusher/push.mjs` with the snapshot key, T3 provider instance ID, and window IDs from `~/.t3/caches/<instance>.json`.
-2. Read the provider with `Store.provider(snap, "<key>")`, extract windows via `Store.window(prov, "s" | "w")`, and feed percentages/windows into the existing gauge, bar, and countdown helpers.
-3. Wire it into glance rows (`T3GaugeGlanceView.mc`), page routing (`T3GaugeView.mc`), background alerts (`Alerts.mc`), and the shared complication payload (`shared/Quota.mc`).
+- **Default order &amp; nicknames:** each provider uses its T3 Code `displayName` on the watch (and its first 4 uppercase characters as the watch face tag when two slots share a family).
+- **Optional overrides in `pusher/.env`:** set `CLAUDE_INSTANCE_ID` / `GEMINI_INSTANCE_ID` to control which instance takes the primary legacy slot and first position within its family, or set `PROVIDERS=id1,id2,...` to pin an explicit allowlist and order.
+- **Switching slots on the wrist:** hold <kbd>UP</kbd> in the watch app → **Left slot** / **Right slot** to assign any discovered account without rebuilding or editing `.env`.
 
 </details>
 
@@ -282,4 +301,4 @@ Design notes and technical research (in Indonesian):
 - [MIT](LICENSE) by **Naufal Fahrozi** for code and docs. Releases ship source only; build your own `.prg` with your endpoint URL and read token.
 - Fonts bundled as subsetted bitmaps in `face/resources/fonts/`: **JetBrains Mono** and **Roboto Condensed** ([OFL-1.1](face/resources/fonts/OFL.txt)).
 - [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md)
-- Claude and Gemini icons belong to Anthropic and Google ([watch/resources/drawables/LOGOS.md](watch/resources/drawables/LOGOS.md)). Personal sideloaded use only; not affiliated with Garmin, Anthropic, Google, or T3 Code.
+- Claude, Gemini, and OpenAI/Codex icons belong to Anthropic, Google, and OpenAI ([watch/resources/drawables/LOGOS.md](watch/resources/drawables/LOGOS.md)). Personal sideloaded use only; not affiliated with Garmin, Anthropic, Google, OpenAI, or T3 Code.

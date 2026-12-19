@@ -90,7 +90,7 @@ def read_dev_key() -> str:
 
 
 def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
-                    open_settings: bool = False, notif_mode: str | None = None) -> Path:
+                    open_settings: bool = False, open_picker: bool = False, notif_mode: str | None = None) -> Path:
     vdir = TEMP_ROOT / "variants" / name
     if vdir.exists():
         shutil.rmtree(vdir)
@@ -129,14 +129,15 @@ def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
             "private var _page as Number = 0;",
             f"private var _page as Number = {page};",
         )
-    if open_settings:
+    if open_settings or open_picker:
         vtxt = vtxt.replace(
             "private var _page as Number = 0;",
             "private var _page as Number = 0;\n    private var _menuOnce as Boolean = false;",
         )
+        action = "SlotPickerMenu.open(0, new WatchUi.Menu2({:title => \"Settings\"}));" if open_picker else "SettingsMenu.open();"
         vtxt = vtxt.replace(
             "    function onShow() as Void {\n        reload();\n",
-            "    function onShow() as Void {\n        reload();\n        if (!_menuOnce) {\n            _menuOnce = true;\n            SettingsMenu.open();\n            return;\n        }\n",
+            f"    function onShow() as Void {{\n        reload();\n        if (!_menuOnce) {{\n            _menuOnce = true;\n            {action}\n            return;\n        }}\n",
             1,
         )
     if notif_mode:
@@ -185,8 +186,8 @@ FACES = {
     "face": ("--face", "face", "T3GaugeFace", "T3FaceView.mc", 1009),
     "hairline": ("--hairline", "hairline", "T3GaugeHairline", "HairView.mc", 2348),
 }
-FACE_STATES = ["normal", "low", "weekly", "stale", "gstale", "est", "empty"]
-FACE_EXTRA_STATES = ["codex", "other", "same", "samew"]
+FACE_STATES = ["normal", "low", "weekly", "stale", "gstale", "est", "empty", "codex", "same", "samew"]
+FACE_EXTRA_STATES = ["other"]
 
 
 def build_face_sample(state: str, out_prg: Path, kind: str = "face", clock: str | None = None) -> None:
@@ -533,6 +534,7 @@ def main():
             ("app_p1", dict(remove_glance=True, page=1)),
             ("app_p2", dict(remove_glance=True, page=2)),
             ("app_settings", dict(remove_glance=True, page=0, open_settings=True)),
+            ("app_picker", dict(remove_glance=True, page=0, open_picker=True)),
             ("notif_crit", dict(remove_glance=True, page=0, notif_mode="crit")),
             ("notif_reset", dict(remove_glance=True, page=0, notif_mode="reset")),
         ]
@@ -637,13 +639,15 @@ def main():
         snap_and_save("glance", ["--stale", "--laptop-off"], "glance-data-lama.png")
 
         # 3. App pages 1, 2, 3
-        snap_and_save("app_p0", [], "app.png")
+        need_menu = not only or "app-settings.png" in only or "app-slot-picker.png" in only
+        snap_and_save("app_p0", [], "app.png", seed=need_menu)
         snap_and_save("app_p0", ["--kritis"], "app-kritis.png")
         snap_and_save("app_p1", ["--kritis"], "app-claude.png")
         snap_and_save("app_p2", ["--kritis"], "app-gemini.png")
 
-        # 4. Settings menu
-        snap_and_save("app_settings", [], "app-settings.png", clear=True, wait_sec=2.2)
+        # 4. Settings menu & Left slot picker (keep seeded multi-provider snapshot in Storage!)
+        snap_and_save("app_settings", None, "app-settings.png", clear=False, wait_sec=2.2)
+        snap_and_save("app_picker", None, "app-slot-picker.png", clear=False, wait_sec=2.2)
 
         # 5. Notifications (critical preview, detail via DOWN, reset preview)
         snap_and_save("notif_crit", ["--kritis"], "notifikasi.png", clear=True, wait_sec=2.8)

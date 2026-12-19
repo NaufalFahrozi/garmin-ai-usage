@@ -4,7 +4,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [0.7.0] - 2026-12-19
 
-Full multi-provider & multi-account support (multiple Claude, Antigravity/Gemini, Codex/OpenAI, and generic providers), an on-watch Left/Right slot picker, and 4-character same-family register labels on both watch faces. Verified with 203 automated tests (70 Node + 59 endpoint + 18 app + 28 Cermin + 28 Hairline) and simulator visual checks.
+Full multi-provider & multi-account support (multiple Claude, Antigravity/Gemini, Codex/OpenAI, and generic providers), an on-watch Left/Right slot picker, 4-character same-family register labels on both watch faces, and Hairline's unified Label-Top stacked layout with color-coded weekly alerts. Verified on a real Garmin Forerunner 165 (`fw 29.52`, Connect IQ `5.2.0`): app background peak RAM `29.5 KB / 60 KB`, glance `34.2 KB / 60 KB`, app `57.7 KB / 764 KB`, `0` crashes; plus 204 automated tests (70 Node + 59 endpoint + 18 app + 28 Cermin + 29 Hairline) and simulator visual verification.
 
 ### Pusher & snapshot
 - Automatic multi-provider discovery from `~/.t3/caches/*.json` (`discoverProviders`): finds every enabled, limit-reporting provider (skipping disabled or empty warning instances), extracts session/weekly windows generically by `kind`/duration, and caps at 8 providers.
@@ -29,6 +29,9 @@ Full multi-provider & multi-account support (multiple Claude, Antigravity/Gemini
   - **Same-family slots** (e.g. two Antigravity accounts side by side) replace the duplicate logo with crisp **4-character uppercase nicknames**: in-subdial Roboto Condensed Medium 13 px register labels on Cermin (respecting hand-collision swap, ≥7 px red-dot clearance, and AOD), and stacked JetBrains Mono Medium 11 px labels centered above the 5-hour numeral on Hairline (`27 px` clear above & below, zero extra dots/bars, preserved in AOD).
   - **Hairline weekly-critical (`7d ≤ 10%`)**: signals cleanly by shifting the provider icon or 4-character label itself to crimson `#E5484D` (keeping the quota block 100% free of extra dots or divider bars).
 - New watch face simulator test states in `watch/build.mjs`: `--sample codex|other|same|samew`.
+
+### Docs
+- Added theme-aware animated Hairline anatomy diagrams (`docs/media/hairline-anatomy-{dark,light}.svg` via `docs/tools/make_hairline_svgs.py`), upgraded `docs/media/architecture-{dark,light}.svg` for multi-provider discovery and v3 complications, refreshed 18 simulator screenshots (including Codex, same-family 4-char Cermin & Hairline, updated Label-Top Hairline gallery, and on-watch slot picker), and updated `README.md` and `docs/desain-watchface.md` with verified FR165 `v0.7.0` hardware metrics.
 
 ## [0.6.0] - 2026-12-18
 
