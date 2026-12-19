@@ -79,5 +79,11 @@ function test_hair_clock_base(logger as Logger) as Boolean {
 
 (:test)
 function test_hair_group_left(logger as Logger) as Boolean {
-    return Hair.groupLeft(131, 40) == 111 && Hair.groupLeft(259, 41) == 239 && Hair.groupLeft(195, 0) == 195;
+    // Kasus terlebar 4-char inline ("WWWW ~100", ~78 px) di slot 131 dan 259: tetap punya celah tengah >= 40 px
+    // dan jarak >= 50 px dari busur bezel (r=177 -> tepi kiri ~18 px).
+    var leftEdge = Hair.groupLeft(131, 78);
+    var leftRight = leftEdge + 78;
+    var rightLeft = Hair.groupLeft(259, 78);
+    return Hair.groupLeft(131, 40) == 111 && Hair.groupLeft(259, 41) == 239 && Hair.groupLeft(195, 0) == 195
+        && (rightLeft - leftRight) >= 40 && leftEdge >= 70;
 }

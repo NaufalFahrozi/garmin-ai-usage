@@ -33,7 +33,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, appendFileSync, statSync, rmSync, readdirSync } from 'node:fs';
 import { connect as netConnect } from 'node:net';
 import { homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -94,16 +94,130 @@ const ERR_MAX_LEN = 200;
 const PUSH_URL = process.env.PUSH_URL || '';
 const PUSH_SECRET = process.env.PUSH_SECRET || '';
 
-const PROVIDERS = [
-  // key di snapshot, instanceId di T3, id window session, id window mingguan.
-  // throttleMs: jendela di server T3 tempat refresh biasa (tanpa fresh) nggak menjalankan probe.
-  // asyncProbe: RPC refresh kembali sebelum probe selesai (checkedAt baru maju beberapa detik kemudian).
-  // Claude: `checkUsageLimits` ditunggu di dalam RPC, tanpa throttle (checkedAt langsung maju).
-  { key: 'c', instanceId: 'claudeAgent', session: 'five_hour', weekly: 'seven_day' },
-  { key: 'g', instanceId: 'antigravity', session: 'gemini-5h', weekly: 'gemini-weekly',
-    extra: { session: '3p-5h', weekly: '3p-weekly' },
-    throttleMs: T3_ANTIGRAVITY_THROTTLE_MS, asyncProbe: true },
-];
+const MAX_DISCOVERED_PROVIDERS = 8;
+const LIMIT_DRIVERS = new Set(['claudeAgent', 'antigravity', 'codex']);
+const FAMILY_ORDER = { c: 0, g: 1, x: 2, o: 3 };
+
+export function familyOf(driver) {
+  if (driver === 'claudeAgent') return 'c';
+  if (driver === 'antigravity') return 'g';
+  if (driver === 'codex') return 'x';
+  return 'o';
+}
+
+export function sanitizeName(name, fallback = 'AI') {
+  const clean = (v) => String(v ?? '').replace(/[^\x20-\x7e]/g, '').replace(/\|/g, '').trim().slice(0, 16);
+  return clean(name) || clean(fallback) || 'AI';
+}
+
+function providerSpec(instanceId, driver, displayName, key = null) {
+  const family = familyOf(driver);
+  const spec = {
+    key,
+    instanceId,
+    driver,
+    family,
+    name: sanitizeName(displayName, instanceId),
+  };
+  if (driver === 'claudeAgent') {
+    spec.session = 'five_hour';
+    spec.weekly = 'seven_day';
+  } else if (driver === 'antigravity') {
+    spec.session = 'gemini-5h';
+    spec.weekly = 'gemini-weekly';
+    spec.extra = { session: '3p-5h', weekly: '3p-weekly' };
+    spec.throttleMs = T3_ANTIGRAVITY_THROTTLE_MS;
+    spec.asyncProbe = true;
+  }
+  return spec;
+}
+
+export function resolveProviders(env = process.env) {
+  const claudeId = String(env.CLAUDE_INSTANCE_ID || '').trim() || 'claudeAgent';
+  const geminiId = String(env.GEMINI_INSTANCE_ID || '').trim() || 'antigravity';
+  return [
+    // key di snapshot, instanceId di T3, id window session, id window mingguan.
+    // throttleMs: jendela di server T3 tempat refresh biasa (tanpa fresh) nggak menjalankan probe.
+    // asyncProbe: RPC refresh kembali sebelum probe selesai (checkedAt baru maju beberapa detik kemudian).
+    // Claude: `checkUsageLimits` ditunggu di dalam RPC, tanpa throttle (checkedAt langsung maju).
+    { key: 'c', instanceId: claudeId, session: 'five_hour', weekly: 'seven_day' },
+    { key: 'g', instanceId: geminiId, session: 'gemini-5h', weekly: 'gemini-weekly',
+      extra: { session: '3p-5h', weekly: '3p-weekly' },
+      throttleMs: T3_ANTIGRAVITY_THROTTLE_MS, asyncProbe: true },
+  ];
+}
+
+// Temukan semua provider aktif yang melaporkan kuota dari `~/.t3/caches/*.json` (atau fallback ke
+// `resolveProviders` kalau folder kosong). Provider dengan status disabled atau warning tanpa window
+// dilewati supaya nggak buang refresh T3. `CLAUDE_INSTANCE_ID` & `GEMINI_INSTANCE_ID` menentukan mana
+// yang diprioritaskan di slot legacy `c`/`g` (dan di urutan awal `p`). Opsional `PROVIDERS=id1,id2`
+// untuk menyaring daftar secara eksplisit.
+export function discoverProviders(cachesDir = join(T3_HOME, 'caches'), env = process.env) {
+  const claudeId = String(env.CLAUDE_INSTANCE_ID || '').trim() || 'claudeAgent';
+  const geminiId = String(env.GEMINI_INSTANCE_ID || '').trim() || 'antigravity';
+  const allowRaw = String(env.PROVIDERS || '').trim();
+  const allow = allowRaw ? allowRaw.split(',').map((s) => s.trim()).filter(Boolean) : null;
+
+  let files = [];
+  try {
+    files = readdirSync(cachesDir).filter((f) => f.endsWith('.json'));
+  } catch {
+    files = [];
+  }
+
+  const found = [];
+  for (const file of files) {
+    let raw;
+    try {
+      raw = JSON.parse(readFileSync(join(cachesDir, file), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!isPlainObject(raw)) continue;
+    const id = typeof raw.instanceId === 'string' ? raw.instanceId.trim() : '';
+    const driver = typeof raw.driver === 'string' ? raw.driver.trim() : '';
+    if (!id || id.length > 32 || !driver) continue;
+    if (allow && !allow.includes(id)) continue;
+    if (raw.enabled === false || raw.status === 'disabled') continue;
+
+    const ul = raw.usageLimits;
+    const hasWindows = isPlainObject(ul) && !ul.unavailable && Array.isArray(ul.windows) && ul.windows.length > 0;
+    const readyKnown = raw.status === 'ready' && LIMIT_DRIVERS.has(driver);
+    if (!hasWindows && !readyKnown && !allow) continue;
+
+    found.push(providerSpec(id, driver, raw.displayName, null));
+  }
+
+  if (found.length === 0) {
+    return resolveProviders(env).map((p) => ({
+      ...p,
+      driver: p.key === 'c' ? 'claudeAgent' : 'antigravity',
+      family: p.key,
+      name: p.key === 'c' ? 'Claude' : 'Gemini',
+    }));
+  }
+
+  if (allow) {
+    found.sort((a, b) => allow.indexOf(a.instanceId) - allow.indexOf(b.instanceId));
+  } else {
+    const rank = (p) => {
+      const fam = FAMILY_ORDER[p.family] ?? 9;
+      const pri = (p.family === 'c' && p.instanceId === claudeId) || (p.family === 'g' && p.instanceId === geminiId) ? 0 : 1;
+      return `${fam}:${pri}:${p.instanceId}`;
+    };
+    found.sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
+  }
+
+  const picked = found.slice(0, MAX_DISCOVERED_PROVIDERS);
+  const primaryC = picked.find((p) => p.instanceId === claudeId) ?? picked.find((p) => p.family === 'c');
+  const primaryG = picked.find((p) => p.instanceId === geminiId) ?? picked.find((p) => p.family === 'g');
+  if (primaryC) primaryC.key = 'c';
+  if (primaryG) primaryG.key = 'g';
+  return picked;
+}
+
+const DEFAULT_PROVIDERS = resolveProviders({});
+const PROVIDERS = DEFAULT_PROVIDERS;
 
 // Secret yang sedang aktif di proses ini; redact() menyamarkan nilai literalnya di semua log.
 const SECRETS = new Set([PUSH_SECRET, process.env.READ_TOKEN].filter((s) => s && s.length >= 8));
@@ -138,35 +252,41 @@ async function main() {
     bytes: null,
     err: null,
   };
+  const providers = discoverProviders(join(T3_HOME, 'caches'), process.env);
   const runStart = Date.now();
   let putFailed = false;
   // Perubahan state yang harus dimasukkan ke state.json di akhir run (digabung dengan state terbaru).
   const patch = {};
-  const state = readState();
+  const state = readState(STATE_FILE, providers);
 
   try {
-    let limits = readCaches();
-    const checked = PROVIDERS.map((p) => checkedAtMs(limits[p.instanceId]));
+    let limits = readCaches(providers);
+    const checked = providers.map((p) => checkedAtMs(limits[p.instanceId]));
     const incomplete = checked.some((ms) => ms === 0);
     const age = Date.now() - Math.min(...checked);
     ev.cacheAgeSec = !incomplete && Number.isFinite(age) ? Math.max(0, Math.round(age / 1000)) : null;
-    // Umur cache per provider sebelum refresh (detik; null = cache kosong): provider mana yang basi.
+    // Umur cache per provider legacy (c/g) sebelum refresh (detik; null = cache kosong).
     const runNow = Date.now();
-    ev.cacheAgeBy = Object.fromEntries(PROVIDERS.map((p, i) => [p.key, checked[i] ? Math.max(0, Math.round((runNow - checked[i]) / 1000)) : null]));
+    ev.cacheAgeBy = Object.fromEntries(
+      providers.filter((p) => p.key).map((p) => {
+        const ck = checkedAtMs(limits[p.instanceId]);
+        return [p.key, ck ? Math.max(0, Math.round((runNow - ck) / 1000)) : null];
+      }),
+    );
 
     // Probe async yang selesai setelah run sebelumnya berhenti menunggu: hitung sukses, jangan backoff.
-    const reconciled = reconcileStuck(limits, state);
+    const reconciled = reconcileStuck(limits, state, providers);
     if (reconciled !== state.stuck) {
       state.stuck = reconciled;
       patch.stuck = reconciled;
     }
 
-    const targets = NO_REFRESH ? [] : pickRefreshTargets(limits, state, Date.now());
+    const targets = NO_REFRESH ? [] : pickRefreshTargets(limits, state, Date.now(), { providers });
 
     if (targets.length > 0) {
       const ids = targets.map((p) => p.instanceId);
       const requests = targets.map((p) => refreshRequest(p, state));
-      ev.targets = targets.map((p) => p.key);
+      ev.targets = [...new Set(targets.map((p) => p.key || p.family || 'o'))];
       ev.fresh = requests.some((r) => r.fresh === true);
       const before = Object.fromEntries(ids.map((id) => [id, checkedAtMs(limits[id])]));
       const refreshStart = Date.now();
@@ -176,7 +296,7 @@ async function main() {
         patch.refreshAt = stamp;
         patch.refreshAtBy = { ...state.refreshAtBy, ...Object.fromEntries(ids.map((id) => [id, stamp])) };
         ev.refreshed = true;
-        if (!DRY_RUN) writeState({ ...readState(), refreshAt: patch.refreshAt, refreshAtBy: patch.refreshAtBy });
+        if (!DRY_RUN) writeState({ ...readState(STATE_FILE, providers), refreshAt: patch.refreshAt, refreshAtBy: patch.refreshAtBy });
       };
       try {
         const origin = await findT3Origin(); // lempar T3ClosedError kalau T3 mati: bukan error, nggak ada token diminta
@@ -186,16 +306,16 @@ async function main() {
         const fresh = await refreshViaT3(origin, requests, ev);
         ev.refreshMs = Math.max(0, Date.now() - refreshStart);
         ev.refreshOk = true;
-        mergeUsable(limits, fresh);
+        mergeUsable(limits, fresh, providers);
         // Provider async yang checkedAt-nya belum maju: probe-nya mungkin masih jalan. Baca ulang file cache
         // sebentar (token sudah di-revoke di titik ini; cache ditulis T3 begitu probe selesai).
         const pending = targets.filter((p) => p.asyncProbe && !(checkedAtMs(limits[p.instanceId]) > before[p.instanceId]));
         if (pending.length > 0 && Date.now() - runStart < ASYNC_WAIT_BUDGET_MS) {
           const waitStart = Date.now();
           const ids2 = pending.map((p) => p.instanceId);
-          const moved = await waitForCacheAdvance(ids2, before, { read: readCaches });
+          const moved = await waitForCacheAdvance(ids2, before, { read: () => readCaches(providers) });
           ev.waitMs = Date.now() - waitStart;
-          mergeUsable(limits, moved);
+          mergeUsable(limits, moved, providers);
           debug(`tunggu probe async ${ids2.join(', ')}: ${fmtAge(ev.waitMs)}`);
         }
         const stuck = { ...state.stuck };
@@ -226,15 +346,16 @@ async function main() {
       }
     }
 
-    const snap = buildSnapshot(limits);
-    if (PROVIDERS.every((p) => snap[p.key] === null)) {
+    const snap = buildSnapshot(limits, Date.now(), providers);
+    const hasAny = snap.c !== null || snap.g !== null || (Array.isArray(snap.p) && snap.p.length > 0);
+    if (!hasAny) {
       // Jangan timpa snapshot bagus terakhir di endpoint dengan data kosong.
       throw new Error('nggak ada data limit sama sekali (cache T3 kosong/rusak), batal kirim');
     }
     if (!DRY_RUN) {
       // Riwayat lokal: terlepas dari dedupe/heartbeat PUT, dicatat tiap kali isinya berubah.
       const hk = contentKey(snap);
-      if (hk !== state.histKey && appendJsonl(HISTORY_FILE, historyRecord(snap, sec(Date.now())))) {
+      if (hk !== state.histKey && appendJsonl(HISTORY_FILE, historyRecord(snap, sec(Date.now()), providers))) {
         patch.histKey = hk;
       }
     }
@@ -313,7 +434,7 @@ async function main() {
       const record = formatEvent({ ts: sec(Date.now()), ...ev });
       appendJsonl(EVENTS_FILE, record);
       // Baca ulang state supaya run manual & Task Scheduler yang bersamaan nggak saling menimpa.
-      const latest = readState();
+      const latest = readState(STATE_FILE, providers);
       Object.assign(latest, patch);
       latest.stats = updateStats(latest.stats, record, { putFailed });
       writeState(latest);
@@ -329,7 +450,7 @@ function finiteNum(v) { return typeof v === 'number' && Number.isFinite(v) ? v :
 
 // Isi state.json bisa rusak atau diedit tangan (`123`, `[]`, `"x"`, field bertipe salah): buang yang nggak valid
 // daripada crash tiap menit atau membuat cooldown NaN yang nggak pernah lewat.
-export function normalizeState(raw) {
+export function normalizeState(raw, providers = PROVIDERS) {
   if (!isPlainObject(raw)) return {};
   const out = {};
   for (const k of ['refreshAt', 'sentAt']) {
@@ -345,18 +466,18 @@ export function normalizeState(raw) {
     if (!isPlainObject(raw[k])) continue;
     for (const [id, v] of Object.entries(raw[k])) {
       const n = finiteNum(v);
-      if (n !== undefined && n >= 0 && PROVIDERS.some((p) => p.instanceId === id)) out[k][id] = n;
+      if (n !== undefined && n >= 0 && providers.some((p) => p.instanceId === id)) out[k][id] = n;
     }
   }
   if (isPlainObject(raw.stats)) out.stats = raw.stats;
   return out;
 }
 
-export function readState(file = STATE_FILE) {
+export function readState(file = STATE_FILE, providers = PROVIDERS) {
   try {
-    return normalizeState(JSON.parse(readFileSync(file, 'utf8')));
+    return normalizeState(JSON.parse(readFileSync(file, 'utf8')), providers);
   } catch {
-    return normalizeState({});
+    return normalizeState({}, providers);
   }
 }
 
@@ -395,9 +516,9 @@ export function staleAfterMs(p, maxAgeMs = MAX_CACHE_AGE_MS) {
 
 // Provider mana yang perlu di-refresh sekarang: cache-nya basi, jeda global (sesudah kegagalan) dan jeda
 // per provider (sesudah refresh yang nggak menggerakkan checkedAt) sudah lewat.
-export function pickRefreshTargets(limits, state, now = Date.now(), { maxAgeMs = MAX_CACHE_AGE_MS } = {}) {
+export function pickRefreshTargets(limits, state, now = Date.now(), { maxAgeMs = MAX_CACHE_AGE_MS, providers = PROVIDERS } = {}) {
   if (elapsedMs(now, state.refreshAt) < backoffMs(state.refreshFail)) return [];
-  return PROVIDERS.filter((p) => {
+  return providers.filter((p) => {
     const ck = checkedAtMs(limits[p.instanceId]);
     const stale = ck === 0 || !(now - ck <= staleAfterMs(p, maxAgeMs));
     return stale && elapsedMs(now, state.refreshAtBy?.[p.instanceId]) >= backoffMs(state.stuck?.[p.instanceId]);
@@ -419,10 +540,10 @@ export function refreshRequest(p, state, { escalateAfter = FRESH_ESCALATE_AFTER 
 // Probe async bisa selesai setelah run yang memintanya berhenti menunggu. Kalau checkedAt di cache sekarang
 // sudah >= waktu percobaan refresh terakhir provider itu, probe-nya memang jalan: hitungan stuck di-nol-kan.
 // Mengembalikan objek `state.stuck` yang sama kalau nggak ada yang berubah.
-export function reconcileStuck(limits, state) {
+export function reconcileStuck(limits, state, providers = PROVIDERS) {
   const cur = state.stuck ?? {};
   let out = cur;
-  for (const p of PROVIDERS) {
+  for (const p of providers) {
     const n = Number(cur[p.instanceId]) || 0;
     const at = state.refreshAtBy?.[p.instanceId];
     if (n > 0 && Number.isFinite(at) && at > 0 && checkedAtMs(limits[p.instanceId]) >= at) {
@@ -435,8 +556,8 @@ export function reconcileStuck(limits, state) {
 
 // Pakai data limit baru hanya kalau berisi angka dan nggak lebih tua dari yang sudah ada: hasil refresh yang
 // gagal (unavailable / tanpa window) jangan menimpa cache yang masih berisi angka.
-export function mergeUsable(limits, incoming) {
-  for (const p of PROVIDERS) {
+export function mergeUsable(limits, incoming, providers = PROVIDERS) {
+  for (const p of providers) {
     const f = incoming?.[p.instanceId];
     const usable = f && !f.unavailable && Array.isArray(f.windows) && f.windows.length > 0;
     if (usable && checkedAtMs(f) >= checkedAtMs(limits[p.instanceId])) limits[p.instanceId] = f;
@@ -490,15 +611,17 @@ export function contentKey(snap, bucketSec = DEDUPE_RESET_BUCKET_SEC) {
     return out;
   };
   const { t, ...rest } = snap; // eslint-disable-line no-unused-vars
-  for (const key of Object.keys(rest)) rest[key] = norm(rest[key]);
+  for (const key of Object.keys(rest)) {
+    rest[key] = Array.isArray(rest[key]) ? rest[key].map(norm) : norm(rest[key]);
+  }
   return JSON.stringify(rest);
 }
 
 // ---------- baca data ----------
 
-function readCaches() {
+function readCaches(providers = PROVIDERS) {
   const out = {};
-  for (const p of PROVIDERS) {
+  for (const p of providers) {
     const file = join(T3_HOME, 'caches', `${p.instanceId}.json`);
     try {
       out[p.instanceId] = JSON.parse(readFileSync(file, 'utf8')).usageLimits ?? null;
@@ -691,19 +814,24 @@ export function openRpc(url, token, connectTimeoutMs = 10000, WS = WebSocket) {
 // ---------- ringkas ----------
 
 // Format snapshot (semua waktu = detik Unix UTC):
-// { v:1, t:<waktu cek T3 terbaru di antara provider; = waktu buat kalau nggak ada>, c:{k:<dicek>, s:[pct,reset], w:[pct,reset], r:<reset credit>, x:<kedaluwarsa credit berikutnya>},
-//   g:{k, s:[pct,reset], w:[pct,reset], o:[pct 3p sesi, pct 3p mingguan]} }
-// reset = 0 kalau T3 nggak kasih waktunya; provider = null kalau datanya nggak ada.
-export function buildSnapshot(limits, now = Date.now()) {
-  const newest = Math.max(0, ...PROVIDERS.map((p) => checkedAtMs(limits[p.instanceId])));
-  const snap = { v: 1, t: sec(newest || now) };
-  for (const p of PROVIDERS) {
+// { v:1, t:<waktu cek T3 terbaru di antara provider; = waktu buat kalau nggak ada>,
+//   c:{k:<dicek>, s:[pct,reset], w:[pct,reset], r:<reset credit>, x:<kedaluwarsa credit berikutnya>},
+//   g:{k, s:[pct,reset], w:[pct,reset], o:[pct 3p sesi, pct 3p mingguan]},
+//   p:[{i:<instanceId>, d:'c'|'g'|'x'|'o', n:<displayName>, k, s, w, r?, x?, o?}, ...] }
+// reset = 0 kalau T3 nggak kasih waktunya; c/g = null kalau datanya nggak ada. `p` disertakan saat
+// providers memakai skema multi-provider (`family`/`name` dari discoverProviders).
+export function buildSnapshot(limits, now = Date.now(), providers = PROVIDERS) {
+  const newest = Math.max(0, ...providers.map((p) => checkedAtMs(limits[p.instanceId])));
+  const snap = { v: 1, t: sec(newest || now), c: null, g: null };
+  const multi = providers.some((p) => typeof p.family === 'string' && p.family);
+  const list = [];
+  for (const p of providers) {
     const ul = limits[p.instanceId];
     if (!ul || ul.unavailable || !Array.isArray(ul.windows) || ul.windows.length === 0) {
-      snap[p.key] = null;
+      if (p.key) snap[p.key] = null;
       continue;
     }
-    const entry = { k: sec(Date.parse(ul.checkedAt) || 0), s: win(ul, p.session), w: win(ul, p.weekly) };
+    const entry = { k: sec(Date.parse(ul.checkedAt) || 0), s: winSession(ul, p), w: winWeekly(ul, p) };
     if (p.extra) {
       const es = findWin(ul, p.extra.session);
       const ew = findWin(ul, p.extra.weekly);
@@ -713,20 +841,45 @@ export function buildSnapshot(limits, now = Date.now()) {
     if (Number.isFinite(rc)) entry.r = rc;
     const rx = Date.parse(ul.resetCredits?.nextExpiresAt ?? '');
     if (Number.isFinite(rc) && rc > 0 && Number.isFinite(rx)) entry.x = sec(rx);
-    snap[p.key] = entry;
+    if (p.key) snap[p.key] = entry;
+    if (multi) {
+      list.push({
+        i: p.instanceId,
+        d: p.family || familyOf(p.driver),
+        n: sanitizeName(p.name, p.instanceId),
+        ...entry,
+      });
+    }
   }
+  if (multi && list.length > 0) snap.p = list;
   return snap;
 }
 
-// Baris history.jsonl: waktu catat (`ts`) + isi snapshot apa adanya (t, per provider k/s/w/r/x/o).
-// Provider yang datanya nggak ada tetap ditulis null supaya analisis tahu bedanya dengan 0%.
-export function historyRecord(snap, ts) {
-  const rec = { ts, t: snap.t };
-  for (const p of PROVIDERS) rec[p.key] = snap[p.key] ?? null;
+// Baris history.jsonl: waktu catat (`ts`) + isi snapshot apa adanya (t, c, g, dan p kalau ada).
+// Provider legacy yang datanya nggak ada tetap ditulis null supaya analisis tahu bedanya dengan 0%.
+export function historyRecord(snap, ts, providers = PROVIDERS) {
+  const rec = { ts, t: snap.t, c: snap.c ?? null, g: snap.g ?? null };
+  for (const p of providers) {
+    if (p.key) rec[p.key] = snap[p.key] ?? null;
+  }
+  if (Array.isArray(snap.p) && snap.p.length > 0) rec.p = snap.p;
   return rec;
 }
 
-function findWin(ul, id) { return ul.windows.find((w) => w.id === id) ?? null; }
+function findWin(ul, id) { return id ? (ul.windows.find((w) => w.id === id) ?? null) : null; }
+function isThirdPartyWin(w) { return typeof w?.id === 'string' && w.id.startsWith('3p-'); }
+function findSessionWin(ul, p) {
+  return findWin(ul, p.session)
+    ?? ul.windows.find((w) => w?.kind === 'session' && !isThirdPartyWin(w))
+    ?? ul.windows.find((w) => !isThirdPartyWin(w) && Number.isFinite(w?.windowDurationMins) && w.windowDurationMins > 0 && w.windowDurationMins <= 360)
+    ?? null;
+}
+function findWeeklyWin(ul, p) {
+  return findWin(ul, p.weekly)
+    ?? ul.windows.find((w) => w?.kind === 'weekly' && !isThirdPartyWin(w))
+    ?? ul.windows.find((w) => !isThirdPartyWin(w) && Number.isFinite(w?.windowDurationMins) && w.windowDurationMins >= 1440)
+    ?? null;
+}
 // Persen terpakai dibulatkan, tapi 0 dan 100 hanya untuk nilai yang memang tepat 0/100: jam menampilkan
 // sisa (100 - pct), jadi 99,6% terpakai harus tetap terbaca "1% left", bukan "0% left" padahal masih bisa
 // dipakai (Antigravity memberi persen pecahan).
@@ -737,11 +890,12 @@ export function pct(w) {
   if (v >= 100) return 100;
   return Math.min(99, Math.max(1, Math.round(v)));
 }
-function win(ul, id) {
-  const w = findWin(ul, id);
+function fmtWin(w) {
   if (!w) return null;
   return [pct(w), w.resetsAt ? sec(Date.parse(w.resetsAt) || 0) : 0];
 }
+function winSession(ul, p) { return fmtWin(findSessionWin(ul, p)); }
+function winWeekly(ul, p) { return fmtWin(findWeeklyWin(ul, p)); }
 
 // ---------- util ----------
 
@@ -823,7 +977,7 @@ export function formatEvent(input, extraSecrets) {
     cacheAgeBy: cacheAgeByOrNull(input?.cacheAgeBy),
     // Provider yang diminta refresh di run ini (key snapshot), apakah ada yang memakai `fresh:true`, dan lama
     // menunggu probe async (ms) setelah RPC.
-    targets: Array.isArray(input?.targets) ? input.targets.filter((k) => PROVIDERS.some((p) => p.key === k)) : null,
+    targets: Array.isArray(input?.targets) ? input.targets.filter((k) => k === 'c' || k === 'g' || k === 'x' || k === 'o') : null,
     fresh: typeof input?.fresh === 'boolean' ? input.fresh : null,
     waitMs: msOrNull(input?.waitMs),
     putMs: Number.isFinite(input?.putMs) ? Math.max(0, Math.round(input.putMs)) : null,

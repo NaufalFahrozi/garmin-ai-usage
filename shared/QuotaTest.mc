@@ -3,7 +3,7 @@ import Toybox.Test;
 
 //! Unit test Run No Evil untuk Quota. Jalankan: node watch/test.mjs (simulator dibuka otomatis).
 
-function sameArray(a as Array?, b as Array?) as Boolean {
+function sameArray(a as Array<Number>?, b as Array<Number>?) as Boolean {
     if (a == null || b == null) {
         return a == null && b == null;
     }
@@ -31,30 +31,58 @@ function sampleSnap() as Dictionary {
 function test_encode_decode_roundtrip(logger as Logger) as Boolean {
     var s = Quota.encode(sampleSnap());
     logger.debug("payload = " + s);
-    return s.equals("2|1000|990|42|2000|63|9000|1000|12|2500|-1|0")
+    var fam = Quota.families(s);
+    var tg = Quota.tags(s);
+    return s.equals("3|1000|0|CLAU|990|42|2000|63|9000|1|GEMI|1000|12|2500|-1|0")
         && sameArray(Quota.decode(s), [1000, 990, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0])
+        && sameArray(fam, [0, 1])
+        && tg[0].equals("CLAU") && tg[1].equals("GEMI")
         && Quota.encode(null).equals("");
+}
+
+(:test)
+function test_encode_slots_multi_provider_and_tags(logger as Logger) as Boolean {
+    var snap = { "t" => 2000 };
+    var p0 = { "d" => "g", "n" => "MAIN", "k" => 1990, "s" => [42, 3000], "w" => [95, 9000] };
+    var p1 = { "d" => "g", "n" => "ULTR", "k" => 1995, "s" => [12, 3500], "w" => [20, 9500] };
+    var s = Quota.encodeSlots(snap, p0, p1, 0, "CLAU", 1, "GEMI");
+    var fam = Quota.families(s);
+    var tg = Quota.tags(s);
+    return s.equals("3|2000|1|MAIN|1990|42|3000|95|9000|1|ULTR|1995|12|3500|20|9500")
+        && sameArray(Quota.decode(s), [2000, 1990, 42, 3000, 95, 9000, 1995, 12, 3500, 20, 9500])
+        && sameArray(fam, [1, 1])
+        && tg[0].equals("MAIN") && tg[1].equals("ULTR")
+        && Quota.tagOf("my-agent!", 3).equals("MYAG")
+        && Quota.tagOf("---", 2).equals("CODX");
 }
 
 //! Provider hilang: k = t, window -1|0; k 0 di payload (app/encoder lain) juga jatuh ke t.
 (:test)
 function test_encode_missing_provider(logger as Logger) as Boolean {
     var s = Quota.encode({ "t" => 500, "c" => { "k" => 0, "s" => [10, 0] } });
-    return s.equals("2|500|500|10|0|-1|0|500|-1|0|-1|0")
+    return s.equals("3|500|0|CLAU|500|10|0|-1|0|1|GEMI|500|-1|0|-1|0")
         && sameArray(Quota.decode("2|500|0|10|0|-1|0|-3|-1|0|-1|0"), [500, 500, 10, 0, -1, 0, 500, -1, 0, -1, 0]);
 }
 
-//! Payload v1 (app v0.5.0) tetap terbaca: k kedua provider = t, supaya face baru + app lama nggak blank.
+//! Payload v1 (v0.5.0) dan v2 (v0.6.0) tetap terbaca supaya face baru + app lama nggak blank.
 (:test)
-function test_decode_accepts_v1(logger as Logger) as Boolean {
-    return sameArray(Quota.decode("1|1000|42|2000|63|9000|12|2500|-1|0"), [1000, 1000, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0]);
+function test_decode_accepts_v1_and_v2(logger as Logger) as Boolean {
+    var v1 = "1|1000|42|2000|63|9000|12|2500|-1|0";
+    var v2 = "2|1000|990|42|2000|63|9000|1000|12|2500|-1|0";
+    return sameArray(Quota.decode(v1), [1000, 1000, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0])
+        && sameArray(Quota.decode(v2), [1000, 990, 42, 2000, 63, 9000, 1000, 12, 2500, -1, 0])
+        && sameArray(Quota.families(v2), [0, 1])
+        && Quota.tags(v2)[0].equals("CLAU");
 }
 
 (:test)
 function test_decode_rejects_garbage(logger as Logger) as Boolean {
     return Quota.decode(null) == null
         && Quota.decode("") == null
+        && Quota.decode("4|1|2|3|4|5|6|7|8|9|10|11") == null
         && Quota.decode("3|1|2|3|4|5|6|7|8|9|10|11") == null
+        && Quota.decode("3|100|9|MAIN|100|1|2|3|4|1|ULTR|100|5|6|7|8") == null
+        && Quota.decode("3|100|1|TOOLONG|100|1|2|3|4|1|ULTR|100|5|6|7|8") == null
         && Quota.decode("1|1|2") == null
         && Quota.decode("1|a|2|3|4|5|6|7|8|9") == null
         && Quota.decode("1||2|3|4|5|6|7|8|9") == null

@@ -34,6 +34,7 @@ class T3FaceView extends WatchUi.WatchFace {
 
     var _fDate as WatchUi.FontResource;
     var _fLbl as WatchUi.FontResource;
+    var _fTag as WatchUi.FontResource;
     var _fQuota as WatchUi.FontResource;
     var _fQuota3 as WatchUi.FontResource;
     var _fTilde as WatchUi.FontResource;
@@ -46,9 +47,10 @@ class T3FaceView extends WatchUi.WatchFace {
     function initialize() {
         WatchFace.initialize();
         _data = new FaceData();
-        // Roboto Condensed Medium bitmap (fr165 cuma punya vektor Bold/Regular): 15 px hari+tanggal, 12 px label.
+        // Roboto Condensed Medium bitmap (fr165 cuma punya vektor Bold/Regular): 15 px hari+tanggal, 12 px label, 13 px tag subdial.
         _fDate = WatchUi.loadResource(Rez.Fonts.Date) as WatchUi.FontResource;
         _fLbl = WatchUi.loadResource(Rez.Fonts.Label) as WatchUi.FontResource;
+        _fTag = WatchUi.loadResource(Rez.Fonts.Tag) as WatchUi.FontResource;
         _fQuota = WatchUi.loadResource(Rez.Fonts.Quota) as WatchUi.FontResource;
         _fQuota3 = WatchUi.loadResource(Rez.Fonts.Quota3) as WatchUi.FontResource;
         _fTilde = WatchUi.loadResource(Rez.Fonts.Tilde) as WatchUi.FontResource;
@@ -60,7 +62,11 @@ class T3FaceView extends WatchUi.WatchFace {
             WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource
+            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodexDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource
         ];
     }
 
@@ -116,18 +122,21 @@ class T3FaceView extends WatchUi.WatchFace {
         var day = (info.day as Number).format("%d");
 
         var q = _data.quota(now);
+        var fam = _data.families();
+        var tg = _data.tags();
+        var same = fam[0] == fam[1];
         var vit = _data.vitals();
         var hr = vit[0];
         var batt = vit[1];
 
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
-            drawAod(dc, m, q, dow, day, hr, batt);
+            drawAod(dc, m, q, same, tg, dow, day, hr, batt);
             return;
         }
 
         drawDial(dc);
-        drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, 0);
-        drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, 2);
+        drawSub(dc, 106, q[0], q[1] == 1, q[2], q[3] == 1, fam[0] * 2, tg[0], same);
+        drawSub(dc, 284, q[4], q[5] == 1, q[6], q[7] == 1, fam[1] * 2, tg[1], same);
         drawTop(dc, dow, day, hr);
         drawBottom(dc, batt, q[8]);
         drawHands(dc, s);
@@ -156,8 +165,10 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Subdial kuota 5 jam. v = sisa 0..100 atau -1 (nggak ada data), week = sisa mingguan,
-    //! logo = indeks _logo (0 Claude, 2 Gemini).
-    function drawSub(dc as Graphics.Dc, cx as Number, v as Number, est as Boolean, week as Number, stale as Boolean, logo as Number) as Void {
+    //! logo = indeks _logo (0 Claude, 2 Gemini, 4 Codex, 6 Other). useTag = true saat dua slot satu
+    //! keluarga: logo kembar diganti tag 4 huruf di register subdial (keputusan juri 3/3 Opt A).
+    function drawSub(dc as Graphics.Dc, cx as Number, v as Number, est as Boolean, week as Number,
+            stale as Boolean, logo as Number, tag as String, useTag as Boolean) as Void {
         var cy = C;
         var r = 60;
         var none = v < 0;
@@ -195,15 +206,25 @@ class T3FaceView extends WatchUi.WatchFace {
             }
         }
 
-        // Angka pindah ke atas hub (dan logo ke bawah) kalau jarum jam/menit menimpa kotak angka.
+        // Angka pindah ke atas hub (dan logo/tag ke bawah) kalau jarum jam/menit menimpa kotak angka.
         var swap = hits(cx, cy + 20, cy + 50, 24);
         var numY = swap ? cy - 14 : cy + 43;
-        var logoY = swap ? cy + 22 : cy - 37;
-        var logoHit = hits(cx, logoY, logoY + 18, 12);
-        // Logo yang sudah pindah ke bawah dan masih tertimpa jarum disembunyikan (tepi alpha-nya
-        // membentuk halo di sekitar jarum).
-        if (!(swap && logoHit)) {
-            dc.drawBitmap(cx - 9, logoY, _logo[logo + ((none || stale || logoHit) ? 1 : 0)]);
+        if (useTag) {
+            // Tag 4 huruf register subdial (Roboto Condensed Medium 13 px, cap ~10 px, kecerahan ~180).
+            // Saat swap, baseline cy+35 -> tepi atas cy+25, menjaga celah >= 7 px dari titik merah cy+14.
+            var tagY = swap ? cy + 35 : cy - 23;
+            var tagHit = hits(cx, tagY - 11, tagY + 2, 20);
+            if (!(swap && tagHit)) {
+                Ink.tracked(dc, cx, tagY, _fTag, [tag], [(none || stale || tagHit) ? 0x5E6268 : 0xB4B8BE], 1.0);
+            }
+        } else {
+            var logoY = swap ? cy + 22 : cy - 37;
+            var logoHit = hits(cx, logoY, logoY + 18, 12);
+            // Logo yang sudah pindah ke bawah dan masih tertimpa jarum disembunyikan (tepi alpha-nya
+            // membentuk halo di sekitar jarum).
+            if (!(swap && logoHit)) {
+                dc.drawBitmap(cx - 9, logoY, _logo[logo + ((none || stale || logoHit) ? 1 : 0)]);
+            }
         }
 
         if (!none) {
@@ -327,8 +348,10 @@ class T3FaceView extends WatchUi.WatchFace {
     }
 
     //! Always-on (AMOLED, requiresBurnInProtection): sedikit piksel menyala, semua digeser tiap menit.
-    //! q = Dial.quota (basi dinilai per provider).
-    function drawAod(dc as Graphics.Dc, m as Number, q as Array<Number>, dow as String, day as String, hr as Number?, batt as Number) as Void {
+    //! q = Dial.quota (basi dinilai per provider). Saat 2 slot satu keluarga, tag 4 huruf ikut tampil
+    //! redup (aturan swap & sembunyi sama) supaya akun tetap terbedakan tanpa membangunkan jam.
+    function drawAod(dc as Graphics.Dc, m as Number, q as Array<Number>, useTag as Boolean, tg as Array<String>,
+            dow as String, day as String, hr as Number?, batt as Number) as Void {
         var off = Shift.offset(m);
         var cx = C + off[0];
         var cy = C + off[1];
@@ -344,7 +367,8 @@ class T3FaceView extends WatchUi.WatchFace {
         }
 
         for (var i = 0; i < 2; i++) {
-            var sx = (i == 0 ? 106 : 284) + off[0];
+            var baseX = i == 0 ? 106 : 284;
+            var sx = baseX + off[0];
             var v = q[i * Dial.N];
             var est = q[i * Dial.N + 1] == 1;
             var old = q[i * Dial.N + 3] == 1;
@@ -353,8 +377,15 @@ class T3FaceView extends WatchUi.WatchFace {
             }
             // Sama dengan mode aktif: angka pindah ke atas pusat subdial kalau tertimpa jarum, tanda
             // perkiraan "~" superskrip di kiri angka. Data basi diredupkan.
-            var swap = hits(i == 0 ? 106 : 284, C + 20, C + 50, 24);
+            var swap = hits(baseX, C + 20, C + 50, 24);
             var ny = cy + (swap ? -14 : 43);
+            if (useTag) {
+                var ty = cy + (swap ? 35 : -23);
+                var th = hits(baseX, C + (swap ? 24 : -34), C + (swap ? 37 : -21), 20);
+                if (!(swap && th)) {
+                    Ink.tracked(dc, sx, ty, _fTag, [tg[i]], [(v < 0 || old || th) ? 0x4A4A47 : 0x6E7278], 1.0);
+                }
+            }
             var txt = v < 0 ? "--" : v.format("%d");
             dc.setColor(old ? 0x585854 : 0x8E8E8A, Graphics.COLOR_TRANSPARENT);
             Ink.textB(dc, sx, ny, _fAod, txt, Graphics.TEXT_JUSTIFY_CENTER);

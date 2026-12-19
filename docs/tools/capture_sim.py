@@ -186,6 +186,7 @@ FACES = {
     "hairline": ("--hairline", "hairline", "T3GaugeHairline", "HairView.mc", 2348),
 }
 FACE_STATES = ["normal", "low", "weekly", "stale", "gstale", "est", "empty"]
+FACE_EXTRA_STATES = ["codex", "other", "same", "samew"]
 
 
 def build_face_sample(state: str, out_prg: Path, kind: str = "face", clock: str | None = None) -> None:
@@ -518,7 +519,8 @@ def main():
     need_face_names = []
     for kind in FACES:
         want = os.environ.get(f"SS_{kind.upper()}") == "1" or any(n.startswith(f"{kind}-") for n in only)
-        targets = [f"{kind}-{s}.png" for s in FACE_STATES] + [f"{kind}-aod.png"]
+        states = FACE_STATES + (FACE_EXTRA_STATES if only else [])
+        targets = [f"{kind}-{s}.png" for s in states] + [f"{kind}-aod.png"]
         need_face_names += [n for n in targets if want and (not only or n in only)]
     need_app = (not only) or any(not n.startswith(tuple(f"{k}-" for k in FACES)) for n in only)
 

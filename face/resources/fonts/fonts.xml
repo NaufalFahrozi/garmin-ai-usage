@@ -10,4 +10,5 @@
     <font id="AodHr" filename="aodhr.fnt" antialias="true" />
     <font id="Date" filename="date.fnt" antialias="true" />
     <font id="Label" filename="label.fnt" antialias="true" />
+    <font id="Tag" filename="tag.fnt" antialias="true" />
 </fonts>

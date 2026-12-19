@@ -43,7 +43,7 @@ export interface DiagFields {
   ver?: string;
   /** Watch clock (`Time.now()`, Unix sec) when the header was built; `rx - wt` = clock skew. */
   wt?: number;
-  /** Last notification: provider `c`/`g` + kind `a` (5h threshold alert), `r` (5h reset), `w` (5h reset while 7d >= 90%) + optional percent. */
+  /** Last notification: provider `c`/`g`/`x`/`o` + kind `a` (5h threshold alert), `r` (5h reset), `w` (5h reset while 7d >= 90%) + optional percent. */
   nk?: string;
   /** When the last notification was shown (Unix sec). */
   nt?: number;
@@ -100,7 +100,7 @@ const FIELD_SPECS: Readonly<Record<keyof DiagFields, FieldSpec>> = {
   let: UNIX_SEC,
   ver: { kind: 'str', pattern: /^[0-9A-Za-z._-]{1,16}$/ },
   wt: UNIX_SEC,
-  nk: { kind: 'str', pattern: /^[cg][arw](?:100|[1-9]?\d)?$/ },
+  nk: { kind: 'str', pattern: /^[cgxo][arw](?:100|[1-9]?\d)?$/ },
   nt: UNIX_SEC,
   bs: COUNTER,
   al: { kind: 'int', min: 0, max: 1 },
@@ -221,7 +221,7 @@ export type NotifKind = 'alert' | 'reset' | 'reset-weekly-high';
 export interface LastNotif {
   /** Raw `nk` value, e.g. `ca93`. */
   code: string;
-  provider: 'claude' | 'gemini';
+  provider: 'claude' | 'gemini' | 'codex' | 'other';
   kind: NotifKind;
   /** 5-hour percent when the notification was shown, or null if unknown. */
   pct: number | null;
@@ -270,15 +270,23 @@ const NOTIF_KINDS: Record<string, NotifKind> = {
   w: 'reset-weekly-high',
 };
 
-/** Translates an `nk` value (`ca93`, `gr`, `cw40`), or null when malformed. */
+const NOTIF_PROVIDERS: Record<string, LastNotif['provider']> = {
+  c: 'claude',
+  g: 'gemini',
+  x: 'codex',
+  o: 'other',
+};
+
+/** Translates an `nk` value (`ca93`, `gr`, `xa92`, `or`), or null when malformed. */
 export function parseNotifCode(nk: string): Pick<LastNotif, 'provider' | 'kind' | 'pct'> | null {
-  const m = /^([cg])([arw])(\d{1,3})?$/.exec(nk);
+  const m = /^([cgxo])([arw])(\d{1,3})?$/.exec(nk);
   if (!m) return null;
+  const provider = NOTIF_PROVIDERS[m[1] ?? ''];
   const kind = NOTIF_KINDS[m[2] ?? ''];
-  if (!kind) return null;
+  if (!provider || !kind) return null;
   const pct = m[3] === undefined ? null : Number(m[3]);
   if (pct !== null && pct > 100) return null;
-  return { provider: m[1] === 'c' ? 'claude' : 'gemini', kind, pct };
+  return { provider, kind, pct };
 }
 
 /** Splits a dotted counter list (`12.3.4`) into numbers, or null when malformed. */

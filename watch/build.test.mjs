@@ -48,8 +48,9 @@ test('--clock mematok jam contoh, cuma dengan --sample dan format HHMM 24 jam', 
   assert.ok(faceOptions(['--hairline', '--clock', '1111']).error);
 });
 
-test('payload contoh v2 membawa waktu cek per provider', () => {
+test('payload contoh v2 membawa waktu cek per provider, v3 menyertakan family + tag', () => {
   assert.equal(samplePayload(10000, 0, [42, 1, 63, 2], [12, 3, 5, 4]), '2|10000|10000|42|1|63|2|10000|12|3|5|4');
   assert.equal(samplePayload(10000, [0, 45], [42, 1, 63, 2], [12, 3, 5, 4]), '2|10000|10000|42|1|63|2|7300|12|3|5|4');
   assert.equal(samplePayload(10000, 45, [-1, 0, -1, 0], [-1, 0, -1, 0]), '2|7300|7300|-1|0|-1|0|7300|-1|0|-1|0');
+  assert.equal(samplePayload(10000, 0, [42, 1, 63, 2], [12, 3, 5, 4], [1, 'MAIN', 1, 'ULTR']), '3|10000|1|MAIN|10000|42|1|63|2|1|ULTR|10000|12|3|5|4');
 });

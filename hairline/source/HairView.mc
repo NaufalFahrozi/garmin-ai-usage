@@ -29,6 +29,8 @@ class HairView extends WatchUi.WatchFace {
     const WEEK_DY = 11;
     const LOGO = 14;
     const LOGO_GAP = 6;
+    const TAG_TR = 1.0;
+    const TAG_GAP = 5;
 
     var _data as FaceData;
     var _awake as Boolean = true;
@@ -54,7 +56,11 @@ class HairView extends WatchUi.WatchFace {
             WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource
+            WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodexDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource
         ];
     }
 
@@ -101,13 +107,16 @@ class HairView extends WatchUi.WatchFace {
         var info = Gregorian.info(nowM, Time.FORMAT_SHORT);
         var date = [FaceText.dow(info.day_of_week as Number), (info.day as Number).format("%d"), FaceText.mon(info.month as Number)];
 
-        // Kuota per provider (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x Claude, Gemini + umur
+        // Kuota per slot (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x slot 0, slot 1 + umur
         // provider basi paling tua (detik, 0 = semua segar).
         var q = _data.quota(now);
+        var fam = _data.families();
+        var tg = _data.tags();
+        var same = fam[0] == fam[1];
         var vit = _data.vitals();
 
         if (!_awake && System.getDeviceSettings().requiresBurnInProtection) {
-            drawAod(dc, h, m, q, date, vit[0], vit[1]);
+            drawAod(dc, h, m, q, fam, tg, same, date, vit[0], vit[1]);
             return;
         }
 
@@ -119,7 +128,7 @@ class HairView extends WatchUi.WatchFace {
         drawClock(dc, C, Y_CLOCK, h, m, false);
         for (var i = 0; i < 2; i++) {
             var o = i * Dial.N;
-            drawQuota(dc, C, Y_QUOTA, i, q[o], q[o + 1] == 1, q[o + 2], q[o + 3] == 1, false);
+            drawQuota(dc, C, Y_QUOTA, i, q[o], q[o + 1] == 1, q[o + 2], q[o + 3] == 1, false, fam[i], tg[i], same);
         }
         drawVitals(dc, C, Y_VITAL, vit[0], vit[1], false);
     }
@@ -203,18 +212,34 @@ class HairView extends WatchUi.WatchFace {
         dc.fillCircle(cx, mid + gap, aod ? 2.5 : 3.0);
     }
 
-    //! Grup logo monokrom 14 px + angka sisa 5 jam di slot cx ± SLOT. Warna level saat sisa <= 30%, abu saat
-    //! basi/perkiraan ("~100"), "--" tanpa data. Sisa mingguan <= 10%: titik merah di tengah slot tepat di
-    //! bawah grup (posisinya tetap walau lebar angka berubah). Always-on: angka abu, merah redup saat sisa
-    //! 5 jam <= 10% (bahasa busur merah redup Cermin always-on), tanpa titik mingguan.
-    function drawQuota(dc as Graphics.Dc, cx as Number, y as Number, side as Number, v as Number, est as Boolean, week as Number, stale as Boolean, aod as Boolean) as Void {
+    //! Grup logo monokrom 14 px (atau tag 4 huruf inline saat 2 slot 1 keluarga, keputusan juri 3/3 Opt A)
+    //! + angka sisa 5 jam di slot cx ± SLOT. Sisa mingguan <= 10%: titik merah di tengah slot tepat di
+    //! bawah grup (Y_QUOTA + WEEK_DY, tanpa tabrakan). Always-on: angka & tag abu redup.
+    function drawQuota(dc as Graphics.Dc, cx as Number, y as Number, side as Number, v as Number,
+            est as Boolean, week as Number, stale as Boolean, aod as Boolean,
+            famIdx as Number, tag as String, useTag as Boolean) as Void {
         var none = v < 0;
         var txt = none ? "--" : ((est ? "~" : "") + v.format("%d"));
         var w = dc.getTextWidthInPixels(txt, _fNum);
         var sx = cx + (side == 0 ? -SLOT : SLOT);
-        var x = Hair.groupLeft(sx, LOGO + LOGO_GAP + w);
-        // Digit 18 px menempati y-13..y-1; logo 14 px y-14..y-1, jadi alas logo rata dengan alas angka.
-        dc.drawBitmap(x, y - LOGO, _logo[side * 2 + ((none || stale || aod) ? 1 : 0)]);
+        var nx;
+        if (useTag) {
+            var tw = Ink.trackedWidth(dc, _fLbl, tag, TAG_TR);
+            var x = Hair.groupLeft(sx, (tw + TAG_GAP + w + 0.5).toNumber());
+            var tagCol;
+            if (aod) {
+                tagCol = none ? 0x3E3E3E : (stale ? 0x4A4A47 : 0x686C72);
+            } else {
+                tagCol = (none || stale) ? 0x55585E : 0x80848A;
+            }
+            Ink.trackedAt(dc, x, y, _fLbl, tag, tagCol, TAG_TR);
+            nx = (x + tw + TAG_GAP + 0.5).toNumber();
+        } else {
+            var x = Hair.groupLeft(sx, LOGO + LOGO_GAP + w);
+            // Digit 18 px menempati y-13..y-1; logo 14 px y-14..y-1, jadi alas logo rata dengan alas angka.
+            dc.drawBitmap(x, y - LOGO, _logo[famIdx * 2 + ((none || stale || aod) ? 1 : 0)]);
+            nx = x + LOGO + LOGO_GAP;
+        }
 
         var col;
         if (aod) {
@@ -227,7 +252,6 @@ class HairView extends WatchUi.WatchFace {
             col = v <= 30 ? LV[Dial.level(v)] : 0xDCDCD8;
         }
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
-        var nx = x + LOGO + LOGO_GAP;
         Ink.textB(dc, nx, y, _fNum, txt, Graphics.TEXT_JUSTIFY_LEFT);
         if (!aod && !none && week >= 0 && week <= 10) {
             dc.setColor(LV[2], Graphics.COLOR_TRANSPARENT);
@@ -276,7 +300,9 @@ class HairView extends WatchUi.WatchFace {
 
     //! Always-on (AMOLED, requiresBurnInProtection): tata letak sama dengan mode aktif tanpa busur, jam
     //! JetBrains Mono Thin 88 px abu di garis tengah yang sama, semua digeser ±6 px tiap menit (Shift.grid).
-    function drawAod(dc as Graphics.Dc, h as Number, m as Number, q as Array<Number>, date as Array<String>, hr as Number?, batt as Number) as Void {
+    function drawAod(dc as Graphics.Dc, h as Number, m as Number, q as Array<Number>,
+            fam as Array<Number>, tg as Array<String>, same as Boolean,
+            date as Array<String>, hr as Number?, batt as Number) as Void {
         var off = Shift.grid(m, 6);
         var cx = C + off[0];
         var dy = off[1];
@@ -284,7 +310,7 @@ class HairView extends WatchUi.WatchFace {
         drawClock(dc, cx, Y_CLOCK + dy, h, m, true);
         for (var i = 0; i < 2; i++) {
             var o = i * Dial.N;
-            drawQuota(dc, cx, Y_QUOTA + dy, i, q[o], q[o + 1] == 1, q[o + 2], q[o + 3] == 1, true);
+            drawQuota(dc, cx, Y_QUOTA + dy, i, q[o], q[o + 1] == 1, q[o + 2], q[o + 3] == 1, true, fam[i], tg[i], same);
         }
         drawVitals(dc, cx, Y_VITAL + dy, hr, batt, true);
     }

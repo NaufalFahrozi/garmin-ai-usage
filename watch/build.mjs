@@ -49,6 +49,10 @@ export const SAMPLES = {
   stale: [45, 42, 134, 63, 4620, 12, 270, 5, 8640, 60, 76, 630, -1],
   gstale: [[0, 45], 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, -1],
   est: [0, 42, -10, 63, 4620, -1, 0, -1, 0, -1, 7, 2000, -1],
+  codex: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36, [0, 'CLAU', 2, 'CODX']],
+  other: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36, [2, 'CODX', 3, 'OPEN']],
+  same: [0, 42, 134, 63, 4620, 12, 270, 5, 8640, 62, 78, 1009, 36, [1, 'MAIN', 1, 'ULTR']],
+  samew: [0, 12, 200, 94, 1400, 42, 270, 95, 3000, 62, 78, 820, -1, [1, 'MAIN', 1, 'ULTR']],
   empty: null,
 };
 const MAIN = process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === resolve(process.argv[1]).toLowerCase();
@@ -172,8 +176,9 @@ function buildFace(sdk, key, device) {
     if (s) {
       const [age, c5u, c5r, c7u, c7r, g5u, g5r, g7u, g7r] = s;
       const rel = (u, m) => (u < 0 ? 0 : now + m * 60);
-      payload = samplePayload(now, age, [c5u, rel(c5u, c5r), c7u, rel(c7u, c7r)], [g5u, rel(g5u, g5r), g7u, rel(g7u, g7r)]);
-      [hr, batt, clock, sec] = s.slice(9);
+      const meta = s[13];
+      payload = samplePayload(now, age, [c5u, rel(c5u, c5r), c7u, rel(c7u, c7r)], [g5u, rel(g5u, g5r), g7u, rel(g7u, g7r)], meta);
+      [hr, batt, clock, sec] = s.slice(9, 13);
     }
     if (opt.clock >= 0) clock = opt.clock;
     mkdirSync(sampleDir, { recursive: true });
@@ -204,12 +209,15 @@ function buildFace(sdk, key, device) {
   process.exit(0);
 }
 
-//! Payload complication v2 (shared/Quota.mc): 2|t|ck|c5u|c5r|c7u|c7r|gk|g5u|g5r|g7u|g7r.
-//! age = menit (dua provider) atau [Claude, Gemini]; t = cek provider terbaru, sama dengan pusher.
-export function samplePayload(now, age, c, g) {
+//! Payload complication (shared/Quota.mc): v2 tanpa meta, atau v3 jika meta = [f0, l0, f1, l1].
+//! age = menit (dua provider) atau [slot0, slot1]; t = cek provider terbaru, sama dengan pusher.
+export function samplePayload(now, age, c, g, meta = null) {
   const [ca, ga] = Array.isArray(age) ? age : [age, age];
   const ck = now - ca * 60;
   const gk = now - ga * 60;
+  if (Array.isArray(meta) && meta.length === 4) {
+    return [3, Math.max(ck, gk), meta[0], meta[1], ck, ...c, meta[2], meta[3], gk, ...g].join('|');
+  }
   return [2, Math.max(ck, gk), ck, ...c, gk, ...g].join('|');
 }
 

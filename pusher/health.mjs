@@ -1020,8 +1020,10 @@ export function formatHealthReport(report) {
 
 const NOTIF_KIND_TEXT = { alert: '5h alert', reset: '5h reset', 'reset-weekly-high': '5h reset, 7d still high' };
 
+const NOTIF_PROVIDER_NAME = { claude: 'Claude', gemini: 'Gemini', codex: 'Codex', other: 'Other' };
+
 function formatNotif(n, nowSec) {
-  const name = n.provider === 'claude' ? 'Claude' : n.provider === 'gemini' ? 'Gemini' : String(n.provider);
+  const name = NOTIF_PROVIDER_NAME[n.provider] ?? String(n.provider);
   const kind = NOTIF_KIND_TEXT[n.kind] ?? String(n.kind);
   const pct = Number.isFinite(n.pct) ? ` at ${n.pct}%` : '';
   const ago = Number.isFinite(n.at) ? `, ${fmtDuration(Math.max(0, nowSec - n.at))} ago` : '';

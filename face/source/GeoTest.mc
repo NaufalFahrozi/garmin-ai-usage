@@ -27,3 +27,15 @@ function test_hand_hits_number(logger as Logger) as Boolean {
     logger.debug("hit=" + hit + " miss=" + miss + " batt=" + batt);
     return hit && !miss && batt;
 }
+
+//! Saat angka subdial pindah ke atas karena tertimpa jarum, tag 4 huruf pindah ke bawah (baseline cy+35,
+//! cap ~10 px -> tepi atas cy+25): harus menjaga celah >= 6 px di bawah titik mingguan kritis (cy+12, r 3.5).
+(:test)
+function test_swapped_tag_clears_weekly_dot(logger as Logger) as Boolean {
+    var cy = 195;
+    var dotBottom = cy + 12 + 3.5;  // swap ? cy+12 : cy+14
+    var tagTop = cy + 35 - 10;      // baseline cy+35, cap height ~10 px
+    var gap = tagTop - dotBottom;
+    logger.debug("swapped tag gap above weekly dot = " + gap);
+    return gap >= 6.0;
+}

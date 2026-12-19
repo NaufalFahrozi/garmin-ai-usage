@@ -6,6 +6,8 @@ The bitmaps here (28x28 for the glance, 48x48 for the full view) are downscaled 
 |---|---|---|
 | `logo_claude.png`, `logo_claude_48.png` | `https://claude.com/icon.png` (Claude site icon, 192x192; vector at `https://claude.com/icon.svg`) | Anthropic. Brand terms: https://www.anthropic.com/legal/trademark-guidelines |
 | `logo_gemini.png`, `logo_gemini_48.png` | `https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png` (icon served by gemini.google.com, 512x512) | Google. Brand terms: https://about.google/brand-resource-center/ |
+| `logo_codex.png`, `logo_codex_48.png` | `https://cdn.oaistatic.com/assets/apple-touch-icon-mz9nytnj.webp` (OpenAI / ChatGPT blossom icon, 180x180, inverted to light on transparent) | OpenAI. Brand terms: https://openai.com/brand/ |
+| `logo_other.png`, `logo_other_48.png` | Geometric hexagon + center dot drawn by this project (fallback for unknown/custom providers) | Project original |
 
 Antigravity has no separate icon here: its quota windows are Gemini quota, so the Gemini mark is used.
 

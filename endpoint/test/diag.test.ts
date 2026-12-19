@@ -230,13 +230,15 @@ describe('parseDiagHeader', () => {
   it('drops invalid 0.3.3 values one by one', () => {
     assert.deepEqual(
       parseDiagHeader(
-        'v=1;wt=0;nk=xa1;nt=-5;bs=-1;al=2;at=49;pv=1.2;ux=1.2.3.4;ec=-104x1,-2x2,-3x3,-4x4;fw=27;cq=5.2',
+        'v=1;wt=0;nk=za1;nt=-5;bs=-1;al=2;at=49;pv=1.2;ux=1.2.3.4;ec=-104x1,-2x2,-3x3,-4x4;fw=27;cq=5.2',
       ),
       { v: 1 },
     );
     assert.deepEqual(parseDiagHeader('v=1;nk=ca101;at=101;pv=1.2.3.4;ux=a.b.c.d.e;ec=-104;fw=27.x'), { v: 1 });
     assert.deepEqual(parseDiagHeader('v=1;nk=gr;al=0;at=50'), { v: 1, nk: 'gr', al: 0, at: 50 });
     assert.deepEqual(parseDiagHeader('v=1;nk=cw0'), { v: 1, nk: 'cw0' });
+    assert.deepEqual(parseDiagHeader('v=1;nk=xa92'), { v: 1, nk: 'xa92' });
+    assert.deepEqual(parseDiagHeader('v=1;nk=or'), { v: 1, nk: 'or' });
   });
 
   it('checks extreme wt and 9-digit pv/ux values', () => {
@@ -355,8 +357,10 @@ describe('0.3.3 summary fields', () => {
     assert.deepEqual(parseNotifCode('ca93'), { provider: 'claude', kind: 'alert', pct: 93 });
     assert.deepEqual(parseNotifCode('gr'), { provider: 'gemini', kind: 'reset', pct: null });
     assert.deepEqual(parseNotifCode('cw40'), { provider: 'claude', kind: 'reset-weekly-high', pct: 40 });
+    assert.deepEqual(parseNotifCode('xa85'), { provider: 'codex', kind: 'alert', pct: 85 });
+    assert.deepEqual(parseNotifCode('or'), { provider: 'other', kind: 'reset', pct: null });
     assert.equal(parseNotifCode('ca101'), null);
-    assert.equal(parseNotifCode('xa1'), null);
+    assert.equal(parseNotifCode('za1'), null);
   });
 
   it('parses dotted counters and top errors', () => {

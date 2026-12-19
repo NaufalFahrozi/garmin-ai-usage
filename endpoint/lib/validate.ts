@@ -105,13 +105,49 @@ function validateValue(value: unknown, depth: number): boolean {
 /** Snapshot format version the pusher sends and the watch understands. */
 export const SNAPSHOT_VERSION = 1;
 
-/** A snapshot must at least declare `v: 1` and carry a finite numeric `t` (T3 check time); anything else would blank the watch. */
-function hasSnapshotShape(obj: Record<string, unknown>): boolean {
+const PROVIDER_FAMILIES = new Set(['c', 'g', 'x', 'o']);
+const MAX_PROVIDERS = 16;
+
+function isValidProviderEntry(item: unknown): boolean {
+  if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+    return false;
+  }
+  const p = item as Record<string, unknown>;
   return (
-    obj.v === SNAPSHOT_VERSION &&
-    typeof obj.t === 'number' &&
-    Number.isFinite(obj.t)
+    typeof p.i === 'string' &&
+    p.i.length > 0 &&
+    p.i.length <= 32 &&
+    typeof p.d === 'string' &&
+    PROVIDER_FAMILIES.has(p.d) &&
+    typeof p.n === 'string' &&
+    p.n.length > 0 &&
+    p.n.length <= 16 &&
+    typeof p.k === 'number' &&
+    Number.isFinite(p.k)
   );
+}
+
+/**
+ * A snapshot must at least declare `v: 1` and carry a finite numeric `t` (T3 check time);
+ * if the optional multi-provider list `p` is present, each entry must carry valid `i`/`d`/`n`/`k`.
+ */
+function hasSnapshotShape(obj: Record<string, unknown>): boolean {
+  if (
+    obj.v !== SNAPSHOT_VERSION ||
+    typeof obj.t !== 'number' ||
+    !Number.isFinite(obj.t)
+  ) {
+    return false;
+  }
+  if (obj.p !== undefined) {
+    if (!Array.isArray(obj.p) || obj.p.length > MAX_PROVIDERS) {
+      return false;
+    }
+    if (!obj.p.every(isValidProviderEntry)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function parseSnapshotJson(text: string): JsonParseResult {

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildSnapshot, formatEvent, redact, updateStats, appendJsonl, contentKey, describeError, readState, normalizeState,
   elapsedMs, backoffMs, pickRefreshTargets, fetchWithRetry, canConnect, openRpc, T3ClosedError, historyRecord, pct,
-  staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance,
+  staleAfterMs, refreshRequest, reconcileStuck, mergeUsable, waitForCacheAdvance, discoverProviders, familyOf, sanitizeName,
 } from './push.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -730,4 +730,79 @@ test('history.jsonl: --dry-run writes nothing, failed PUT and --force add no dup
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('discoverProviders finds active multi-provider caches, skips disabled/warning-empty, and prioritizes env overrides', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3-gauge-disc-'));
+  const w = [{ id: 'gemini-5h', kind: 'session', usedPercent: 10, windowDurationMins: 300 }];
+  writeFileSync(join(dir, 'claudeAgent.json'), JSON.stringify({
+    instanceId: 'claudeAgent', driver: 'claudeAgent', displayName: 'WORK', enabled: true, status: 'ready',
+    usageLimits: { checkedAt: '2026-12-19T05:00:00Z', windows: [{ id: 'five_hour', kind: 'session', usedPercent: 20 }] },
+  }));
+  writeFileSync(join(dir, 'antigravity.json'), JSON.stringify({
+    instanceId: 'antigravity', driver: 'antigravity', displayName: 'MAIN', enabled: true, status: 'ready',
+    usageLimits: { checkedAt: '2026-12-19T05:00:00Z', windows: w },
+  }));
+  writeFileSync(join(dir, 'antigravity_ultra.json'), JSON.stringify({
+    instanceId: 'antigravity_ultra', driver: 'antigravity', displayName: 'ULTR', enabled: true, status: 'ready',
+    usageLimits: { checkedAt: '2026-12-19T05:00:00Z', windows: w },
+  }));
+  writeFileSync(join(dir, 'antigravity_warn.json'), JSON.stringify({
+    instanceId: 'antigravity_warn', driver: 'antigravity', displayName: 'Warn', enabled: true, status: 'warning',
+    usageLimits: { checkedAt: '2026-12-19T05:00:00Z', windows: [] },
+  }));
+  writeFileSync(join(dir, 'codex.json'), JSON.stringify({
+    instanceId: 'codex', driver: 'codex', displayName: 'Codex', enabled: false, status: 'disabled', usageLimits: null,
+  }));
+  writeFileSync(join(dir, 'acp-auth-123.json'), JSON.stringify({ token: 'ignored' }));
+
+  try {
+    const list = discoverProviders(dir, { GEMINI_INSTANCE_ID: 'antigravity_ultra' });
+    assert.deepEqual(list.map((p) => [p.instanceId, p.family, p.name, p.key]), [
+      ['claudeAgent', 'c', 'WORK', 'c'],
+      ['antigravity_ultra', 'g', 'ULTR', 'g'],
+      ['antigravity', 'g', 'MAIN', null],
+    ]);
+    assert.equal(list[1].asyncProbe, true);
+    assert.equal(list[2].asyncProbe, true);
+    assert.equal(familyOf('codex'), 'x');
+    assert.equal(familyOf('custom'), 'o');
+    assert.equal(sanitizeName('UL|TR\n  ', 'fb'), 'ULTR');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('buildSnapshot and contentKey handle multi-provider p[] including generic kind-based Codex windows', () => {
+  const providers = [
+    { key: 'c', instanceId: 'claudeAgent', driver: 'claudeAgent', family: 'c', name: 'WORK', session: 'five_hour', weekly: 'seven_day' },
+    { key: 'g', instanceId: 'antigravity_ultra', driver: 'antigravity', family: 'g', name: 'ULTR', session: 'gemini-5h', weekly: 'gemini-weekly', extra: { session: '3p-5h', weekly: '3p-weekly' } },
+    { key: null, instanceId: 'codex', driver: 'codex', family: 'x', name: 'Codex' },
+  ];
+  const limits = {
+    claudeAgent: { checkedAt: '2026-12-19T05:00:00Z', windows: [{ id: 'five_hour', usedPercent: 30, resetsAt: '2026-12-19T09:00:00Z' }] },
+    antigravity_ultra: { checkedAt: '2026-12-19T05:01:00Z', windows: [{ id: 'gemini-5h', usedPercent: 5, resetsAt: '2026-12-19T10:00:00Z' }] },
+    codex: {
+      checkedAt: '2026-12-19T05:02:00Z',
+      windows: [
+        { id: 'primary', kind: 'session', usedPercent: 18, resetsAt: '2026-12-19T08:00:00Z', windowDurationMins: 300 },
+        { id: 'secondary', kind: 'weekly', usedPercent: 44, resetsAt: '2026-12-24T00:00:00Z', windowDurationMins: 10080 },
+      ],
+    },
+  };
+  const snap1 = buildSnapshot(limits, Date.parse('2026-12-19T05:02:00Z'), providers);
+  assert.equal(snap1.p.length, 3);
+  assert.equal(snap1.p[2].i, 'codex');
+  assert.equal(snap1.p[2].d, 'x');
+  assert.equal(snap1.p[2].n, 'Codex');
+  assert.equal(snap1.p[2].s[0], 18);
+  assert.equal(snap1.p[2].w[0], 44);
+
+  // contentKey ignores k and 20s reset jitter inside p[]
+  const snap2 = structuredClone(snap1);
+  snap2.p[2].k += 120;
+  snap2.p[2].s[1] += 20;
+  assert.equal(contentKey(snap1), contentKey(snap2));
+  snap2.p[2].s[0] = 19;
+  assert.notEqual(contentKey(snap1), contentKey(snap2));
 });

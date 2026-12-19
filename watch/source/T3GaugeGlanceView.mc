@@ -30,24 +30,42 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
     // Persen pakai Roboto Condensed Bold 30 px: setinggi FONT_XTINY tapi lebih sempit dan tegas, jadi
     // "30%" + waktu reset muat di sisi kanan yang terpotong lingkaran layar.
     private var _pctFont as Graphics.FontType = Graphics.FONT_XTINY;
+    // Tag 4 karakter saat dua slot satu keluarga (mis. MAIN / ULTR), 16 px Bold muat di slot 32 px.
+    private var _tagFont as Graphics.FontType = Graphics.FONT_XTINY;
     // Lebar bar 46 px supaya kasus terlebar di baris atas nggak terpotong lingkaran layar (dulu "100% ↻59m";
     // sejak angka sisa, waktu reset cuma muncul saat sisa <= 30%, jadi paling lebar "30% ↻59m").
     const BAR_W = 46;
-    private var _logoClaude as WatchUi.BitmapResource;
-    private var _logoGemini as WatchUi.BitmapResource;
+    // Lazy-loaded per family (0 Claude, 1 Gemini, 2 Codex, 3 Other) supaya ikon yang nggak dipakai 0 RAM.
+    private var _logos as Array<WatchUi.BitmapResource?>;
 
     function initialize() {
         GlanceView.initialize();
-        _logoClaude = WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource;
-        _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource;
+        _logos = [null, null, null, null] as Array<WatchUi.BitmapResource?>;
         if (Graphics has :getVectorFont) {
             var vf = Graphics.getVectorFont({:face => ["RobotoCondensedRegular", "RobotoRegular"], :size => 22});
             var pf = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 30});
+            var tf = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 16});
             if (vf != null && pf != null) {
                 _smallFont = vf;
                 _pctFont = pf;
             }
+            if (tf != null) {
+                _tagFont = tf;
+            }
         }
+    }
+
+    private function logoFor(fam as Number) as WatchUi.BitmapResource {
+        var idx = (fam >= 0 && fam <= 3) ? fam : 3;
+        var cur = _logos[idx];
+        if (cur == null) {
+            var res = idx == 0 ? Rez.Drawables.LogoClaude
+                    : (idx == 1 ? Rez.Drawables.LogoGemini
+                    : (idx == 2 ? Rez.Drawables.LogoCodex : Rez.Drawables.LogoOther));
+            cur = WatchUi.loadResource(res) as WatchUi.BitmapResource;
+            _logos[idx] = cur;
+        }
+        return cur as WatchUi.BitmapResource;
     }
 
     function onShow() as Void {
@@ -115,19 +133,24 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
 
         if (snap == null) {
             // Belum ada data: logo + bar kosong (bentuk sama dengan normal), plus kata singkat kalau error.
-            emptyRow(dc, y1, _logoClaude);
-            emptyRow(dc, y2, _logoGemini);
+            var l0 = logoFor(0);
+            emptyRow(dc, y1, l0);
+            emptyRow(dc, y2, logoFor(1));
             var err = Store.lastError();
             if (err != null) {
                 dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(_logoClaude.getWidth() + 6 + BAR_W + 8, h / 2, _smallFont, Store.errorText(err),
+                dc.drawText(l0.getWidth() + 6 + BAR_W + 8, h / 2, _smallFont, Store.errorText(err),
                     Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
             }
             return;
         }
 
-        drawRow(dc, y1, _logoClaude, snap, Store.provider(snap, "c"));
-        drawRow(dc, y2, _logoGemini, snap, Store.provider(snap, "g"));
+        var pair = Slots.resolvePair(snap);
+        var p0 = pair[0];
+        var p1 = pair[1];
+        var same = Slots.sameFamily(p0, p1);
+        drawRow(dc, y1, snap, p0, p0 != null ? Slots.familyIdx(p0) : 0, same);
+        drawRow(dc, y2, snap, p1, p1 != null ? Slots.familyIdx(p1) : 1, same);
     }
 
     private function emptyRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource) as Void {
@@ -137,16 +160,28 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         bar(dc, barX, y + 7, BAR_W, 6, -1, false);
     }
 
-    private function drawRow(dc as Graphics.Dc, y as Number, logo as WatchUi.BitmapResource, snap as Dictionary, prov as Dictionary?) as Void {
-        dc.drawBitmap(0, y - logo.getHeight() / 2, logo);
-
+    private function drawRow(dc as Graphics.Dc, y as Number, snap as Dictionary, prov as Dictionary?, fam as Number, useTag as Boolean) as Void {
         var stale = Store.isProviderStale(snap, prov);
+        var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        var barX;
+        var barW = BAR_W;
+        if (useTag && prov != null) {
+            // Dua slot satu keluarga (mis. MAIN + ULTR): ganti logo kembar dengan tag 4 huruf.
+            dc.setColor(stale ? Store.COLOR_LABEL : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(0, y, _tagFont, Slots.tag4(prov), vc);
+            barX = 38;
+            barW = 42;
+        } else {
+            var logo = logoFor(fam);
+            dc.drawBitmap(0, y - logo.getHeight() / 2, logo);
+            barX = logo.getWidth() + 6;
+        }
+
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
-        var barX = logo.getWidth() + 6;
         // Perkiraan setelah reset (Store.isEst) digambar redup seperti data lama.
-        bar(dc, barX, y - 6, BAR_W, 8, Store.pct(s), stale || Store.isEst(s));
-        bar(dc, barX, y + 7, BAR_W, 6, Store.pct(w), stale || Store.isEst(w));
+        bar(dc, barX, y - 6, barW, 8, Store.pct(s), stale || Store.isEst(s));
+        bar(dc, barX, y + 7, barW, 6, Store.pct(w), stale || Store.isEst(w));
 
         // Angka utama SELALU tampil (di jam asli, mengganti persen dengan waktu reset bikin angkanya
         // hilang tepat saat paling penting): sisa sesi 5 jam, atau sisa window penentu kalau
@@ -155,8 +190,7 @@ class T3GaugeGlanceView extends WatchUi.GlanceView {
         var pf = Store.pct(full);
         var head = (pf >= 70) ? full : s;
         var ph = Store.pct(head);
-        var x = barX + BAR_W + 6;
-        var vc = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        var x = barX + barW + 6;
         if (stale) {
             // Data lama: ikon jam + persen redup (umur lengkapnya ada di app).
             Store.drawClockIcon(dc, x + 6, y, Store.COLOR_TEXT2);

@@ -134,14 +134,29 @@ class FaceData {
         }
     }
 
-    //! Kuota per provider (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x Claude, Gemini + umur
-    //! provider basi paling tua. now = detik Unix.
-    function quota(now as Number) as Array<Number> {
+    //! Payload aktif (complication privat atau data contoh --sample).
+    function rawPayload() as String? {
         var payload = _payload;
         if (Sample.FORCE || ((payload == null || payload.length() == 0) && Sample.PAYLOAD.length() > 0)) {
             payload = Sample.PAYLOAD;
         }
-        return Dial.quota(Quota.decode(payload), now);
+        return payload;
+    }
+
+    //! Kuota per provider (Dial.quota): [sisa 5h, perkiraan, sisa 7d, basi] x slot 0, slot 1 + umur
+    //! provider basi paling tua. now = detik Unix.
+    function quota(now as Number) as Array<Number> {
+        return Dial.quota(Quota.decode(rawPayload()), now);
+    }
+
+    //! Kode keluarga [f0, f1] (0 Claude, 1 Gemini, 2 Codex, 3 lain) untuk dua slot watch face.
+    function families() as Array<Number> {
+        return Quota.families(rawPayload());
+    }
+
+    //! Tag 1..4 karakter [l0, l1] (mis. MAIN/ULTR) untuk dua slot saat satu keluarga.
+    function tags() as Array<String> {
+        return Quota.tags(rawPayload());
     }
 
     //! [HR (null kalau nggak ada / <= 0), baterai 0..100]. Baterai jatuh ke System kalau complication kosong.

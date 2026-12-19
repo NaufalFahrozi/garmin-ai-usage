@@ -128,7 +128,12 @@ def main():
         print(__doc__)
         sys.exit(1)
     out.mkdir(parents=True, exist_ok=True)
-    for name, src in (('claude', c_src), ('gemini', g_src)):
+    sources = [('claude', c_src), ('gemini', g_src)]
+    for extra in ('codex', 'other'):
+        p = drawables / f'logo_{extra}_48.png'
+        if p.exists():
+            sources.append((extra, p))
+    for name, src in sources:
         logo = logo_layer(src)
         for kind in ('warn', 'crit', 'full', 'reset', 'resetw'):
             make(logo, kind).save(out / f'notif_{name}_{kind}.png')

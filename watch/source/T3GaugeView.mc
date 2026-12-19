@@ -34,13 +34,11 @@ class T3GaugeView extends WatchUi.View {
     private var _snap as Dictionary? = null;
     private var _err as Number? = null;
 
-    const PAGES = 3;
     const SPIN_MS = 200;  // 5 frame/dtk: putaran 2,4 dtk tetap mulus, separuh beban gambar ulang 100 ms
 
-    private var _logoClaude as WatchUi.BitmapResource;
-    private var _logoGemini as WatchUi.BitmapResource;
-    private var _logoClaudeSm as WatchUi.BitmapResource;
-    private var _logoGeminiSm as WatchUi.BitmapResource;
+    // Indeks keluarga: 0 Claude, 1 Gemini, 2 Codex, 3 Other.
+    private var _logosBig as Array<WatchUi.BitmapResource>;
+    private var _logosSm as Array<WatchUi.BitmapResource>;
 
     // Font: vector font sistem Roboto Condensed (getVectorFont, API 4.2.x, didukung fr165; face dari
     // Devices/fr165/simulator.json). Ukuran dinaikkan setelah foto jam asli (15 Des 2026): label 18 px
@@ -66,10 +64,18 @@ class T3GaugeView extends WatchUi.View {
 
     function initialize() {
         View.initialize();
-        _logoClaude = WatchUi.loadResource(Rez.Drawables.LogoClaudeBig) as WatchUi.BitmapResource;
-        _logoGemini = WatchUi.loadResource(Rez.Drawables.LogoGeminiBig) as WatchUi.BitmapResource;
-        _logoClaudeSm = WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource;
-        _logoGeminiSm = WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource;
+        _logosBig = [
+            WatchUi.loadResource(Rez.Drawables.LogoClaudeBig) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoGeminiBig) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodexBig) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOtherBig) as WatchUi.BitmapResource
+        ];
+        _logosSm = [
+            WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource
+        ];
         if (Graphics has :getVectorFont) {
             var big = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 38});
             var val = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => 32});
@@ -93,6 +99,20 @@ class T3GaugeView extends WatchUi.View {
     function reload() as Void {
         _snap = Store.snapshot();
         _err = Store.lastError();
+        var n = pageCount();
+        if (_page >= n) {
+            _page = 0;
+        }
+    }
+
+    //! Jumlah halaman aktif: 1 ringkasan + 1 halaman detail per provider di snapshot (min 3 untuk legacy).
+    private function pageCount() as Number {
+        var all = Slots.list(_snap);
+        return all.size() > 0 ? 1 + all.size() : 3;
+    }
+
+    private function pageBucket(page as Number) as Number {
+        return page > 2 ? 2 : page;
     }
 
     //! Tiap app dibuka: ambil data baru, kecuali baru saja sukses (mis. glance barusan mengambil).
@@ -104,7 +124,7 @@ class T3GaugeView extends WatchUi.View {
         } else if (!_autoDone) {
             _autoDone = true;
             // Telemetri UI: halaman yang tampil saat app dibuka.
-            UiStats.bump(UiStats.PAGE + _page);
+            UiStats.bump(UiStats.PAGE + pageBucket(_page));
             if (Fetch.secondsSince("ok") >= Fetch.APP_MIN_SEC) {
                 refresh();
             } else {
@@ -187,18 +207,19 @@ class T3GaugeView extends WatchUi.View {
     }
 
     function flip(step as Number) as Boolean {
-        _page = (_page + step + PAGES) % PAGES;
-        UiStats.bump(UiStats.PAGE + _page);
+        var n = pageCount();
+        _page = (_page + step + n) % n;
+        UiStats.bump(UiStats.PAGE + pageBucket(_page));
         WatchUi.requestUpdate();
         return true;
     }
 
     function setPage(page as Number) as Void {
-        if (page >= 0 && page < PAGES) {
+        if (page >= 0 && page < pageCount()) {
             // Dibuka lewat "Open": onShow belum jalan (_autoDone false) dan akan menghitung halaman ini
             // sendiri, jadi jangan dihitung dua kali.
             if (page != _page && _autoDone) {
-                UiStats.bump(UiStats.PAGE + page);
+                UiStats.bump(UiStats.PAGE + pageBucket(page));
             }
             _page = page;
             WatchUi.requestUpdate();
@@ -206,16 +227,25 @@ class T3GaugeView extends WatchUi.View {
     }
 
     //! Dipanggil saat user menekan aksi "Open" di notifikasi: langsung buka halaman detail
-    //! provider terkait (1 = Claude, 2 = Gemini). Didaftarkan di T3GaugeApp.getInitialView().
+    //! provider terkait (cocokkan instanceId atau fallback kode family c/g). Didaftarkan di T3GaugeApp.getInitialView().
     function onNotifMessage(message as Notifications.NotificationMessage) as Void {
         if (message.type == Notifications.NOTIFICATION_MESSAGE_TYPE_SELECTED) {
             var key = (message.data instanceof String) ? message.data : message.action;
             if (key instanceof String) {
                 UiStats.bump(UiStats.OPEN);
-                if ((key as String).equals("c")) {
-                    setPage(1);
-                } else if ((key as String).equals("g")) {
-                    setPage(2);
+                var k = key as String;
+                var all = Slots.list(_snap);
+                for (var i = 0; i < all.size(); i++) {
+                    if (k.equals(Slots.idOf(all[i]))) {
+                        setPage(1 + i);
+                        return;
+                    }
+                }
+                for (var i = 0; i < all.size(); i++) {
+                    if (k.equals(Slots.familyOf(all[i]))) {
+                        setPage(1 + i);
+                        return;
+                    }
                 }
             }
         }
@@ -238,9 +268,11 @@ class T3GaugeView extends WatchUi.View {
             drawMain(dc, snap);
             drawFooter(dc, snap, err, null);
         } else {
-            var key = (_page == 1) ? "c" : "g";
-            drawDetail(dc, snap, key);
-            drawFooter(dc, snap, err, key);
+            var all = Slots.list(snap);
+            var idx = _page - 1;
+            var prov = (idx >= 0 && idx < all.size()) ? all[idx] : null;
+            drawDetail(dc, snap, prov);
+            drawFooter(dc, snap, err, prov);
         }
         pageDots(dc);
     }
@@ -248,14 +280,22 @@ class T3GaugeView extends WatchUi.View {
     // ---------- halaman 1: ringkasan ----------
 
     private function drawMain(dc as Graphics.Dc, snap as Dictionary) as Void {
-        var claude = Store.provider(snap, "c");
-        var gemini = Store.provider(snap, "g");
-        column(dc, 105, claude, Store.isProviderStale(snap, claude), _logoClaude);
-        column(dc, 285, gemini, Store.isProviderStale(snap, gemini), _logoGemini);
+        var pair = Slots.resolvePair(snap);
+        var p0 = pair[0];
+        var p1 = pair[1];
+        var same = Slots.sameFamily(p0, p1);
+        column(dc, 105, p0, Store.isProviderStale(snap, p0), _logosBig[p0 != null ? Slots.familyIdx(p0) : 0], same);
+        column(dc, 285, p1, Store.isProviderStale(snap, p1), _logosBig[p1 != null ? Slots.familyIdx(p1) : 1], same);
     }
 
     //! Satu provider: gauge + "5h 58% left" + "↻ 2h14m" + "7d 37%" (semua angka = sisa).
-    private function column(dc as Graphics.Dc, x as Number, prov as Dictionary?, stale as Boolean, logo as WatchUi.BitmapResource) as Void {
+    //! Saat dua slot satu keluarga, tampilkan tag 4 huruf di atas gauge supaya kiri & kanan jelas.
+    private function column(dc as Graphics.Dc, x as Number, prov as Dictionary?, stale as Boolean,
+            logo as WatchUi.BitmapResource, showTag as Boolean) as Void {
+        if (showTag && prov != null) {
+            dc.setColor(stale ? Store.COLOR_LABEL : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, 54, _footFont, Slots.tag4(prov), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
         var s = Store.window(prov, "s");
         var w = Store.window(prov, "w");
         var ps = Store.pct(s);
@@ -278,7 +318,7 @@ class T3GaugeView extends WatchUi.View {
 
         // Mingguan: kalau sudah >= 70% terpakai (sisa <= 30%, saat itulah dia penting) ikut kapan reset-nya
         // (ringkas 1 satuan supaya kasus terlebar "7d 30% · 59m" nggak terpotong lengkungan layar di y=319;
-        // jam lengkap ada di hal 2/3).
+        // jam lengkap ada di hal detail).
         var wt = Store.pctText(w);
         if (pw >= 70) {
             var rw = Store.resetShort(w);
@@ -289,16 +329,14 @@ class T3GaugeView extends WatchUi.View {
         labelled(dc, x, ROW_C, "7d", _lblFont, wt, _numFont, weekColor(pw, dimW), "");
     }
 
-    // ---------- halaman 2/3: detail per provider ----------
+    // ---------- halaman 2..N: detail per provider ----------
 
-    private function drawDetail(dc as Graphics.Dc, snap as Dictionary, key as String) as Void {
-        var claude = key.equals("c");
-        var prov = Store.provider(snap, key);
+    private function drawDetail(dc as Graphics.Dc, snap as Dictionary, prov as Dictionary?) as Void {
         var stale = Store.isProviderStale(snap, prov);
 
-        // Judul: logo kecil + nama provider.
-        var name = claude ? "Claude" : "Gemini";
-        var logo = claude ? _logoClaudeSm : _logoGeminiSm;
+        // Judul: logo kecil + nama provider (displayName T3, mis. Claude / Gemini / Codex).
+        var name = Slots.nameOf(prov);
+        var logo = _logosSm[prov != null ? Slots.familyIdx(prov) : 3];
         var tw = dc.getTextWidthInPixels(name, _titleFont);
         var lw = logo.getWidth();
         var left = 195 - (lw + 8 + tw) / 2;
@@ -315,37 +353,30 @@ class T3GaugeView extends WatchUi.View {
         windowBlock(dc, 184, "Weekly", Store.window(prov, "w"), stale);
 
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        if (claude) {
-            // Reset credit Claude ("Full reset": mengisi ulang limit 5 jam dan mingguan), dipakai di app Claude.
-            var r = prov.get("r");
-            if (r instanceof Number) {
-                var n = r as Number;
-                dc.setColor(n > 0 ? Graphics.COLOR_WHITE : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(195, 276, _numFont, n > 0 ? n.format("%d") + (n == 1 ? " reset credit" : " reset credits") : "No reset credits", center);
-                if (n > 0) {
-                    // Baris kedua menjelaskan gunanya (dari deskripsi T3: "Refills your 5-hour and weekly
-                    // limits") + kapan credit berikutnya hangus.
-                    var x = prov.get("x");
-                    var t = "refills 5h & 7d";
-                    if (x instanceof Number && (x as Number) > 0) {
-                        t += " · until " + Fmt.dateText(x as Number);
-                    }
-                    dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
-                    dc.drawText(195, 303, _lblFont, t, center);
+        var r = prov.get("r");
+        if (r instanceof Number) {
+            // Reset credit Claude ("Full reset": mengisi ulang limit 5 jam dan mingguan).
+            var n = r as Number;
+            dc.setColor(n > 0 ? Graphics.COLOR_WHITE : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(195, 276, _numFont, n > 0 ? n.format("%d") + (n == 1 ? " reset credit" : " reset credits") : "No reset credits", center);
+            if (n > 0) {
+                var x = prov.get("x");
+                var t = "refills 5h & 7d";
+                if (x instanceof Number && (x as Number) > 0) {
+                    t += " · until " + Fmt.dateText(x as Number);
                 }
+                dc.setColor(Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(195, 303, _lblFont, t, center);
             }
         } else {
-            // Kuota model Claude/GPT yang dipakai lewat Antigravity: cuma tampil kalau pernah terpakai
-            // (a/b = persen terpakai > 0), karena "100%" sisa terus cuma bikin bingung. T3 nggak memberi waktu reset untuk window ini.
+            // Kuota model Claude/GPT yang dipakai lewat Antigravity: cuma tampil kalau pernah terpakai.
             var o = prov.get("o");
             if (o instanceof Array && o.size() >= 2) {
                 var a = (o[0] instanceof Number) ? o[0] as Number : -1;
                 var b = (o[1] instanceof Number) ? o[1] as Number : -1;
                 if (a > 0 || b > 0) {
-                    // Data lama: diredupkan seperti angka lain di halaman ini.
                     dc.setColor(stale ? Store.COLOR_LABEL : Store.COLOR_TEXT2, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(195, 276, _lblFont, "Claude & GPT in Antigravity", center);
-                    // Sisa, sama dengan angka lain ("left" sudah tertulis di blok atas halaman ini).
                     var t = "5h " + Store.leftText(a) + "  ·  7d " + Store.leftText(b);
                     var hi = (a > b) ? a : b;
                     dc.setColor(hi >= 70 ? Store.levelColor(hi, stale) : (stale ? Store.COLOR_TEXT2 : Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
@@ -404,8 +435,8 @@ class T3GaugeView extends WatchUi.View {
     //! Belum ada data: cincin kosong + logo; spinner, atau ikon + kata singkat kalau error.
     //! Busur dekat tombol START = petunjuk "tekan START untuk ambil data" (juga saat error, untuk retry).
     private function drawEmpty(dc as Graphics.Dc, err as Number?) as Void {
-        gauge(dc, 105, GY, -1, -1, false, false, _logoClaude);
-        gauge(dc, 285, GY, -1, -1, false, false, _logoGemini);
+        gauge(dc, 105, GY, -1, -1, false, false, _logosBig[0]);
+        gauge(dc, 285, GY, -1, -1, false, false, _logosBig[1]);
         if (_loading) {
             spinner(dc, 195, ROW_B);
             return;
@@ -507,8 +538,8 @@ class T3GaugeView extends WatchUi.View {
     }
 
     //! Footer: spinner saat loading; error = ikon + kata singkat + umur; data lama = jam + sebab + umur.
-    //! Halaman detail (key != null) selalu menunjukkan kapan T3 terakhir mengecek provider itu.
-    private function drawFooter(dc as Graphics.Dc, snap as Dictionary, err as Number?, key as String?) as Void {
+    //! Halaman detail (detailProv != null) selalu menunjukkan kapan T3 terakhir mengecek provider itu.
+    private function drawFooter(dc as Graphics.Dc, snap as Dictionary, err as Number?, detailProv as Dictionary?) as Void {
         if (_loading) {
             spinner(dc, 195, ROW_FOOT);
             return;
@@ -524,14 +555,10 @@ class T3GaugeView extends WatchUi.View {
         }
         var age = -1;
         var stale = false;
-        if (key != null) {
-            var p = Store.provider(snap, key);
-            if (p == null) {
-                return;
-            }
-            age = Store.providerAgeSec(snap, p);
-            stale = Store.isProviderStale(snap, p);
-        } else {
+        if (detailProv != null) {
+            age = Store.providerAgeSec(snap, detailProv);
+            stale = Store.isProviderStale(snap, detailProv);
+        } else if (_page == 0) {
             age = staleAge(snap);
             stale = age >= 0;
         }
@@ -540,7 +567,7 @@ class T3GaugeView extends WatchUi.View {
         }
         var why = stale ? Fmt.staleReason(snap) : "";
         var agoText = (why.length() > 0 && age >= 60) ? Store.shortDuration(age) + " ago" : Fmt.agoText(age);
-        var t = (why.length() > 0 ? why + " · " : (key != null && !stale ? "Checked " : "")) + agoText;
+        var t = (why.length() > 0 ? why + " · " : (detailProv != null && !stale ? "Checked " : "")) + agoText;
         var tw = dc.getTextWidthInPixels(t, _footFont);
         var left = 195 - (14 + 6 + tw) / 2;
         var c = stale ? Store.COLOR_TEXT2 : Store.COLOR_LABEL;
@@ -549,13 +576,13 @@ class T3GaugeView extends WatchUi.View {
         dc.drawText(left + 20, ROW_FOOT, _footFont, t, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    //! Umur provider lama di halaman 1 (yang paling tua), -1 kalau semuanya segar.
+    //! Umur provider lama di halaman 1 (di antara 2 slot terpilih, yang paling tua), -1 kalau semuanya segar.
     private function staleAge(snap as Dictionary) as Number {
-        var keys = ["c", "g"];
+        var pair = Slots.resolvePair(snap);
         var age = -1;
-        for (var i = 0; i < keys.size(); i++) {
-            var p = Store.provider(snap, keys[i] as String);
-            if (Store.isProviderStale(snap, p)) {
+        for (var i = 0; i < 2; i++) {
+            var p = pair[i];
+            if (p != null && Store.isProviderStale(snap, p)) {
                 var a = Store.providerAgeSec(snap, p);
                 if (a > age) {
                     age = a;
@@ -588,10 +615,12 @@ class T3GaugeView extends WatchUi.View {
     }
 
     private function pageDots(dc as Graphics.Dc) as Void {
-        var x0 = 195 - (PAGES - 1) * 7;
-        for (var i = 0; i < PAGES; i++) {
+        var n = pageCount();
+        var step = n > 6 ? 11 : 14;
+        var x0 = 195 - ((n - 1) * step) / 2;
+        for (var i = 0; i < n; i++) {
             dc.setColor(i == _page ? Graphics.COLOR_WHITE : Store.COLOR_DIVIDER, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(x0 + i * 14, ROW_DOTS, 3);
+            dc.fillCircle(x0 + i * step, ROW_DOTS, 3);
         }
     }
 

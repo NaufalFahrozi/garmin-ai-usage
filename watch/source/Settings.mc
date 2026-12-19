@@ -31,10 +31,36 @@ module SettingsMenu {
     function open() as Void {
         UiStats.bump(UiStats.SETTINGS);
         var m = new WatchUi.Menu2({:title => "Settings"});
+        var snap = Store.snapshot();
+        var all = Slots.list(snap);
+        if (all.size() >= 2) {
+            var pair = Slots.resolvePair(snap);
+            m.addItem(new WatchUi.MenuItem("Left slot", Slots.nameOf(pair[0]), :slot0, null));
+            m.addItem(new WatchUi.MenuItem("Right slot", Slots.nameOf(pair[1]), :slot1, null));
+        }
         m.addItem(new WatchUi.ToggleMenuItem("Alerts", "5h limit & reset", :alerts, Prefs.alertsOn(), null));
         m.addItem(new WatchUi.MenuItem("Alert at", atText(Prefs.alertAt()), :at, null));
         m.addItem(new WatchUi.MenuItem("Diagnostics", DiagMenu.summary(Diag.read()), :diag, null));
-        WatchUi.pushView(m, new SettingsDelegate(), WatchUi.SLIDE_UP);
+        WatchUi.pushView(m, new SettingsDelegate(m), WatchUi.SLIDE_UP);
+    }
+
+    //! Perbarui sublabel Left/Right slot setelah pilihan berubah (termasuk saat auto-swap).
+    function refreshSlots(menu as WatchUi.Menu2) as Void {
+        var pair = Slots.resolvePair(Store.snapshot());
+        var i0 = menu.findItemById(:slot0);
+        if (i0 >= 0) {
+            var it0 = menu.getItem(i0);
+            if (it0 != null) {
+                it0.setSubLabel(Slots.nameOf(pair[0]));
+            }
+        }
+        var i1 = menu.findItemById(:slot1);
+        if (i1 >= 0) {
+            var it1 = menu.getItem(i1);
+            if (it1 != null) {
+                it1.setSubLabel(Slots.nameOf(pair[1]));
+            }
+        }
     }
 
     //! "5h at 10% left" (ambang terpakai 90 -> sisa 10).
@@ -44,14 +70,19 @@ module SettingsMenu {
 }
 
 class SettingsDelegate extends WatchUi.Menu2InputDelegate {
-    function initialize() {
+    private var _menu as WatchUi.Menu2;
+
+    function initialize(menu as WatchUi.Menu2) {
         Menu2InputDelegate.initialize();
+        _menu = menu;
     }
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
         try {
-            if (id == :alerts && item instanceof WatchUi.ToggleMenuItem) {
+            if (id == :slot0 || id == :slot1) {
+                SlotPickerMenu.open(id == :slot0 ? 0 : 1, _menu);
+            } else if (id == :alerts && item instanceof WatchUi.ToggleMenuItem) {
                 var on = (item as WatchUi.ToggleMenuItem).isEnabled();
                 Application.Storage.setValue("nOn", on);
                 if (!on) {
@@ -79,6 +110,49 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
         } catch (e) {
             // Storage gagal: biarkan setelan sebelumnya.
         }
+    }
+}
+
+//! Submenu pilih provider untuk Left slot (0) atau Right slot (1). Pilihan langsung menyinkronkan
+//! glance, halaman 1 app, dan complication watch face (Cermin + Hairline).
+module SlotPickerMenu {
+    function open(slotIdx as Number, parentMenu as WatchUi.Menu2) as Void {
+        var snap = Store.snapshot();
+        var all = Slots.list(snap);
+        var pair = Slots.resolvePair(snap);
+        var curId = Slots.idOf(pair[slotIdx]);
+        var m = new WatchUi.Menu2({:title => slotIdx == 0 ? "Left slot" : "Right slot"});
+        for (var i = 0; i < all.size(); i++) {
+            var p = all[i];
+            var pid = Slots.idOf(p);
+            var fam = Slots.familyLabel(Slots.familyOf(p));
+            var pct = Store.pctText(Store.window(p, "s"));
+            var sub = fam + " · " + pct + (pid.equals(curId) ? " *" : "");
+            m.addItem(new WatchUi.MenuItem(Slots.nameOf(p), sub, pid, null));
+        }
+        WatchUi.pushView(m, new SlotPickerDelegate(slotIdx, parentMenu), WatchUi.SLIDE_LEFT);
+    }
+}
+
+class SlotPickerDelegate extends WatchUi.Menu2InputDelegate {
+    private var _slotIdx as Number;
+    private var _parentMenu as WatchUi.Menu2;
+
+    function initialize(slotIdx as Number, parentMenu as WatchUi.Menu2) {
+        Menu2InputDelegate.initialize();
+        _slotIdx = slotIdx;
+        _parentMenu = parentMenu;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var pid = item.getId();
+        if (pid instanceof String) {
+            Slots.setSlot(Store.snapshot(), _slotIdx, pid as String);
+            Publish.update();
+            SettingsMenu.refreshSlots(_parentMenu);
+        }
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+        WatchUi.requestUpdate();
     }
 }
 
@@ -138,7 +212,7 @@ module DiagMenu {
         }
         var k = nk as String;
         var ch = k.toCharArray();
-        var name = ch[0] == 'c' ? "Claude" : "Gemini";
+        var name = ch[0] == 'c' ? "Claude" : (ch[0] == 'g' ? "Gemini" : (ch[0] == 'x' ? "Codex" : "Other"));
         var pct = k.substring(2, k.length());
         var used = (pct != null) ? (pct as String).toNumber() : null;
         var what = ch[1] == 'a' ? ((used != null && (used as Number) >= 0) ? Alerts.leftText(used as Number) + " left" : "alert")

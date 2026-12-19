@@ -2,6 +2,33 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-19
+
+Full multi-provider & multi-account support (multiple Claude, Antigravity/Gemini, Codex/OpenAI, and generic providers), an on-watch Left/Right slot picker, and 4-character same-family register labels on both watch faces. Verified with 203 automated tests (70 Node + 59 endpoint + 18 app + 28 Cermin + 28 Hairline) and simulator visual checks.
+
+### Pusher & snapshot
+- Automatic multi-provider discovery from `~/.t3/caches/*.json` (`discoverProviders`): finds every enabled, limit-reporting provider (skipping disabled or empty warning instances), extracts session/weekly windows generically by `kind`/duration, and caps at 8 providers.
+- Snapshot `v: 1` adds an optional `p` array (`[{i, d, n, k, s, w, r?, x?, o?}]`) while keeping legacy top-level `c`/`g` for backwards compatibility. Optional `CLAUDE_INSTANCE_ID`, `GEMINI_INSTANCE_ID`, and `PROVIDERS` env vars in `pusher/.env` control primary legacy slots and explicit filtering.
+- `contentKey` deduplicates across `p[]` (stripping `k` and bucketing reset jitter to 5 minutes). `pusher/sample-snapshot.mjs` emits a 4-provider sample `p[]`.
+
+### Endpoint & health
+- `POST`/`PUT /api/usage` validates the optional `p` array (`i` 1..32, `d` in `c|g|x|o`, `n` 1..16, numeric `k`, max 16 entries).
+- `X-T3G-Diag` (`nk`) and `/api/diag` + `health.mjs` now recognize `x` (Codex) and `o` (Other) notification provider codes alongside `c` and `g`.
+
+### Watch app (`watch/`)
+- Shared `Slots.mc` resolves the active provider list and the user's selected Left (`s0`) / Right (`s1`) slots across background, glance, and app (with legacy `c`/`g` fallback).
+- **On-watch slot picker (`Settings` -> `Left slot` / `Right slot`)**: assign any discovered provider to Left or Right right on the watch (with automatic swap to prevent duplicates), immediately republishing the complication so both watch faces update in sync.
+- Dynamic detail pages (`1..N` for every active provider), dynamic page dots, 4 family logos (`Claude`, `Gemini`, `Codex`, `Other`, lazy-loaded in glance), 4-character tags when both overview/glance slots share a family, and multi-provider background alerts with per-provider `:dismissPrevious` bitmask, 20 native 56×56 RGBA notification icons, and `"Open"` deep-linking by `instanceId`.
+- `Diag.APP_VERSION` is `0.7.0`.
+
+### Shared & watch faces (`shared/`, `face/`, `hairline/`)
+- Private complication payload **v3** (`3|t|f0|l0|k0|...|f1|l1|k1|...`) carries each slot's family code (`0..3`) and uppercase 1..4-character nickname tag (`Quota.families`, `Quota.tags`). `Quota.decode` remains backwards-compatible with v1 and v2.
+- Both **Cermin** and **Hairline** now ship with 4 balanced monochrome icon sets (Claude, Gemini, official OpenAI/Codex blossom, and a generic hexagon mark) rendered with clean 16-bpp alpha (`automaticPalette="false" dithering="none"`).
+- Design reviewed and unanimously approved (3/3 judges: Claude Opus + Gemini Helium + Gemini Neon):
+  - **Mixed-family slots** stay pure logos with zero text.
+  - **Same-family slots** (e.g. two Antigravity accounts side by side) replace the duplicate logo with crisp **4-character uppercase nicknames**: in-subdial Roboto Condensed Medium 13 px register labels on Cermin (respecting hand-collision swap, ≥7 px red-dot clearance, and AOD), and inline JetBrains Mono Medium 11 px labels on Hairline (matching `BPM`/`PWR`, keeping the weekly-critical red dot unobstructed, and preserved in AOD).
+- New watch face simulator test states in `watch/build.mjs`: `--sample codex|other|same|samew`.
+
 ## [0.6.0] - 2026-12-18
 
 A second watch face (**Hairline**), fresher Gemini numbers, honest per-provider staleness on the watch faces, and battery drain tracking. Verified on a real Garmin Forerunner 165: app background peak RAM `24.0 KB / 60 KB`, app `47.8 KB`, every fetch `200`, `0` crashes; both watch faces installed side by side.

@@ -54,6 +54,14 @@ if (custom) {
 
 if (args.has('--reset-passed')) snap.c.s[1] = now - 10 * 60;
 
+// Daftar multi-provider v0.7.0 (angka contoh; nama generik contoh bukan data pribadi).
+snap.p = [
+  { i: 'claudeAgent', d: 'c', n: 'Claude', ...snap.c },
+  { i: 'antigravity', d: 'g', n: 'Gemini', ...snap.g },
+  { i: 'antigravity_2', d: 'g', n: 'GemPro', k: t - 30, s: [18, now + 4 * H], w: [25, now + 5 * D], o: [0, 0] },
+  { i: 'codex', d: 'x', n: 'Codex', k: t - 50, s: [24, now + 3 * H + 10 * 60], w: [15, now + 4 * D] },
+];
+
 // rx biasanya ditambahkan endpoint saat GET; dev-server menyajikan file apa adanya.
 if (args.has('--laptop-off')) snap.rx = now - 40 * 60;
 if (args.has('--t3-closed')) snap.rx = now - 60;

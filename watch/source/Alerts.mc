@@ -38,17 +38,16 @@ module Alerts {
         } catch (e) {
         }
         var at = Prefs.alertAt();
+        var all = Slots.list(data);
         // Tiap provider dicoba terpisah: exception di satu provider nggak boleh membuat state provider
         // lain (yang notifikasinya sudah tampil) batal disimpan, karena itu memicu notifikasi dobel
         // 5 menit kemudian.
         var changed = false;
-        try {
-            changed = alertFor(state, data, "c", "Claude", at);
-        } catch (e) {
-        }
-        try {
-            changed = alertFor(state, data, "g", "Gemini", at) || changed;
-        } catch (e) {
+        for (var i = 0; i < all.size() && i < 16; i++) {
+            try {
+                changed = alertFor(state, data, all, i, at) || changed;
+            } catch (e) {
+            }
         }
         if (changed) {
             try {
@@ -67,11 +66,12 @@ module Alerts {
     //! Tampilan (layout notifikasi fr165): ikon 56x56 RGBA native 1:1 + judul 2 baris anti-basi
     //! (jam reset absolut, bukan countdown yang langsung basi) + body 3 baris ringkas + aksi "Open"
     //! untuk membuka halaman detail provider terkait. Ikon dibuat watch/tools/make-notif-icons.py.
-    function alertFor(state as Dictionary, data as Dictionary, key as String, name as String, at as Number) as Boolean {
-        var prov = data.get(key);
-        if (!(prov instanceof Dictionary)) {
-            return false;
-        }
+    function alertFor(state as Dictionary, data as Dictionary, all as Array<Dictionary>, idx as Number, at as Number) as Boolean {
+        var prov = all[idx];
+        var id = Slots.idOf(prov);
+        var fam = Slots.familyOf(prov);
+        var name = Slots.nameOf(prov);
+        var key = id.length() > 0 ? id : fam;
         var s = prov.get("s");
         if (!(s instanceof Array) || s.size() < 2 || !(s[0] instanceof Number) || !(s[1] instanceof Number)) {
             return false;
@@ -80,7 +80,11 @@ module Alerts {
         var reset = s[1] as Number;
         var now = Time.now().value();
         var mark = (reset > 0) ? reset : -1;
+        // Kompatibel dengan state lama ("c"/"g") saat transisi dari v0.6.0.
         var prev = state.get(key);
+        if (prev == null && (key.equals("claudeAgent") || key.equals("antigravity"))) {
+            prev = state.get(fam);
+        }
         var same = (prev instanceof Number) && (
             (prev as Number) == -1 ||
             ((prev as Number) > 0 && (
@@ -108,16 +112,16 @@ module Alerts {
                 // Judul = 2 baris anti-basi (jam reset absolut di baris 2); body ringkas 3 baris
                 // tanpa mengulang jam reset (mingguan, info tambahan, provider cadangan).
                 var body = weekText(pw, wReset, now);
-                body = joinLine(body, extraText(prov, key, true));
-                body = joinLine(body, otherText(data, key, now));
+                body = joinLine(body, extraText(prov, fam, true));
+                body = joinLine(body, otherText(all, key, now));
                 var line2 = (reset > now) ? "Resets " + clockText(reset) : (p >= 100 ? "Limit reached" : "Running low");
-                if (!show(state, key, now,
+                if (!show(state, key, idx, now,
                         name + " 5h · " + leftText(p) + " left\n" + line2,
-                        "5h limit", alertIcon(key, p), body)) {
+                        "5h limit", alertIcon(fam, p), body)) {
                     return false;
                 }
                 state.put(key, mark);
-                Diag.recordNotif(key, 1, p);
+                Diag.recordNotif(fam, 1, p);
                 return true;
             }
             // Sebelumnya waktu reset belum diketahui (-1), sekarang sudah ada -> simpan diam-diam supaya
@@ -133,6 +137,7 @@ module Alerts {
         // jangan kirim "Ready to use" palsu.
         if (prev instanceof Number && (prev as Number) > 0 && mark > now && mark - (prev as Number) >= 600 && p >= 50 && p < at) {
             state.remove(key);
+            state.remove(fam);
             return true;
         }
         // Reset: waktu reset yang diperingatkan sudah lewat, atau persen terpakai turun jelas (-1 = nggak
@@ -151,20 +156,21 @@ module Alerts {
                 info = "5h " + leftText(pFresh) + " left" + (reset > now ? " · next " + clockText(reset) : "");
             }
             info = joinLine(info, weekText(pw, wReset, now));
-            info = joinLine(info, extraText(prov, key, false));
+            info = joinLine(info, extraText(prov, fam, false));
             if (weekHigh) {
-                info = joinLine(info, otherText(data, key, now));
+                info = joinLine(info, otherText(all, key, now));
             }
             if (info.length() == 0) {
                 info = "5h 100% left";
             }
-            if (!show(state, key, now,
+            if (!show(state, key, idx, now,
                     name + " 5h reset\n" + (weekHigh ? "7d only " + leftText(pw) + " left" : "Ready to use"),
-                    weekHigh ? "7d running low" : "5h reset", resetIcon(key, weekHigh), info)) {
+                    weekHigh ? "7d running low" : "5h reset", resetIcon(fam, weekHigh), info)) {
                 return false;
             }
             state.remove(key);
-            Diag.recordNotif(key, weekHigh ? 3 : 2, pFresh);
+            state.remove(fam);
+            Diag.recordNotif(fam, weekHigh ? 3 : 2, pFresh);
             return true;
         }
         return false;
@@ -184,16 +190,16 @@ module Alerts {
     //! notifikasi yang mungkin masih ada hanya milik provider yang sama (alert lamanya memang basi);
     //! kalau ada notifikasi provider lain yang belum lewat KEEP_SEC, dipakai false supaya nggak ikut
     //! terhapus sebelum dibaca.
-    function show(state as Dictionary, key as String, now as Number, title as String, subTitle as String,
+    function show(state as Dictionary, key as String, idx as Number, now as Number, title as String, subTitle as String,
             icon as ResourceId, body as String) as Boolean {
-        var bit = key.equals("c") ? 1 : 2;
+        var bit = 1 << idx;
         var m = state.get("m");
         var mt = state.get("mt");
         var mask = (m instanceof Number) ? m as Number : 0;
         if (!(mt instanceof Number) || now - (mt as Number) > KEEP_SEC || now < (mt as Number)) {
             mask = 0;
         }
-        var dismiss = (mask & (3 - bit)) == 0;
+        var dismiss = (mask & (~bit)) == 0;
         if (!post(title, subTitle, icon, body, key, dismiss)) {
             return false;
         }
@@ -289,57 +295,80 @@ module Alerts {
         return "";
     }
 
-    //! Provider satunya (supaya kelihatan cadangannya), dalam persen sisa: "Gemini 5h 58%", atau window
-    //! penentu saat 7d >= 90% terpakai ("Gemini 7d 6%", atau "Gemini 5h 0%" kalau 5h lebih habis) agar
-    //! muat 1 baris.
-    function otherText(data as Dictionary, key as String, now as Number) as String {
-        var other = key.equals("c") ? "g" : "c";
-        var prov = data.get(other);
-        if (!(prov instanceof Dictionary)) {
+    //! Provider cadangan terbaik selain `key` (persen terpakai paling rendah = sisa terbanyak),
+    //! dalam persen sisa: "ULTR 5h 98%", atau window penentu saat 7d >= 90% terpakai.
+    function otherText(all as Array<Dictionary>, key as String, now as Number) as String {
+        var bestProv = null as Dictionary?;
+        var bestUsed = 999;
+        var bestPs = -1;
+        var bestPw = -1;
+        for (var i = 0; i < all.size(); i++) {
+            var prov = all[i];
+            if (key.equals(Slots.idOf(prov))) {
+                continue;
+            }
+            var ps = -1;
+            var s = prov.get("s");
+            if (s instanceof Array && s.size() >= 1 && s[0] instanceof Number && (s[0] as Number) >= 0) {
+                if (!(s.size() >= 2 && s[1] instanceof Number && (s[1] as Number) > 0 && (s[1] as Number) <= now)) {
+                    ps = s[0] as Number;
+                }
+            }
+            var pw = -1;
+            var w = prov.get("w");
+            if (w instanceof Array && w.size() >= 1 && w[0] instanceof Number && (w[0] as Number) >= 0) {
+                if (!(w.size() >= 2 && w[1] instanceof Number && (w[1] as Number) > 0 && (w[1] as Number) <= now)) {
+                    pw = w[0] as Number;
+                }
+            }
+            if (ps < 0 && pw < 0) {
+                continue;
+            }
+            var worst = ps > pw ? ps : pw;
+            if (worst < bestUsed) {
+                bestUsed = worst;
+                bestProv = prov;
+                bestPs = ps;
+                bestPw = pw;
+            }
+        }
+        if (bestProv == null) {
             return "";
         }
-        var otherName = other.equals("c") ? "Claude" : "Gemini";
-        var ps = -1;
-        var s = (prov as Dictionary).get("s");
-        if (s instanceof Array && s.size() >= 1 && s[0] instanceof Number && (s[0] as Number) >= 0) {
-            if (!(s.size() >= 2 && s[1] instanceof Number && (s[1] as Number) > 0 && (s[1] as Number) <= now)) {
-                ps = s[0] as Number;
-            }
+        var otherName = Slots.nameOf(bestProv);
+        if (bestPw >= 90) {
+            return otherName + " " + (bestPs >= 90 && bestPs > bestPw ? "5h " + leftText(bestPs) : "7d " + leftText(bestPw));
         }
-        var pw = -1;
-        var w = (prov as Dictionary).get("w");
-        if (w instanceof Array && w.size() >= 1 && w[0] instanceof Number && (w[0] as Number) >= 0) {
-            if (!(w.size() >= 2 && w[1] instanceof Number && (w[1] as Number) > 0 && (w[1] as Number) <= now)) {
-                pw = w[0] as Number;
-            }
-        }
-        if (pw >= 90) {
-            return otherName + " " + (ps >= 90 && ps > pw ? "5h " + leftText(ps) : "7d " + leftText(pw));
-        }
-        return ps >= 0 ? otherName + " 5h " + leftText(ps) : "";
+        return bestPs >= 0 ? otherName + " 5h " + leftText(bestPs) : "";
     }
 
     //! Ikon peringatan (sisa, seperti cincin app): busur amber 18% (80-89% terpakai, saat ambang 80%),
     //! busur merah 10% (90-99%), atau cincin kosong merah redup (100% terpakai, habis).
-    function alertIcon(key as String, p as Number) as ResourceId {
-        if (key.equals("c")) {
-            if (p >= 100) {
-                return Rez.Drawables.NotifClaudeFull;
-            }
-            return p >= 90 ? Rez.Drawables.NotifClaudeCrit : Rez.Drawables.NotifClaudeWarn;
+    function alertIcon(fam as String, p as Number) as ResourceId {
+        if (fam.equals("c")) {
+            return p >= 100 ? Rez.Drawables.NotifClaudeFull : (p >= 90 ? Rez.Drawables.NotifClaudeCrit : Rez.Drawables.NotifClaudeWarn);
         }
-        if (p >= 100) {
-            return Rez.Drawables.NotifGeminiFull;
+        if (fam.equals("g")) {
+            return p >= 100 ? Rez.Drawables.NotifGeminiFull : (p >= 90 ? Rez.Drawables.NotifGeminiCrit : Rez.Drawables.NotifGeminiWarn);
         }
-        return p >= 90 ? Rez.Drawables.NotifGeminiCrit : Rez.Drawables.NotifGeminiWarn;
+        if (fam.equals("x")) {
+            return p >= 100 ? Rez.Drawables.NotifCodexFull : (p >= 90 ? Rez.Drawables.NotifCodexCrit : Rez.Drawables.NotifCodexWarn);
+        }
+        return p >= 100 ? Rez.Drawables.NotifOtherFull : (p >= 90 ? Rez.Drawables.NotifOtherCrit : Rez.Drawables.NotifOtherWarn);
     }
 
     //! Ikon reset: panah refresh hijau, atau kuning kalau limit mingguan masih >= 90% terpakai (sisa <= 10%).
-    function resetIcon(key as String, weekHigh as Boolean) as ResourceId {
-        if (key.equals("c")) {
+    function resetIcon(fam as String, weekHigh as Boolean) as ResourceId {
+        if (fam.equals("c")) {
             return weekHigh ? Rez.Drawables.NotifClaudeResetW : Rez.Drawables.NotifClaudeReset;
         }
-        return weekHigh ? Rez.Drawables.NotifGeminiResetW : Rez.Drawables.NotifGeminiReset;
+        if (fam.equals("g")) {
+            return weekHigh ? Rez.Drawables.NotifGeminiResetW : Rez.Drawables.NotifGeminiReset;
+        }
+        if (fam.equals("x")) {
+            return weekHigh ? Rez.Drawables.NotifCodexResetW : Rez.Drawables.NotifCodexReset;
+        }
+        return weekHigh ? Rez.Drawables.NotifOtherResetW : Rez.Drawables.NotifOtherReset;
     }
 
     //! Jam lokal 24 jam "14:35" / "06:05", selalu (keputusan Nopal v0.4.0: tanpa AM/PM, apa pun setelan

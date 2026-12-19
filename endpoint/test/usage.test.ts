@@ -167,8 +167,8 @@ describe('POST/PUT/GET /api/usage', () => {
     const store = createMemoryStore();
 
     // Exact 2048 bytes: a valid snapshot header ({"v":1,"t":..}) padded with a filler string
-    const header = Buffer.byteLength(JSON.stringify({ v: 1, t: 1797252106, p: '' }));
-    const exact2048 = JSON.stringify({ v: 1, t: 1797252106, p: 'a'.repeat(2048 - header) });
+    const header = Buffer.byteLength(JSON.stringify({ v: 1, t: 1797252106, pad: '' }));
+    const exact2048 = JSON.stringify({ v: 1, t: 1797252106, pad: 'a'.repeat(2048 - header) });
     assert.equal(Buffer.byteLength(exact2048), 2048);
 
     const okRes = await handleUsageRequest(
@@ -182,7 +182,7 @@ describe('POST/PUT/GET /api/usage', () => {
     assert.equal(okRes.status, 200);
 
     // 2049 bytes without Content-Length (streaming body)
-    const tooBig = JSON.stringify({ v: 1, t: 1797252106, p: 'a'.repeat(2049 - header) });
+    const tooBig = JSON.stringify({ v: 1, t: 1797252106, pad: 'a'.repeat(2049 - header) });
     assert.equal(Buffer.byteLength(tooBig), 2049);
 
     const stream = new ReadableStream({
@@ -227,6 +227,10 @@ describe('POST/PUT/GET /api/usage', () => {
       ['{"v":1,"t":"1797252106"}', 'invalid_snapshot_schema'],
       ['{"v":1,"t":null}', 'invalid_snapshot_schema'],
       ['{"v":1,"t":[1]}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":1797252106,"p":"bad"}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":1797252106,"p":[{"i":"","d":"c","n":"Claude","k":1}]}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":1797252106,"p":[{"i":"claude","d":"z","n":"Claude","k":1}]}', 'invalid_snapshot_schema'],
+      ['{"v":1,"t":1797252106,"p":[{"i":"claude","d":"c","n":"Claude","k":"bad"}]}', 'invalid_snapshot_schema'],
       ['{"v":1,"t":1e999}', 'invalid_snapshot_structure'],
       ['{"a":{"b":{"c":{"d":{"e":{"f":{"g":1}}}}}}}', 'invalid_snapshot_structure'],
     ];

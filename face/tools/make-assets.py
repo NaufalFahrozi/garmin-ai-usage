@@ -42,12 +42,14 @@ SPECS = [
     ("aodhr", "Regular", 20, "0123456789-"),  # always-on: HR
 ]
 
-# Roboto Condensed Medium: (nama resource, ukuran px, glyph). Huruf cuma yang dipakai FaceText.
+# Roboto Condensed Medium: (nama resource, ukuran px, glyph).
 DAY_LETTERS = sorted(set("SUNMONTUEWEDTHUFRISAT"))
 LBL_LETTERS = sorted(set("BPMPWRLOWAGOMHD"))
+ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 RC_SPECS = [
     ("date", 15, "".join(DAY_LETTERS) + "0123456789 "),  # "THU 17"
     ("label", 12, "".join(LBL_LETTERS) + "0123456789 "),  # BPM, PWR, LOW, "45M AGO"
+    ("tag", 13, ALNUM),                                   # 4-char nickname di subdial saat 2 slot 1 keluarga (cap ~10 px)
 ]
 RC_WGHT = 500
 
@@ -60,7 +62,7 @@ HL_SPECS = [
     ("date", "Regular", 15, "".join(HL_DATE_LETTERS) + "0123456789 "),  # "THU 17 DEC", umur "45M"
     ("num", "Regular", 18, "0123456789-~"),    # angka kuota, "~" perkiraan, "--" tanpa data
     ("vital", "Regular", 16, "0123456789-"),   # HR + baterai
-    ("label", "Medium", 11, "BPMWRLO"),        # BPM, PWR, LOW
+    ("label", "Medium", 11, ALNUM),            # BPM, PWR, LOW + 4-char nickname inline (saat 2 slot 1 keluarga)
 ]
 
 
@@ -95,19 +97,27 @@ def rc_files(arg: str | None) -> tuple[Path, Path | None]:
 LOGO_URLS = {
     "claude": "https://claude.com/icon.png",
     "gemini": "https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png",
+    "codex": "https://cdn.oaistatic.com/assets/apple-touch-icon-mz9nytnj.webp",
 }
 
 
-def official_logo(prov: str, folder: str | None) -> Image.Image:
-    """Logo resmi resolusi tinggi (192/512 px), margin transparan dipotong lalu dijadikan persegi."""
-    if folder:
-        im = Image.open(Path(folder) / f"{prov}.png")
-    else:
-        print(f"unduh logo resmi {prov} -> memori")
-        # Tanpa User-Agent browser, claude.com menolak urllib (403).
-        req = urllib.request.Request(LOGO_URLS[prov], headers={"User-Agent": "Mozilla/5.0"})
-        im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=60).read()))
-    im = im.convert("RGBA")
+def generic_logo() -> Image.Image:
+    """Ikon generik (heksagon tipis + titik pusat, 256x256 RGBA transparan) untuk provider lain."""
+    from PIL import ImageDraw
+    n = 256
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    cx = cy = n / 2
+    r_out = n * 0.44
+    w = 18  # goresan seimbang (~7% diameter), nggak lebih berat dari Claude/Gemini
+    col = (230, 230, 226, 255)
+    pts = [(cx + r_out * math.cos(math.radians(a - 90)), cy + r_out * math.sin(math.radians(a - 90))) for a in range(0, 360, 60)]
+    for i in range(6):
+        p0, p1 = pts[i], pts[(i + 1) % 6]
+        d.line([p0, p1], fill=col, width=w)
+        d.ellipse([p0[0] - w / 2, p0[1] - w / 2, p0[0] + w / 2, p0[1] + w / 2], fill=col)
+    ri = n * 0.11
+    d.ellipse([cx - ri, cy - ri, cx + ri, cy + ri], fill=col)
     im = im.crop(im.getbbox())
     side = max(im.size)
     sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
@@ -115,11 +125,39 @@ def official_logo(prov: str, folder: str | None) -> Image.Image:
     return sq
 
 
-def mono_logo(src: Path | Image.Image, dst: Path, size: int, level: float, resample=Image.LANCZOS) -> None:
+def official_logo(prov: str, folder: str | None) -> Image.Image:
+    """Logo resmi resolusi tinggi (180/192/512 px), margin transparan dipotong lalu dijadikan persegi."""
+    if prov == "other":
+        return generic_logo()
+    if folder:
+        im = Image.open(Path(folder) / f"{prov}.png")
+    else:
+        print(f"unduh logo resmi {prov} -> memori")
+        # Tanpa User-Agent browser, claude.com menolak urllib (403).
+        req = urllib.request.Request(LOGO_URLS[prov], headers={"User-Agent": "Mozilla/5.0"})
+        im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=60).read()))
+    if prov == "codex":
+        # OpenAI apple-touch-icon = hitam di atas putih: balik ke putih di atas transparan murni.
+        raw = im.convert("L")
+        alpha = raw.point(lambda v: 0 if v >= 242 else min(255, round((242 - v) * 255 / 215)))
+        im = Image.merge("RGBA", (Image.new("L", raw.size, 235), Image.new("L", raw.size, 235), Image.new("L", raw.size, 231), alpha))
+    else:
+        im = im.convert("RGBA")
+    im = im.crop(im.getbbox())
+    side = max(im.size)
+    sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    sq.paste(im, ((side - im.size[0]) // 2, (side - im.size[1]) // 2))
+    return sq
+
+
+def mono_logo(src: Path | Image.Image, dst: Path, size: int, level: float, resample=Image.LANCZOS, sharpen_alpha: bool = False) -> None:
     """Logo resmi -> abu-abu dengan kecerahan `level` (0..1) di atas hitam; alpha dipertahankan.
-    resample=Image.BOX (rata-rata area) untuk sumber resolusi tinggi: tanpa ringing Lanczos di 14 px."""
+    resample=Image.BOX (rata-rata area) untuk sumber resolusi tinggi: tanpa ringing Lanczos di 14 px.
+    sharpen_alpha=True menaikkan kontras alpha ringan agar ruang kosong di tengah simpul Codex tetap bersih di 14/18 px."""
     im = (src if isinstance(src, Image.Image) else Image.open(src)).convert("RGBA").resize((size, size), resample)
     r, g, b, a = im.split()
+    if sharpen_alpha:
+        a = a.point(lambda v: 0 if v < 28 else min(255, round((v - 28) * 255 / 195)))
     gray = Image.merge("RGB", (r, g, b)).convert("L").point(lambda v: round(max(v, 170) * level))
     out = Image.merge("RGBA", (gray, gray, gray, a))
     out.save(dst)
@@ -171,12 +209,16 @@ def make_face(src: Path, rc_arg: str | None) -> None:
     if rc_ofl:
         (FONTS / "OFL-RobotoCondensed.txt").write_bytes(rc_ofl.read_bytes())
     DRAW.mkdir(parents=True, exist_ok=True)
-    # Bintang Gemini lebih tipis (cakupan piksel ~10% lebih sedikit), jadi dibuat ~20% lebih terang
-    # supaya terlihat setara dengan logo Claude.
+    # Bintang Gemini lebih tipis -> +20%; Codex/Other langsung dari sumber hi-res + BOX supaya
+    # ruang tengah Codex tetap bersih & kecerahan optik keempat ikon seimbang (review 3 juri v0.7.0).
     for prov, boost in (("claude", 1.0), ("gemini", 1.2)):
         src_logo = ROOT / "watch" / "resources" / "drawables" / f"logo_{prov}_48.png"
         mono_logo(src_logo, DRAW / f"logo_{prov}_mono.png", 18, 0.8 * boost)  # normal
         mono_logo(src_logo, DRAW / f"logo_{prov}_dim.png", 18, 0.35 * boost)  # basi / tertimpa jarum
+    for prov, lvl, dlvl, sharp in (("codex", 0.78, 0.34, True), ("other", 0.68, 0.30, False)):
+        src_logo = official_logo(prov, None)
+        mono_logo(src_logo, DRAW / f"logo_{prov}_mono.png", 18, lvl, Image.BOX, sharp)
+        mono_logo(src_logo, DRAW / f"logo_{prov}_dim.png", 18, dlvl, Image.BOX, sharp)
 
 
 def make_hairline(src: Path, logos: str | None) -> None:
@@ -191,11 +233,16 @@ def make_hairline(src: Path, logos: str | None) -> None:
     if ofl.exists():
         (fonts / "OFL.txt").write_bytes(ofl.read_bytes())
     # Logo 14 px = tinggi digit angka kuota 18 px (13 px); dari logo resmi resolusi tinggi dengan filter area
-    # (sumber 48 px + Lanczos bergerigi di 16 px). Gemini lebih terang karena bintangnya lebih tipis, sama dengan Cermin.
-    for prov, boost in (("claude", 1.0), ("gemini", 1.2)):
+    # (sumber 48 px + Lanczos bergerigi di 16 px). Kecerahan optik 4 keluarga diseimbangkan (review 3 juri).
+    for prov, lvl, dlvl, sharp in (
+        ("claude", 0.78, 0.34, False),
+        ("gemini", 0.78 * 1.2, 0.34 * 1.2, False),
+        ("codex", 0.74, 0.32, True),
+        ("other", 0.66, 0.29, False),
+    ):
         src_logo = official_logo(prov, logos)
-        mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 14, 0.78 * boost, Image.BOX)  # normal
-        mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 14, 0.34 * boost, Image.BOX)   # basi / tanpa data
+        mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 14, lvl, Image.BOX, sharp)
+        mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 14, dlvl, Image.BOX, sharp)
     hairline_icon(draw / "launcher_icon.png")
 
 

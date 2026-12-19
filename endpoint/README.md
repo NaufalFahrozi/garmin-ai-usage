@@ -32,7 +32,7 @@ Kedua method **`POST`** dan **`PUT`** diterima dengan perilaku identik (`pusher/
 
 **Request Body:**
 - JSON object valid (UTF-8), ukuran maksimal **2048 byte (2 KB)** (ditolak `413` jika melebihi, baik via `Content-Length` maupun streaming body).
-- Wajib berisi `"v": 1` dan `"t"` berupa angka (waktu cek T3, detik Unix). Object lain (mis. `{}`) ditolak `400 invalid_snapshot_schema`, jadi snapshot bagus yang tersimpan nggak bisa tertimpa data kosong.
+- Wajib berisi `"v": 1` dan `"t"` berupa angka (waktu cek T3, detik Unix). Opsional `"p"` (sejak v0.7.0): array maks 16 provider multi-akun, tiap elemen wajib berisi `i` (string `instanceId` 1..32), `d` (`"c"`/`"g"`/`"x"`/`"o"`), `n` (string nama 1..16), dan `k` (angka waktu cek). Object lain (mis. `{}`) ditolak `400 invalid_snapshot_schema`, jadi snapshot bagus yang tersimpan nggak bisa tertimpa data kosong.
 - Contoh payload (159 byte, data contoh karangan):
 
 ```json
@@ -141,7 +141,7 @@ Header jam yang masih baru jauh lebih pendek (~120–180 byte) dan memuat semua 
 | `let` | int > 0 | waktu error terakhir (Unix detik) |
 | `ver` | `[0-9A-Za-z._-]{1,16}` | versi app |
 | `wt` | int > 0 | jam jam tangan saat header dibuat (Unix detik); server menghitung `rx - wt` *(0.3.3+)* |
-| `nk` | `[cg][arw]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini, jenis `a` peringatan ambang 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90% (mis. `ca93`, `gr`) *(0.3.3+)* |
+| `nk` | `[cgxo][arw]` + persen 0..100 opsional | notifikasi terakhir: provider `c` Claude / `g` Gemini / `x` Codex / `o` Other, jenis `a` peringatan ambang 5h, `r` reset 5h, `w` reset 5h tapi 7d masih ≥ 90% (mis. `ca93`, `gr`, `xa85`) *(0.3.3+, `x`/`o` sejak 0.7.0)* |
 | `nt` | int > 0 | waktu notifikasi terakhir (jam jam tangan) *(0.3.3+)* |
 | `bs` | int 0..1e9 | jumlah background yang melewati request karena HP terputus *(0.3.3+)* |
 | `al`, `at` | `0`/`1`, int 50..100 | setelan Alerts (nyala/mati) dan ambangnya *(0.3.3+)* |

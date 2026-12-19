@@ -14,13 +14,13 @@ module Publish {
     const ID_GEMINI = 1;
     const ID_DATA = 2;
 
-    //! [sisa Claude 5h atau null, sisa Gemini 5h atau null, payload privat].
+    //! [sisa slot kiri 5h atau null, sisa slot kanan 5h atau null, payload privat v3].
     function values(snap as Dictionary?, now as Number) as Array {
         if (snap == null) {
             return [null, null, ""];
         }
-        // Encode sekali (dipakai juga sebagai payload privat), decode untuk indeks yang sama dengan watch face.
-        var payload = Quota.encode(snap);
+        var pair = Slots.resolvePair(snap);
+        var payload = Quota.encodeSlots(snap, pair[0], pair[1], Quota.FAM_CLAUDE, "CLAU", Quota.FAM_GEMINI, "GEMI");
         var d = Quota.decode(payload);
         if (d == null) {
             return [null, null, ""];

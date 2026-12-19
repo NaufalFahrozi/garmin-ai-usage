@@ -6,9 +6,13 @@
     <!-- Logo provider 28x28 RGBA. Sumber & catatan merek: watch/resources/drawables/LOGOS.md -->
     <bitmap id="LogoClaude" filename="logo_claude.png" scope="glance" />
     <bitmap id="LogoGemini" filename="logo_gemini.png" scope="glance" />
+    <bitmap id="LogoCodex" filename="logo_codex.png" scope="glance" />
+    <bitmap id="LogoOther" filename="logo_other.png" scope="glance" />
     <!-- Versi 48x48 untuk tengah gauge di tampilan penuh (nggak dimuat di glance). -->
     <bitmap id="LogoClaudeBig" filename="logo_claude_48.png" />
     <bitmap id="LogoGeminiBig" filename="logo_gemini_48.png" />
+    <bitmap id="LogoCodexBig" filename="logo_codex_48.png" />
+    <bitmap id="LogoOtherBig" filename="logo_other_48.png" />
     <!-- Ikon notifikasi 56x56 RGBA (ukuran native 1:1 fr165, 16-bpp + alpha plane), dibuat watch/tools/make-notif-icons.py. -->
     <bitmap id="NotifClaudeWarn" filename="notif_claude_warn.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
     <bitmap id="NotifClaudeCrit" filename="notif_claude_crit.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
@@ -20,4 +24,14 @@
     <bitmap id="NotifGeminiFull" filename="notif_gemini_full.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
     <bitmap id="NotifGeminiReset" filename="notif_gemini_reset.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
     <bitmap id="NotifGeminiResetW" filename="notif_gemini_resetw.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifCodexWarn" filename="notif_codex_warn.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifCodexCrit" filename="notif_codex_crit.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifCodexFull" filename="notif_codex_full.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifCodexReset" filename="notif_codex_reset.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifCodexResetW" filename="notif_codex_resetw.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifOtherWarn" filename="notif_other_warn.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifOtherCrit" filename="notif_other_crit.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifOtherFull" filename="notif_other_full.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifOtherReset" filename="notif_other_reset.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
+    <bitmap id="NotifOtherResetW" filename="notif_other_resetw.png" scope="background" automaticPalette="false" dithering="none" compress="true" />
 </drawables>
