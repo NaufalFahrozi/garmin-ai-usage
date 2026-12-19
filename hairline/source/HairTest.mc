@@ -79,11 +79,21 @@ function test_hair_clock_base(logger as Logger) as Boolean {
 
 (:test)
 function test_hair_group_left(logger as Logger) as Boolean {
-    // Kasus terlebar 4-char inline ("WWWW ~100", ~78 px) di slot 131 dan 259: tetap punya celah tengah >= 40 px
-    // dan jarak >= 50 px dari busur bezel (r=177 -> tepi kiri ~18 px).
-    var leftEdge = Hair.groupLeft(131, 78);
-    var leftRight = leftEdge + 78;
-    var rightLeft = Hair.groupLeft(259, 78);
-    return Hair.groupLeft(131, 40) == 111 && Hair.groupLeft(259, 41) == 239 && Hair.groupLeft(195, 0) == 195
-        && (rightLeft - leftRight) >= 40 && leftEdge >= 70;
+    return Hair.groupLeft(131, 40) == 111 && Hair.groupLeft(259, 41) == 239 && Hair.groupLeft(195, 0) == 195;
+}
+
+//! Tata letak kolom kuota tumpuk Hairline (Label-Top, 0 dot/bar tambahan, weekly <= 10% lewat warna label/logo):
+//! blok 34 px (236..269) tepat di tengah koridor jam (209) -> baris vital (~296): 27 px di atas, 27 px di bawah.
+(:test)
+function test_hair_stacked_clearances(logger as Logger) as Boolean {
+    var clockBottom = 209;
+    var yQuota = 270;
+    var logoTop = yQuota - 34;
+    var logoBottom = logoTop + 14;
+    var numTop = yQuota - 13;
+    var numBottom = yQuota - 1;
+    var vitalTop = 296;
+    return (logoTop - clockBottom) >= 24
+        && (numTop - logoBottom) >= 6
+        && (vitalTop - numBottom) >= 24;
 }

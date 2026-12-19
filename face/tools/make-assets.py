@@ -150,6 +150,22 @@ def official_logo(prov: str, folder: str | None) -> Image.Image:
     return sq
 
 
+def crit_logo(src: Path | Image.Image, dst: Path, size: int, resample=Image.BOX, sharpen_alpha: bool = False) -> None:
+    """Logo monokrom merah (#E5484D) untuk penanda sisa mingguan <= 10% di Hairline (alpha tetap murni)."""
+    im = (src if isinstance(src, Image.Image) else Image.open(src)).convert("RGBA").resize((size, size), resample)
+    _, _, _, a = im.split()
+    if sharpen_alpha:
+        a = a.point(lambda v: 0 if v < 28 else min(255, round((v - 28) * 255 / 195)))
+    out = Image.merge("RGBA", (
+        Image.new("L", (size, size), 0xE5),
+        Image.new("L", (size, size), 0x48),
+        Image.new("L", (size, size), 0x4D),
+        a,
+    ))
+    out.save(dst)
+    print(f"{dst.relative_to(ROOT)}: {size}x{size} merah #E5484D")
+
+
 def mono_logo(src: Path | Image.Image, dst: Path, size: int, level: float, resample=Image.LANCZOS, sharpen_alpha: bool = False) -> None:
     """Logo resmi -> abu-abu dengan kecerahan `level` (0..1) di atas hitam; alpha dipertahankan.
     resample=Image.BOX (rata-rata area) untuk sumber resolusi tinggi: tanpa ringing Lanczos di 14 px.
@@ -243,6 +259,7 @@ def make_hairline(src: Path, logos: str | None) -> None:
         src_logo = official_logo(prov, logos)
         mono_logo(src_logo, draw / f"logo_{prov}_mono.png", 14, lvl, Image.BOX, sharp)
         mono_logo(src_logo, draw / f"logo_{prov}_dim.png", 14, dlvl, Image.BOX, sharp)
+        crit_logo(src_logo, draw / f"logo_{prov}_crit.png", 14, Image.BOX, sharp)
     hairline_icon(draw / "launcher_icon.png")
 
 

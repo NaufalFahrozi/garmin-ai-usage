@@ -24,9 +24,10 @@ Full multi-provider & multi-account support (multiple Claude, Antigravity/Gemini
 ### Shared & watch faces (`shared/`, `face/`, `hairline/`)
 - Private complication payload **v3** (`3|t|f0|l0|k0|...|f1|l1|k1|...`) carries each slot's family code (`0..3`) and uppercase 1..4-character nickname tag (`Quota.families`, `Quota.tags`). `Quota.decode` remains backwards-compatible with v1 and v2.
 - Both **Cermin** and **Hairline** now ship with 4 balanced monochrome icon sets (Claude, Gemini, official OpenAI/Codex blossom, and a generic hexagon mark) rendered with clean 16-bpp alpha (`automaticPalette="false" dithering="none"`).
-- Design reviewed and unanimously approved (3/3 judges: Claude Opus + Gemini Helium + Gemini Neon):
-  - **Mixed-family slots** stay pure logos with zero text.
-  - **Same-family slots** (e.g. two Antigravity accounts side by side) replace the duplicate logo with crisp **4-character uppercase nicknames**: in-subdial Roboto Condensed Medium 13 px register labels on Cermin (respecting hand-collision swap, ≥7 px red-dot clearance, and AOD), and inline JetBrains Mono Medium 11 px labels on Hairline (matching `BPM`/`PWR`, keeping the weekly-critical red dot unobstructed, and preserved in AOD).
+- Design reviewed across independent 3-judge panels (Claude Opus + Gemini Helium + Gemini Neon) and finalized with owner feedback:
+  - **Mixed-family slots** stay pure logos with zero text (on Hairline, stacked symmetrically above the 5-hour numeral on the same vertical axis as same-family mode).
+  - **Same-family slots** (e.g. two Antigravity accounts side by side) replace the duplicate logo with crisp **4-character uppercase nicknames**: in-subdial Roboto Condensed Medium 13 px register labels on Cermin (respecting hand-collision swap, ≥7 px red-dot clearance, and AOD), and stacked JetBrains Mono Medium 11 px labels centered above the 5-hour numeral on Hairline (`27 px` clear above & below, zero extra dots/bars, preserved in AOD).
+  - **Hairline weekly-critical (`7d ≤ 10%`)**: signals cleanly by shifting the provider icon or 4-character label itself to crimson `#E5484D` (keeping the quota block 100% free of extra dots or divider bars).
 - New watch face simulator test states in `watch/build.mjs`: `--sample codex|other|same|samew`.
 
 ## [0.6.0] - 2026-12-18

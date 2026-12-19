@@ -19,18 +19,21 @@ class HairView extends WatchUi.WatchFace {
     const LV = [0x2EA066, 0xE5A23D, 0xE5484D];   // ok / warn / crit
     const DIM = [0x1D6642, 0x8C6120, 0xA83236];  // basi / perkiraan
 
-    // Garis dasar (baseline) tiap baris dan slot grup kuota (C ± SLOT).
+    // Garis dasar (baseline) tiap baris dan slot kolom kuota (C ± SLOT).
+    // Tata letak seragam (keputusan Nopal + review 3 juri v0.7.0): label/logo di atas, angka 5h tepat
+    // di bawahnya pada satu sumbu vertikal, 100% bersih tanpa dot/garis tambahan; sisa mingguan <= 10%
+    // ditandai lewat perubahan warna label/logo menjadi merah #E5484D.
+    // Koridor antara jam (209) dan baris vital (~296) = 87 px; blok 34 px (236..269) tepat di tengah
+    // (27 px di atas, 27 px di bawah).
     const Y_DATE = 104;
     const Y_CLOCK = 209;
-    const Y_QUOTA = 255;
+    const Y_QUOTA = 270;
     const Y_VITAL = 308;
     const SLOT = 64;
-    //! Pusat titik mingguan kritis di bawah baseline kuota: 10 px di bawah alas angka, 39 px di atas baris vital.
-    const WEEK_DY = 11;
     const LOGO = 14;
-    const LOGO_GAP = 6;
-    const TAG_TR = 1.0;
-    const TAG_GAP = 5;
+    const LOGO_DY = 34;     // top logo = Y_QUOTA - 34 = 236 (236..250, 7 px di atas puncak angka 257)
+    const TAG_DY = 22;      // baseline tag = Y_QUOTA - 22 = 248 (optik sejajar dengan pusat logo 243)
+    const TAG_TR = 1.4;
 
     var _data as FaceData;
     var _awake as Boolean = true;
@@ -55,12 +58,16 @@ class HairView extends WatchUi.WatchFace {
         _logo = [
             WatchUi.loadResource(Rez.Drawables.LogoClaude) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoClaudeDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoClaudeCrit) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoGemini) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoGeminiDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoGeminiCrit) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoCodex) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoCodexDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoCodexCrit) as WatchUi.BitmapResource,
             WatchUi.loadResource(Rez.Drawables.LogoOther) as WatchUi.BitmapResource,
-            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource
+            WatchUi.loadResource(Rez.Drawables.LogoOtherDim) as WatchUi.BitmapResource,
+            WatchUi.loadResource(Rez.Drawables.LogoOtherCrit) as WatchUi.BitmapResource
         ];
     }
 
@@ -212,33 +219,30 @@ class HairView extends WatchUi.WatchFace {
         dc.fillCircle(cx, mid + gap, aod ? 2.5 : 3.0);
     }
 
-    //! Grup logo monokrom 14 px (atau tag 4 huruf inline saat 2 slot 1 keluarga, keputusan juri 3/3 Opt A)
-    //! + angka sisa 5 jam di slot cx ± SLOT. Sisa mingguan <= 10%: titik merah di tengah slot tepat di
-    //! bawah grup (Y_QUOTA + WEEK_DY, tanpa tabrakan). Always-on: angka & tag abu redup.
+    //! Kolom kuota terpusat di sx = cx ± SLOT: logo monokrom 14 px (atau tag 4 huruf saat 2 slot 1 keluarga)
+    //! di atas, angka sisa 5 jam tepat di bawahnya pada sumbu yang sama — tanpa dot/garis tambahan.
+    //! Sisa mingguan <= 10%: label/logo menyala merah #E5484D (redup saat basi; selalu abu di always-on).
     function drawQuota(dc as Graphics.Dc, cx as Number, y as Number, side as Number, v as Number,
             est as Boolean, week as Number, stale as Boolean, aod as Boolean,
             famIdx as Number, tag as String, useTag as Boolean) as Void {
         var none = v < 0;
         var txt = none ? "--" : ((est ? "~" : "") + v.format("%d"));
-        var w = dc.getTextWidthInPixels(txt, _fNum);
         var sx = cx + (side == 0 ? -SLOT : SLOT);
-        var nx;
+        var weekCrit = !aod && !none && week >= 0 && week <= 10;
+
         if (useTag) {
-            var tw = Ink.trackedWidth(dc, _fLbl, tag, TAG_TR);
-            var x = Hair.groupLeft(sx, (tw + TAG_GAP + w + 0.5).toNumber());
             var tagCol;
             if (aod) {
                 tagCol = none ? 0x3E3E3E : (stale ? 0x4A4A47 : 0x686C72);
+            } else if (weekCrit) {
+                tagCol = (stale || est) ? DIM[2] : LV[2];
             } else {
                 tagCol = (none || stale) ? 0x55585E : 0x80848A;
             }
-            Ink.trackedAt(dc, x, y, _fLbl, tag, tagCol, TAG_TR);
-            nx = (x + tw + TAG_GAP + 0.5).toNumber();
+            Ink.tracked(dc, sx, y - TAG_DY, _fLbl, [tag], [tagCol], TAG_TR);
         } else {
-            var x = Hair.groupLeft(sx, LOGO + LOGO_GAP + w);
-            // Digit 18 px menempati y-13..y-1; logo 14 px y-14..y-1, jadi alas logo rata dengan alas angka.
-            dc.drawBitmap(x, y - LOGO, _logo[famIdx * 2 + ((none || stale || aod) ? 1 : 0)]);
-            nx = x + LOGO + LOGO_GAP;
+            var variant = (none || stale || aod) ? 1 : (weekCrit ? 2 : 0);
+            dc.drawBitmap(sx - LOGO / 2, y - LOGO_DY, _logo[famIdx * 3 + variant]);
         }
 
         var col;
@@ -252,11 +256,7 @@ class HairView extends WatchUi.WatchFace {
             col = v <= 30 ? LV[Dial.level(v)] : 0xDCDCD8;
         }
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
-        Ink.textB(dc, nx, y, _fNum, txt, Graphics.TEXT_JUSTIFY_LEFT);
-        if (!aod && !none && week >= 0 && week <= 10) {
-            dc.setColor(LV[2], Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(sx, y + WEEK_DY, 3);
-        }
+        Ink.textB(dc, sx, y, _fNum, txt, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     //! "62 BPM   78 PWR" di-center: angka 16 px (sedikit lebih redup dari angka kuota, supaya kuota tetap
