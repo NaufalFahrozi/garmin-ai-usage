@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img" aria-label="Anatomy of the T3 Gauge Face (Cermin) chronograph watch face on Forerunner 165">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img" aria-label="Anatomy of the T3 Gauge Caliber chronograph watch face on Forerunner 165">
   <defs>
     <clipPath id="oledClip">
       <circle cx="195.0" cy="195.0" r="195" />
@@ -15,15 +15,15 @@
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .dial-mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .dial-cond { font-family: "Roboto Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    .lbl-title { fill: #1F2328; font-size: 13px; font-weight: 600; }
-    .lbl-sub { fill: #57606A; font-size: 11px; }
-    .leader { fill: none; stroke: #8C959F; stroke-width: 1; }
-    .anchor { fill: #57606A; }
+    .lbl-title { fill: #E6EDF3; font-size: 13px; font-weight: 600; }
+    .lbl-sub { fill: #8B949E; font-size: 11px; }
+    .leader { fill: none; stroke: #6E7681; stroke-width: 1; }
+    .anchor { fill: #8B949E; }
     .anchor-dial { fill: #E6EDF3; stroke: #000000; stroke-width: 1.5; }
-    .anchor-ring { fill: none; stroke: #FFFFFF; stroke-width: 1.25; }
-    .legend-box { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: 1; }
-    .legend-txt { fill: #57606A; font-size: 11px; }
-    .legend-hl { fill: #1F2328; font-weight: 600; }
+    .anchor-ring { fill: none; stroke: #E6EDF3; stroke-width: 1.25; }
+    .legend-box { fill: #161B22; stroke: #30363D; stroke-width: 1; }
+    .legend-txt { fill: #C9D1D9; font-size: 11px; }
+    .legend-hl { fill: #E6EDF3; font-weight: 600; }
 
     .ecg-sweep {
       stroke-dasharray: 22 100;
@@ -70,11 +70,11 @@
   </style>
 
   <!-- Forerunner 165 dark bezel & circular AMOLED face -->
-  <circle cx="490" cy="166" r="144" fill="#E5E7EB" stroke="#D0D7DE" stroke-width="1.5" />
+  <circle cx="490" cy="166" r="144" fill="#21262D" stroke="#30363D" stroke-width="1.5" />
   <circle cx="490" cy="166" r="138" fill="#0D0F12" stroke="#1F242A" stroke-width="1" />
   <circle cx="490" cy="166" r="134" fill="#000000" />
 
-  <!-- Authentic Cermin chronograph watch face (native 390x390 scaled cleanly to OLED) -->
+  <!-- Authentic Caliber chronograph watch face (native 390x390 scaled cleanly to OLED) -->
   <g transform="translate(490.00, 166.00) scale(0.687179) translate(-195.0, -195.0)" clip-path="url(#oledClip)">
     <circle cx="195.0" cy="195.0" r="193" fill="none" stroke="#222222" stroke-width="1" />
     <line x1="214.23" y1="12.01" x2="214.86" y2="6.04" stroke="#686868" stroke-width="1.2" />

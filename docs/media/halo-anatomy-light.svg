@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img" aria-label="Anatomy of the T3 Gauge Hairline watch face on Garmin Forerunner 165: fixed-cell 24-hour clock, thin bezel quota arcs with hollow beads, unified Label-Top provider slots, color-coded weekly alert, and live heart rate and battery">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img" aria-label="Anatomy of the T3 Gauge Halo watch face on Garmin Forerunner 165: fixed-cell 24-hour clock, thin bezel quota arcs with hollow beads, unified Label-Top provider slots, color-coded weekly alert, and live heart rate and battery">
   <style>
     .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
     .mono { font-family: "JetBrains Mono", "Segoe UI", ui-monospace, SFMono-Regular, Menlo, sans-serif; font-feature-settings: "zero" 0; }
     .clk { font-family: "Segoe UI Light", "Helvetica Neue", Arial, sans-serif; font-weight: 300; }
-    .c-title { fill: #E6EDF3; font-size: 12.2px; font-weight: 600; }
-    .c-sub { fill: #8B949E; font-size: 10.4px; }
-    .leader { fill: none; stroke: #6E7681; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
-    .pill { fill: #161B22; stroke: #30363D; stroke-width: 1; }
-    .pill-txt { fill: #C9D1D9; font-size: 10.2px; }
-    .pill-hl { fill: #E6EDF3; font-weight: 600; }
+    .c-title { fill: #1F2328; font-size: 12.2px; font-weight: 600; }
+    .c-sub { fill: #57606A; font-size: 10.4px; }
+    .leader { fill: none; stroke: #8C959F; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+    .pill { fill: #F6F8FA; stroke: #D0D7DE; stroke-width: 1; }
+    .pill-txt { fill: #57606A; font-size: 10.2px; }
+    .pill-hl { fill: #1F2328; font-weight: 600; }
     .colon { animation: colonPulse 2.4s ease-in-out infinite; }
     @media (prefers-reduced-motion: reduce) {
       .colon { animation: none; }
@@ -20,8 +20,8 @@
   </style>
 
   <!-- Watch bezel + OLED screen -->
-  <circle cx="490.0" cy="166.0" r="144.0" fill="#21262D" stroke="#30363D" stroke-width="1.2" />
-  <circle cx="490.0" cy="166.0" r="139.5" fill="#161B22" />
+  <circle cx="490.0" cy="166.0" r="144.0" fill="#E5E7EB" stroke="#D0D7DE" stroke-width="1.2" />
+  <circle cx="490.0" cy="166.0" r="139.5" fill="#D8DEE4" />
   <circle cx="490.0" cy="166.0" r="134.0" fill="#000000" />
 
   <!-- Bezel tracks (0..100%) + ticks + active arcs + hollow beads -->
@@ -63,7 +63,7 @@
   <!-- Callouts -->
     <g>
       <polyline class="leader" points="450.8,100.7 344.0,60.0 290.0,60.0" />
-      <circle cx="450.8" cy="100.7" r="2.7" fill="#8B949E" />
+      <circle cx="450.8" cy="100.7" r="2.7" fill="#57606A" />
       <text class="sans c-title" x="282.0" y="57.0" text-anchor="end">Day, date &amp; stale age</text>
       <text class="sans c-sub" x="282.0" y="72.0" text-anchor="end">Amber 46M suffix when any slot &gt; 30m</text>
     </g>
@@ -81,13 +81,13 @@
     </g>
     <g>
       <polyline class="leader" points="577.3,152.9 642.0,76.0 690.0,76.0" />
-      <circle cx="577.3" cy="152.9" r="2.7" fill="#8B949E" />
+      <circle cx="577.3" cy="152.9" r="2.7" fill="#57606A" />
       <text class="sans c-title" x="698.0" y="73.0" text-anchor="start">Fixed-cell 24h clock</text>
       <text class="sans c-sub" x="698.0" y="88.0" text-anchor="start">JetBrains Mono Light · centered colon</text>
     </g>
     <g>
       <polyline class="leader" points="547.0,207.2 646.0,174.0 690.0,174.0" />
-      <circle cx="547.0" cy="207.2" r="2.7" fill="#8B949E" />
+      <circle cx="547.0" cy="207.2" r="2.7" fill="#57606A" />
       <text class="sans c-title" x="698.0" y="171.0" text-anchor="start">Unified Label-Top slots</text>
       <text class="sans c-sub" x="698.0" y="186.0" text-anchor="start">Logo or 4-char nickname · 27 px clean air</text>
     </g>

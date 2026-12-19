@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the theme-aware README watch face schematics docs/media/face-anatomy-{dark,light}.svg.
+"""Generate the theme-aware README Caliber watch face schematics docs/media/caliber-anatomy-{dark,light}.svg.
 
-  python docs/tools/make_face_svgs.py
+  python docs/tools/make_caliber_svgs.py
 """
 import base64
 import math
@@ -9,10 +9,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 CLAUDE_MONO_B64 = base64.b64encode(
-    (REPO / "face" / "resources" / "drawables" / "logo_claude_mono.png").read_bytes()
+    (REPO / "caliber" / "resources" / "drawables" / "logo_claude_mono.png").read_bytes()
 ).decode("ascii")
 GEMINI_MONO_B64 = base64.b64encode(
-    (REPO / "face" / "resources" / "drawables" / "logo_gemini_mono.png").read_bytes()
+    (REPO / "caliber" / "resources" / "drawables" / "logo_gemini_mono.png").read_bytes()
 ).decode("ascii")
 
 # Canvas & watch bezel geometry (viewBox 0 0 980 390)
@@ -20,9 +20,9 @@ W, H = 980, 390
 CX, CY = 490.0, 166.0
 R_BEZEL = 144.0
 R_OLED = 134.0
-SCALE = R_OLED / 195.0  # native 390x390 Cermin dial -> 268x268 OLED
+SCALE = R_OLED / 195.0  # native 390x390 Caliber dial -> 268x268 OLED
 
-# Cermin palette (from docs/desain-watchface.md & face/source/T3FaceView.mc)
+# Caliber palette (from docs/desain-watchface.md & caliber/source/T3FaceView.mc)
 C_DIAL = 195.0
 WEEK_DOT_DY = 14.0  # weekly critical dot: pixels below the subdial centre (T3FaceView.drawSub)
 RH = "#F2F2EE"
@@ -333,7 +333,7 @@ def build_svg(mode: str) -> str:
     # Right 3 -> just off the right end of 10-bar battery meter (10th bar ends at x=231)
     r3_tx, r3_ty = to_svg(237.0, 282.0)
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Anatomy of the T3 Gauge Face (Cermin) chronograph watch face on Forerunner 165">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Anatomy of the T3 Gauge Caliber chronograph watch face on Forerunner 165">
   <defs>
     <clipPath id="oledClip">
       <circle cx="{C_DIAL}" cy="{C_DIAL}" r="195" />
@@ -409,7 +409,7 @@ def build_svg(mode: str) -> str:
   <circle cx="{CX:.0f}" cy="{CY:.0f}" r="{R_OLED + 4:.0f}" fill="#0D0F12" stroke="#1F242A" stroke-width="1" />
   <circle cx="{CX:.0f}" cy="{CY:.0f}" r="{R_OLED:.0f}" fill="#000000" />
 
-  <!-- Authentic Cermin chronograph watch face (native 390x390 scaled cleanly to OLED) -->
+  <!-- Authentic Caliber chronograph watch face (native 390x390 scaled cleanly to OLED) -->
   <g transform="translate({CX:.2f}, {CY:.2f}) scale({SCALE:.6f}) translate(-{C_DIAL}, -{C_DIAL})" clip-path="url(#oledClip)">
 {render_dial_base()}
 {render_subdial(106.0, CLAUDE_5H, CLAUDE_7D, CLAUDE_MONO_B64, 0.82)}
@@ -474,7 +474,7 @@ def build_svg(mode: str) -> str:
 
 def main() -> None:
     for mode in ("dark", "light"):
-        out = REPO / "docs" / "media" / f"face-anatomy-{mode}.svg"
+        out = REPO / "docs" / "media" / f"caliber-anatomy-{mode}.svg"
         out.write_text(build_svg(mode), encoding="utf-8", newline="\n")
         print("Wrote", out)
 

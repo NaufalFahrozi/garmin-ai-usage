@@ -12,12 +12,12 @@
 //   node watch/build.mjs --run      # build lalu jalankan di simulator (simulator harus sudah terbuka)
 //   node watch/build.mjs --profile  # build dengan profiling (-k): jam asli menulis GARMIN/APPS/LOGS/T3GAUGE.PRF
 //   node watch/build.mjs --test     # build dengan unit test (--unit-test) ke bin/T3Gauge-test.prg (dipakai watch/test.mjs)
-//   node watch/build.mjs --face     # build watch face Cermin (face/) ke bin/T3GaugeFace.prg
-//   node watch/build.mjs --hairline # build watch face Hairline (hairline/) ke bin/T3GaugeHairline.prg
-//   node watch/build.mjs --face --sample <state> [--clock HHMM] [--run]
-//                                   # watch face berisi data contoh simulator ke bin/T3GaugeFace-sample.prg
-//                                   # (nggak pernah menimpa T3GaugeFace.prg rilis; --hairline sama, ke
-//                                   # bin/T3GaugeHairline-sample.prg). --clock mematok jam contoh.
+//   node watch/build.mjs --caliber  # build watch face Caliber (caliber/) ke bin/T3GaugeCaliber.prg (alias: --face)
+//   node watch/build.mjs --halo     # build watch face Halo (halo/) ke bin/T3GaugeHalo.prg (alias: --hairline)
+//   node watch/build.mjs --caliber --sample <state> [--clock HHMM] [--run]
+//                                   # watch face berisi data contoh simulator ke bin/T3GaugeCaliber-sample.prg
+//                                   # (nggak pernah menimpa T3GaugeCaliber.prg rilis; --halo sama, ke
+//                                   # bin/T3GaugeHalo-sample.prg). --clock mematok jam contoh.
 //
 // Env (atau isi watch/.env):
 //   SNAPSHOT_URL   https://<endpoint>/api/usage
@@ -35,8 +35,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Watch face: folder proyek + nama PRG. Keduanya memakai face-shared/ + shared/ dan data contoh yang sama.
 export const FACES = {
-  face: { dir: 'face', prg: 'T3GaugeFace' },
-  hairline: { dir: 'hairline', prg: 'T3GaugeHairline' },
+  caliber: { dir: 'caliber', prg: 'T3GaugeCaliber' },
+  halo: { dir: 'halo', prg: 'T3GaugeHalo' },
 };
 // Data contoh watch face (angka karangan, persen TERPAKAI seperti snapshot; waktu relatif saat build).
 // [ageMin, c5u, c5rMin, c7u, c7rMin, g5u, g5rMin, g7u, g7rMin, hr, batt, jam HHMM, detik (-1 = tanpa jarum detik)]
@@ -60,14 +60,14 @@ if (MAIN) main();
 
 function main() {
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
-    console.log('Pakai: node watch/build.mjs [--face|--hairline [--sample <state> [--clock HHMM]]] [--run] [--profile] [--test]');
+    console.log('Pakai: node watch/build.mjs [--caliber|--halo [--sample <state> [--clock HHMM]]] [--run] [--profile] [--test]');
     console.log('  --run       Setelah build, luncurkan T3Gauge.prg ke Connect IQ simulator');
     console.log('  --profile   Build dengan profiling (monkeyc -k); di jam asli menghasilkan GARMIN/APPS/LOGS/T3GAUGE.PRF');
     console.log('              (tarik pakai node watch/logs.mjs, buka di simulator: File > View Profiler > Load)');
     console.log('  --test      Build dengan unit test (monkeyc --unit-test) ke bin/T3Gauge-test.prg; jalankan lewat node watch/test.mjs');
-    console.log('  --face      Build watch face Cermin (folder face/) ke bin/T3GaugeFace.prg (tanpa token: data dari complication app)');
-    console.log('  --hairline  Build watch face Hairline (folder hairline/) ke bin/T3GaugeHairline.prg');
-    console.log(`  --sample S  (dengan --face/--hairline) data contoh untuk simulator ke bin/<prg>-sample.prg: ${Object.keys(SAMPLES).join(', ')}`);
+    console.log('  --caliber   Build watch face Caliber (folder caliber/) ke bin/T3GaugeCaliber.prg (alias: --face)');
+    console.log('  --halo      Build watch face Halo (folder halo/) ke bin/T3GaugeHalo.prg (alias: --hairline)');
+    console.log(`  --sample S  (dengan --caliber/--halo) data contoh untuk simulator ke bin/<prg>-sample.prg: ${Object.keys(SAMPLES).join(', ')}`);
     console.log('  --clock HHMM (dengan --sample) patok jam contoh, misalnya 1111 atau 0000');
     console.log('Env (atau isi watch/.env): SNAPSHOT_URL, READ_TOKEN, CIQ_DEV_KEY, NOTIFY, CIQ_SDK, CIQ_DEVICE');
     process.exit(0);
@@ -80,8 +80,8 @@ function main() {
   if (!sdk || !existsSync(sdk)) fail('SDK Connect IQ nggak ketemu; set CIQ_SDK.');
   if (!key || !existsSync(key)) fail('Developer key nggak ketemu; set CIQ_DEV_KEY ke file .der (di luar repo).');
 
-  if (process.argv.includes('--face') || process.argv.includes('--hairline')) buildFace(sdk, key, device);
-  if (process.argv.includes('--sample')) fail('--sample cuma berlaku dengan --face atau --hairline.');
+  if (['--caliber', '--face', '--halo', '--hairline'].some((f) => process.argv.includes(f))) buildFace(sdk, key, device);
+  if (process.argv.includes('--sample')) fail('--sample cuma berlaku dengan --caliber atau --halo.');
 
   const url = process.env.SNAPSHOT_URL || '';
   const token = process.env.READ_TOKEN || '';
@@ -126,13 +126,14 @@ function main() {
 }
 
 //! Opsi build watch face dari argv: { target, state, clock, out, unit } atau { error }. target = kunci FACES
-//! (--face = Cermin, --hairline = Hairline). state null = rilis. Nilai --sample dicek dari posisinya (bukan
+//! (--caliber / --face = Caliber, --halo / --hairline = Halo). state null = rilis. Nilai --sample dicek dari posisinya (bukan
 //! dari isinya), jadi "--sample" tanpa nilai yang valid gagal, bukan diam-diam jadi build rilis. Build sample
 //! selalu ke file terpisah supaya PRG rilis nggak berisi data contoh. clock = HHMM dari --clock (-1 = jam sampel).
 export function faceOptions(argv) {
-  const both = argv.includes('--face') && argv.includes('--hairline');
-  if (both) return { error: 'Pilih salah satu: --face atau --hairline' };
-  const target = argv.includes('--hairline') ? 'hairline' : 'face';
+  const isCaliber = argv.includes('--caliber') || argv.includes('--face');
+  const isHalo = argv.includes('--halo') || argv.includes('--hairline');
+  if (isCaliber && isHalo) return { error: 'Pilih salah satu: --caliber atau --halo' };
+  const target = isHalo ? 'halo' : 'caliber';
   const unit = argv.includes('--test');
   const si = argv.indexOf('--sample');
   let state = null;

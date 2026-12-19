@@ -2,6 +2,13 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-19
+
+Renamed both watch faces from internal design codenames to their proper product names: **T3 Gauge Caliber** (formerly "Cermin" / `T3 Gauge Face`) and **T3 Gauge Halo** (formerly "Hairline" / `T3 Gauge Hairline`).
+
+- **Watch faces &amp; PRGs:** `AppName` updated to `T3 Gauge Caliber` (`caliber/` -> `T3GaugeCaliber.prg`) and `T3 Gauge Halo` (`halo/` -> `T3GaugeHalo.prg`). Both UUIDs are unchanged, and `watch/install.mjs` automatically cleans up legacy `T3GaugeFace.prg` and `T3GaugeHairline.prg` on sideload so updates replace cleanly in place.
+- **CLI &amp; docs:** primary flags are now `--caliber` and `--halo` across `watch/build.mjs`, `watch/install.mjs`, and `watch/test.mjs` (`--face` and `--hairline` remain as backwards-compatible aliases). Regenerated anatomy &amp; architecture SVGs (`caliber-anatomy-*.svg`, `halo-anatomy-*.svg`, `architecture-*.svg`), renamed watch face screenshots (`caliber-*.png`, `halo-*.png`), and updated `README.md` and design docs.
+
 ## [0.7.0] - 2026-12-19
 
 Full multi-provider & multi-account support (multiple Claude, Antigravity/Gemini, Codex/OpenAI, and generic providers), an on-watch Left/Right slot picker, 4-character same-family register labels on both watch faces, and Hairline's unified Label-Top stacked layout with color-coded weekly alerts. Verified on a real Garmin Forerunner 165 (`fw 29.52`, Connect IQ `5.2.0`): app background peak RAM `29.5 KB / 60 KB`, glance `34.2 KB / 60 KB`, app `57.7 KB / 764 KB`, `0` crashes; plus 204 automated tests (70 Node + 59 endpoint + 18 app + 28 Cermin + 29 Hairline) and simulator visual verification.

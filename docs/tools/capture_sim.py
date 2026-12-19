@@ -9,10 +9,10 @@ PrintWindow (works in the background), and cuts the watch out on a transparent 5
 simulator.ini is backed up, set to UseHttpsRequirements=0 for the local http server, and restored.
 
   python docs/tools/capture_sim.py                       # all README screenshots -> docs/screenshots
-  SS_FACE=1 python docs/tools/capture_sim.py             # also capture T3 Gauge Face shots (face-*.png)
-  SS_HAIRLINE=1 python docs/tools/capture_sim.py         # also capture T3 Gauge Hairline shots (hairline-*.png)
+  SS_CALIBER=1 python docs/tools/capture_sim.py          # also capture T3 Gauge Caliber shots (caliber-*.png)
+  SS_HALO=1 python docs/tools/capture_sim.py             # also capture T3 Gauge Halo shots (halo-*.png)
   SS_ONLY=app.png,glance.png python docs/tools/capture_sim.py
-  SS_ONLY=face-normal.png,face-aod.png SS_FACE=1 python docs/tools/capture_sim.py
+  SS_ONLY=caliber-normal.png,caliber-aod.png SS_CALIBER=1 python docs/tools/capture_sim.py
   SS_OUT=<folder> SS_EXTRA=1 python docs/tools/capture_sim.py   # also extra check shots (x-*.png)
   SS_RAW=1 ...                                            # watch faces: also <name>-raw.png, the 390x390 display at 1:1
                                                           # (lit pixels of always-on shots are printed)
@@ -183,15 +183,16 @@ def prepare_variant(name: str, *, remove_glance: bool = False, page: int = 0,
 
 # Watch faces: screenshot prefix -> (build.mjs flag, project folder, PRG name, view file, sample clock for AOD).
 FACES = {
-    "face": ("--face", "face", "T3GaugeFace", "T3FaceView.mc", 1009),
-    "hairline": ("--hairline", "hairline", "T3GaugeHairline", "HairView.mc", 2348),
+    "caliber": ("--caliber", "caliber", "T3GaugeCaliber", "T3FaceView.mc", 1009),
+    "halo": ("--halo", "halo", "T3GaugeHalo", "HairView.mc", 2348),
 }
+FACE_ENV_ALIASES = {"caliber": ("SS_CALIBER", "SS_FACE"), "halo": ("SS_HALO", "SS_HAIRLINE")}
 FACE_STATES = ["normal", "low", "weekly", "stale", "gstale", "est", "empty", "codex", "same", "samew"]
 FACE_EXTRA_STATES = ["other"]
 
 
-def build_face_sample(state: str, out_prg: Path, kind: str = "face", clock: str | None = None) -> None:
-    """Build <prg>-sample.prg via watch/build.mjs --face|--hairline --sample <state> and copy to out_prg."""
+def build_face_sample(state: str, out_prg: Path, kind: str = "caliber", clock: str | None = None) -> None:
+    """Build <prg>-sample.prg via watch/build.mjs --caliber|--halo --sample <state> and copy to out_prg."""
     flag, _, prg, _, _ = FACES[kind]
     out_prg.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
@@ -205,7 +206,7 @@ def build_face_sample(state: str, out_prg: Path, kind: str = "face", clock: str 
     shutil.copy2(REPO / "watch" / "bin" / f"{prg}-sample.prg", out_prg)
 
 
-def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path, kind: str = "face") -> None:
+def build_face_aod_variant(sdk: Path, dev_key: str, out_prg: Path, kind: str = "caliber") -> None:
     """Build a temporary watch face variant forced into Always-On (sleep) mode with normal sample data."""
     _, folder, _, view_file, clock = FACES[kind]
     vdir = TEMP_ROOT / "variants" / f"{kind}_aod"
@@ -519,7 +520,7 @@ def main():
     raw_too = os.environ.get("SS_RAW") == "1"
     need_face_names = []
     for kind in FACES:
-        want = os.environ.get(f"SS_{kind.upper()}") == "1" or any(n.startswith(f"{kind}-") for n in only)
+        want = any(os.environ.get(k) == "1" for k in FACE_ENV_ALIASES[kind]) or any(n.startswith(f"{kind}-") for n in only)
         states = FACE_STATES + (FACE_EXTRA_STATES if only else [])
         targets = [f"{kind}-{s}.png" for s in states] + [f"{kind}-aod.png"]
         need_face_names += [n for n in targets if want and (not only or n in only)]
@@ -547,7 +548,7 @@ def main():
         print("All 7 temporary app PRGs compiled with 0 errors!")
 
     for out_name in need_face_names:
-        key = out_name[:-4]  # face-normal, hairline-aod, ...
+        key = out_name[:-4]  # caliber-normal, halo-aod, ...
         kind, state = key.split("-", 1)
         prg = TEMP_ROOT / "bin" / f"{key}.prg"
         if state == "aod":
@@ -626,7 +627,7 @@ def main():
                 disp.save(OUT_DIR / (out_name[:-4] + "-raw.png"))
                 print(f"  {out_name[:-4]}-raw.png: lit pixels {lit:.2f}% of the round display")
 
-        # Watch face shots (SS_FACE=1 / SS_HAIRLINE=1 or SS_ONLY=face-... / hairline-...)
+        # Watch face shots (SS_CALIBER=1 / SS_HALO=1 or SS_ONLY=caliber-... / halo-...)
         for out_name in need_face_names:
             snap_and_save(out_name[:-4], None, out_name, clear=False, wait_sec=3.0)
 

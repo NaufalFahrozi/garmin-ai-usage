@@ -59,7 +59,7 @@ THEMES = {
 
 def build_svg(mode: str) -> str:
     t = THEMES[mode]
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 336" width="980" height="336" role="img" aria-label="T3 Gauge architecture pipeline from T3 Code on laptop to Watch App, Private Complication, and the Cermin and Hairline Watch Faces on Garmin Forerunner 165">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 336" width="980" height="336" role="img" aria-label="T3 Gauge architecture pipeline from T3 Code on laptop to Watch App, Private Complication, and the Caliber and Halo Watch Faces on Garmin Forerunner 165">
   <style>
     .sans {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
     .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
@@ -276,8 +276,8 @@ def build_svg(mode: str) -> str:
     <line class="ico" x1="12" y1="12" x2="9.2" y2="15.4" />
     <line class="ico-tc" x1="12" y1="12" x2="16.4" y2="8.2" />
   </g>
-  <text class="sans title" x="473" y="220" text-anchor="middle">Watch Faces (Cermin · Hairline)</text>
-  <text class="mono sub" x="473" y="236" text-anchor="middle">T3GaugeFace.prg · T3GaugeHairline.prg</text>
+  <text class="sans title" x="473" y="220" text-anchor="middle">Watch Faces (Caliber · Halo)</text>
+  <text class="mono sub" x="473" y="236" text-anchor="middle">T3GaugeCaliber.prg · T3GaugeHalo.prg</text>
   <text class="sans meta" x="473" y="252" text-anchor="middle">4 families · 4-char tags · 0 extra fetches</text>
 
   <!-- Link Sensor (Left -> Center): Garmin Native Complications (x=246 -> 342, y=219) -->

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the theme-aware README Hairline watch face schematics docs/media/hairline-anatomy-{dark,light}.svg.
+"""Generate the theme-aware README Halo watch face schematics docs/media/halo-anatomy-{dark,light}.svg.
 
-  python docs/tools/make_hairline_svgs.py
+  python docs/tools/make_halo_svgs.py
 """
 import base64
 import math
@@ -9,10 +9,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 CLAUDE_CRIT_B64 = base64.b64encode(
-    (REPO / "hairline" / "resources" / "drawables" / "logo_claude_crit.png").read_bytes()
+    (REPO / "halo" / "resources" / "drawables" / "logo_claude_crit.png").read_bytes()
 ).decode("ascii")
 GEMINI_MONO_B64 = base64.b64encode(
-    (REPO / "hairline" / "resources" / "drawables" / "logo_gemini_mono.png").read_bytes()
+    (REPO / "halo" / "resources" / "drawables" / "logo_gemini_mono.png").read_bytes()
 ).decode("ascii")
 
 # Canvas & watch bezel geometry (viewBox 0 0 980 390 — matches face-anatomy SVGs 1:1)
@@ -23,7 +23,7 @@ R_OLED = 134.0
 SCALE = R_OLED / 195.0
 C_DIAL = 195.0
 
-# Hairline palette (from hairline/source/HairView.mc)
+# Halo palette (from halo/source/HairView.mc)
 RH = "#F2F2EE"
 LV_OK = "#2EA066"
 LV_WARN = "#E5A23D"
@@ -154,7 +154,7 @@ def build_svg(mode: str) -> str:
                 "Live HR &amp; watch battery", "Native Garmin complications · 0 extra fetches", "start", "#D97757", t),
     ])
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Anatomy of the T3 Gauge Hairline watch face on Garmin Forerunner 165: fixed-cell 24-hour clock, thin bezel quota arcs with hollow beads, unified Label-Top provider slots, color-coded weekly alert, and live heart rate and battery">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Anatomy of the T3 Gauge Halo watch face on Garmin Forerunner 165: fixed-cell 24-hour clock, thin bezel quota arcs with hollow beads, unified Label-Top provider slots, color-coded weekly alert, and live heart rate and battery">
   <style>
     .sans {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
     .mono {{ font-family: "JetBrains Mono", "Segoe UI", ui-monospace, SFMono-Regular, Menlo, sans-serif; font-feature-settings: "zero" 0; }}
@@ -230,7 +230,7 @@ def build_svg(mode: str) -> str:
 
 def main() -> None:
     for mode in ("dark", "light"):
-        out = REPO / "docs" / "media" / f"hairline-anatomy-{mode}.svg"
+        out = REPO / "docs" / "media" / f"halo-anatomy-{mode}.svg"
         out.write_text(build_svg(mode), encoding="utf-8", newline="\n")
         print("Wrote", out)
 

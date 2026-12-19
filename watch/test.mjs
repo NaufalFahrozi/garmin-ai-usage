@@ -12,10 +12,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  console.log('Pakai: node watch/test.mjs [--face|--hairline]');
+  console.log('Pakai: node watch/test.mjs [--caliber|--halo]');
   console.log('  Build watch/bin/T3Gauge-test.prg (--unit-test) lalu jalankan semua (:test) di simulator.');
-  console.log('  --face      unit test watch face Cermin (face/) ke bin/T3GaugeFace-test.prg');
-  console.log('  --hairline  unit test watch face Hairline (hairline/) ke bin/T3GaugeHairline-test.prg');
+  console.log('  --caliber   unit test watch face Caliber (caliber/) ke bin/T3GaugeCaliber-test.prg (alias: --face)');
+  console.log('  --halo      unit test watch face Halo (halo/) ke bin/T3GaugeHalo-test.prg (alias: --hairline)');
   process.exit(0);
 }
 
@@ -23,10 +23,10 @@ const sdk = process.env.CIQ_SDK || readCurrentSdk();
 if (!sdk || !existsSync(sdk)) fail('SDK Connect IQ nggak ketemu; set CIQ_SDK.');
 const device = process.env.CIQ_DEVICE || 'fr165';
 
-const face = process.argv.includes('--face');
-const hairline = process.argv.includes('--hairline');
-if (face && hairline) fail('Pilih salah satu: --face atau --hairline.');
-const flag = face ? ['--face'] : (hairline ? ['--hairline'] : []);
+const caliber = process.argv.includes('--caliber') || process.argv.includes('--face');
+const halo = process.argv.includes('--halo') || process.argv.includes('--hairline');
+if (caliber && halo) fail('Pilih salah satu: --caliber atau --halo.');
+const flag = caliber ? ['--caliber'] : (halo ? ['--halo'] : []);
 try {
   execFileSync(process.execPath, [join(HERE, 'build.mjs'), '--test', ...flag], { stdio: 'inherit' });
 } catch {
@@ -34,7 +34,7 @@ try {
 }
 
 ensureSimulator();
-const prg = join(HERE, 'bin', face ? 'T3GaugeFace-test.prg' : (hairline ? 'T3GaugeHairline-test.prg' : 'T3Gauge-test.prg'));
+const prg = join(HERE, 'bin', caliber ? 'T3GaugeCaliber-test.prg' : (halo ? 'T3GaugeHalo-test.prg' : 'T3Gauge-test.prg'));
 const run = spawnSync('cmd.exe', ['/d', '/c', join(sdk, 'bin', 'monkeydo.bat'), prg, device, '/t'], { encoding: 'utf8', timeout: 180_000 });
 const output = `${run.stdout || ''}${run.stderr || ''}`;
 process.stdout.write(output);

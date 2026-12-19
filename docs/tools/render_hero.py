@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Render the README hero animation (docs/media/hero.webp): 60 FPS, 2x supersampled, transparent RGBA
-animated WebP showcasing T3 Gauge v0.5.0 — the "Cermin" chronograph Watch Face (active, live quota
+animated WebP showcasing T3 Gauge — the "Caliber" chronograph Watch Face (active, live quota
 drain, sweeping hospital-monitor EKG, Always-On Display, touch-and-hold launch) seamlessly flowing
 into the Watch App (overview, Claude detail, Gemini detail) and Critical Alert Notification.
 
@@ -49,7 +49,7 @@ C_DIV = (0x55, 0x55, 0x55)
 C_TRACK = (0x38, 0x38, 0x38)
 C_EMPTY = (0xA0, 0x22, 0x22)  # jalur kuota habis (sisa 0%)
 
-# Colors from face/source/T3FaceView.mc ("Cermin" Watch Face)
+# Colors from caliber/source/T3FaceView.mc ("Caliber" Watch Face)
 WF_RH = (0xF2, 0xF2, 0xEE)        # rhodium
 WF_TC = (0xD9, 0x77, 0x57)        # terakota
 WF_HC = (0xA8, 0xAC, 0xB2)        # jarum subdial
@@ -70,7 +70,7 @@ WF_TRACK = (0x20, 0x22, 0x26)
 WF_CRIT_ZONE = (0x4A, 0x17, 0x19)
 WF_NUM = (0xED, 0xED, 0xEA)
 
-# Ecg.BEAT from face/source/Ecg.mc: (u, v) pairs in one heartbeat
+# Ecg.BEAT from caliber/source/Ecg.mc: (u, v) pairs in one heartbeat
 ECG_BEAT = [
     (0.00, 0.00), (0.18, 0.00), (0.24, -0.20), (0.30, 0.00),
     (0.40, 0.00), (0.44, 0.15), (0.50, -1.00), (0.56, 0.45),
@@ -260,7 +260,7 @@ def ensure_watchface_fonts() -> tuple[Path, Path, Path | None]:
 
 
 def _make_mono_logo_ss(src_path: Path, size_1x: int, level: float) -> Image.Image:
-    """Create crisp 2x supersampled monochrome logo matching face/tools/make-assets.py."""
+    """Create crisp 2x supersampled monochrome logo matching caliber/tools/make-assets.py."""
     im = Image.open(src_path).convert("RGBA").resize((size_1x * SS, size_1x * SS), Image.Resampling.LANCZOS)
     r, g, b, a = im.split()
     gray = Image.merge("RGB", (r, g, b)).convert("L").point(lambda v: min(255, round(max(v, 170) * level)))
@@ -329,7 +329,7 @@ class Assets:
         self.f_foot = ImageFont.truetype(reg_ttf, sz(20))
         self.f_notif_title = ImageFont.truetype(roboto_reg, int(round(37 * SS)))
 
-        # Watch Face "Cermin" fonts
+        # Watch Face "Caliber" fonts
         jbm_med, jbm_reg, rc_var = ensure_watchface_fonts()
         self.wf_quota = ImageFont.truetype(str(jbm_med), 24 * SS)
         self.wf_quota3 = ImageFont.truetype(str(jbm_med), 21 * SS)
@@ -511,7 +511,7 @@ def draw_ring_sdf(buf: np.ndarray, cx: int, cy: int, r: int, w: int, p: float, c
 
 
 # ---------------------------------------------------------------------------
-# Watch Face "Cermin" geometry & renderer
+# Watch Face "Caliber" geometry & renderer
 # ---------------------------------------------------------------------------
 
 def _rect_poly_ss(cx: float, cy: float, deg: float, r0: float, r1: float, hw: float) -> list[tuple[float, float]]:
@@ -600,7 +600,7 @@ def _build_ecg_samples(x0: float, width: float, y: float, amp: float, beats: int
 
 
 class WatchFaceRenderer:
-    """Pre-renders static Cermin dial elements at 2x SS and renders dynamic 60 FPS frames."""
+    """Pre-renders static Caliber dial elements at 2x SS and renders dynamic 60 FPS frames."""
 
     def __init__(self, assets: Assets, dow: str = "THU", day: str = "17", hr: int = 78, batt: int = 84):
         self.assets = assets
@@ -742,7 +742,7 @@ class WatchFaceRenderer:
     def render_active(self, claude_left: float, gemini_left: float,
                       h: int, m: int, sec: float | None,
                       ecg_phase: float, claude_week_dot: float = 0.0) -> Image.Image:
-        """Render active Cermin watch face at 2x SS."""
+        """Render active Caliber watch face at 2x SS."""
         buf = self.static_bg.copy()
 
         # Analytical SDF 270-deg value arcs
@@ -1247,7 +1247,7 @@ def main():
             ecg_phase = (t % ECG_PERIOD) / ECG_PERIOD
 
             if t < 1.40:
-                # 1. Watch Face "Cermin" Active (Healthy: 58 / 88)
+                # 1. Watch Face "Caliber" Active (Healthy: 58 / 88)
                 screen = wf.render_active(58.0, 88.0, WF_H, WF_M, S0 + t, ecg_phase, claude_week_dot=0.0)
 
             elif t < 3.10:

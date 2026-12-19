@@ -1,15 +1,15 @@
-"""Buat aset watch face T3 Gauge (Cermin di face/, Hairline di hairline/): bitmap font (subset) + logo monokrom.
+"""Buat aset watch face T3 Gauge (Caliber di caliber/, Halo di halo/): bitmap font (subset) + logo monokrom.
 
-    python face/tools/make-assets.py [--target face|hairline|all] [--jbm <folder berisi JetBrainsMono-*.ttf>]
-                                     [--rc <RobotoCondensed[wght].ttf>] [--logos <folder berisi claude.png, gemini.png>]
+    python caliber/tools/make-assets.py [--target caliber|halo|all] [--jbm <folder berisi JetBrainsMono-*.ttf>]
+                                        [--rc <RobotoCondensed[wght].ttf>] [--logos <folder berisi claude.png, gemini.png>]
 
 Angka: JetBrains Mono (nol polos). Teks kecil (hari/tanggal, BPM/PWR/LOW/AGO): Roboto Condensed Medium
 (wght 500) dari font variabel Google Fonts, karena fr165 cuma punya vektor RobotoCondensedBold/Regular.
 Tanpa --jbm / --rc, rilis resmi JetBrains Mono v2.304 dan Roboto Condensed[wght] (keduanya SIL OFL 1.1)
 diunduh ke folder sementara. Hasil: <proyek>/resources/fonts/*.fnt + *_0.png, OFL.txt (JetBrains Mono),
-OFL-RobotoCondensed.txt (Cermin), <proyek>/resources/drawables/logo_*_{mono,dim}.png, dan launcher icon
-Hairline. Logo monokrom Cermin dibuat dari logo resmi 48 px di watch/resources/drawables (lihat LOGOS.md);
-logo Hairline 14 px langsung dari logo resmi resolusi tinggi (URL di LOGOS.md, diunduh kalau --logos nggak
+OFL-RobotoCondensed.txt (Caliber), <proyek>/resources/drawables/logo_*_{mono,dim}.png, dan launcher icon
+Halo. Logo monokrom Caliber dibuat dari logo resmi 48 px di watch/resources/drawables (lihat LOGOS.md);
+logo Halo 14 px langsung dari logo resmi resolusi tinggi (URL di LOGOS.md, diunduh kalau --logos nggak
 diberikan) dengan filter area, supaya tepinya halus. Default --target all. Butuh Pillow + fontTools.
 """
 import math
@@ -24,14 +24,14 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-FONTS = ROOT / "face" / "resources" / "fonts"
-DRAW = ROOT / "face" / "resources" / "drawables"
+FONTS = ROOT / "caliber" / "resources" / "fonts"
+DRAW = ROOT / "caliber" / "resources" / "drawables"
 MAKE_FONT = ROOT / "watch" / "tools" / "make-font.py"
 JBM_ZIP = "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
 RC_BASE = "https://github.com/google/fonts/raw/main/ofl/robotocondensed/"
 RC_TTF = "RobotoCondensed%5Bwght%5D.ttf"
 
-# (nama resource, bobot, ukuran px, glyph) -- ukuran & glyph dari docs/desain-watchface.md ("Cermin").
+# (nama resource, bobot, ukuran px, glyph) -- ukuran & glyph dari docs/desain-watchface.md ("Caliber").
 SPECS = [
     ("quota", "Medium", 24, "0123456789-"),   # angka sisa di subdial
     ("quota3", "Medium", 21, "0123456789"),   # angka 3 digit (100)
@@ -53,8 +53,8 @@ RC_SPECS = [
 ]
 RC_WGHT = 500
 
-# Hairline (docs/desain-watchface.md, bagian Hairline): semua teks JetBrains Mono, nol polos.
-HL = ROOT / "hairline" / "resources"
+# Halo (docs/desain-watchface.md, bagian Halo): semua teks JetBrains Mono, nol polos.
+HL = ROOT / "halo" / "resources"
 HL_DATE_LETTERS = sorted(set("SUNMONTUEWEDTHUFRISAT" "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC" "MHD"))
 HL_SPECS = [
     ("clock", "Light", 100, "0123456789"),     # jam besar (mode aktif)
@@ -268,13 +268,14 @@ def main() -> None:
     rc_arg = sys.argv[sys.argv.index("--rc") + 1] if "--rc" in sys.argv else None
     logos = sys.argv[sys.argv.index("--logos") + 1] if "--logos" in sys.argv else None
     target = sys.argv[sys.argv.index("--target") + 1] if "--target" in sys.argv else "all"
-    if target not in ("face", "hairline", "all"):
-        sys.exit("--target harus face, hairline, atau all")
+    target = {"face": "caliber", "hairline": "halo"}.get(target, target)
+    if target not in ("caliber", "halo", "all"):
+        sys.exit("--target harus caliber, halo, atau all")
     src = jbm_dir(arg)
-    if target in ("face", "all"):
+    if target in ("caliber", "all"):
         FONTS.mkdir(parents=True, exist_ok=True)
         make_face(src, rc_arg)
-    if target in ("hairline", "all"):
+    if target in ("halo", "all"):
         make_hairline(src, logos)
 
 

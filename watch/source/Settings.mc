@@ -114,7 +114,7 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
 }
 
 //! Submenu pilih provider untuk Left slot (0) atau Right slot (1). Pilihan langsung menyinkronkan
-//! glance, halaman 1 app, dan complication watch face (Cermin + Hairline).
+//! glance, halaman 1 app, dan complication watch face (Caliber + Halo).
 module SlotPickerMenu {
     function open(slotIdx as Number, parentMenu as WatchUi.Menu2) as Void {
         var snap = Store.snapshot();

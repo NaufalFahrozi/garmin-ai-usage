@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { faceOptions, samplePayload, SAMPLES, FACES } from './build.mjs';
 
-test('build rilis ke T3GaugeFace.prg', () => {
-  assert.deepEqual(faceOptions(['--face']), { target: 'face', state: null, clock: -1, out: 'T3GaugeFace.prg', unit: false });
-  assert.deepEqual(faceOptions(['--face', '--run']), { target: 'face', state: null, clock: -1, out: 'T3GaugeFace.prg', unit: false });
+test('build rilis Caliber ke T3GaugeCaliber.prg (dan alias --face)', () => {
+  assert.deepEqual(faceOptions(['--caliber']), { target: 'caliber', state: null, clock: -1, out: 'T3GaugeCaliber.prg', unit: false });
+  assert.deepEqual(faceOptions(['--face', '--run']), { target: 'caliber', state: null, clock: -1, out: 'T3GaugeCaliber.prg', unit: false });
 });
 
 test('build sample nggak pernah menimpa prg rilis', () => {
@@ -20,32 +20,33 @@ test('build sample nggak pernah menimpa prg rilis', () => {
 });
 
 test('--sample tanpa nilai valid gagal, bukan jadi build rilis', () => {
-  for (const argv of [['--face', '--sample'], ['--face', '--sample', '--run'], ['--face', '--sample', 'bogus'], ['--face', '--sample', 'toString']]) {
+  for (const argv of [['--caliber', '--sample'], ['--caliber', '--sample', '--run'], ['--caliber', '--sample', 'bogus'], ['--caliber', '--sample', 'toString']]) {
     assert.ok(faceOptions(argv).error, argv.join(' '));
   }
 });
 
 test('--sample nggak bisa digabung dengan --test', () => {
-  assert.ok(faceOptions(['--face', '--test', '--sample', 'normal']).error);
-  assert.deepEqual(faceOptions(['--face', '--test']), { target: 'face', state: null, clock: -1, out: 'T3GaugeFace-test.prg', unit: true });
-  assert.ok(faceOptions(['--hairline', '--test', '--sample', 'est']).error);
+  assert.ok(faceOptions(['--caliber', '--test', '--sample', 'normal']).error);
+  assert.deepEqual(faceOptions(['--caliber', '--test']), { target: 'caliber', state: null, clock: -1, out: 'T3GaugeCaliber-test.prg', unit: true });
+  assert.ok(faceOptions(['--halo', '--test', '--sample', 'est']).error);
 });
 
-test('Hairline: build rilis, test, dan sample ke PRG sendiri', () => {
-  assert.deepEqual(faceOptions(['--hairline']), { target: 'hairline', state: null, clock: -1, out: 'T3GaugeHairline.prg', unit: false });
-  assert.deepEqual(faceOptions(['--hairline', '--test']), { target: 'hairline', state: null, clock: -1, out: 'T3GaugeHairline-test.prg', unit: true });
-  assert.equal(faceOptions(['--hairline', '--sample', 'stale']).out, 'T3GaugeHairline-sample.prg');
+test('Halo: build rilis, test, dan sample ke PRG sendiri (dan alias --hairline)', () => {
+  assert.deepEqual(faceOptions(['--halo']), { target: 'halo', state: null, clock: -1, out: 'T3GaugeHalo.prg', unit: false });
+  assert.deepEqual(faceOptions(['--hairline', '--test']), { target: 'halo', state: null, clock: -1, out: 'T3GaugeHalo-test.prg', unit: true });
+  assert.equal(faceOptions(['--halo', '--sample', 'stale']).out, 'T3GaugeHalo-sample.prg');
+  assert.ok(faceOptions(['--caliber', '--halo']).error);
   assert.ok(faceOptions(['--face', '--hairline']).error);
 });
 
 test('--clock mematok jam contoh, cuma dengan --sample dan format HHMM 24 jam', () => {
-  assert.equal(faceOptions(['--hairline', '--sample', 'normal', '--clock', '1111']).clock, 1111);
-  assert.equal(faceOptions(['--hairline', '--sample', 'normal', '--clock', '0000']).clock, 0);
-  assert.equal(faceOptions(['--face', '--sample', 'normal', '--clock', '2359']).clock, 2359);
+  assert.equal(faceOptions(['--halo', '--sample', 'normal', '--clock', '1111']).clock, 1111);
+  assert.equal(faceOptions(['--halo', '--sample', 'normal', '--clock', '0000']).clock, 0);
+  assert.equal(faceOptions(['--caliber', '--sample', 'normal', '--clock', '2359']).clock, 2359);
   for (const v of ['2400', '1260', '111', 'abcd', undefined]) {
-    assert.ok(faceOptions(['--hairline', '--sample', 'normal', '--clock', ...(v ? [v] : [])]).error, String(v));
+    assert.ok(faceOptions(['--halo', '--sample', 'normal', '--clock', ...(v ? [v] : [])]).error, String(v));
   }
-  assert.ok(faceOptions(['--hairline', '--clock', '1111']).error);
+  assert.ok(faceOptions(['--halo', '--clock', '1111']).error);
 });
 
 test('payload contoh v2 membawa waktu cek per provider, v3 menyertakan family + tag', () => {

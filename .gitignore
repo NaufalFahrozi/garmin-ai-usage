@@ -49,13 +49,13 @@ desktop.ini
 *.swp
 *.tmp
 
-# Watch face: data contoh simulator (dibuat watch/build.mjs --face --sample)
-face/source-sample/
-face/sample.jungle
+# Watch face Caliber: data contoh simulator (dibuat watch/build.mjs --caliber --sample)
+caliber/source-sample/
+caliber/sample.jungle
 
-# Watch face Hairline: data contoh simulator (dibuat watch/build.mjs --hairline --sample)
-hairline/source-sample/
-hairline/sample.jungle
+# Watch face Halo: data contoh simulator (dibuat watch/build.mjs --halo --sample)
+halo/source-sample/
+halo/sample.jungle
 
 # Worktree agent (Claude Code)
 .claude/worktrees/
